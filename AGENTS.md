@@ -91,7 +91,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
 > **MVP:** Fase 0, 1.1–1.5, 1.7, 2.1–2.5, 3.1–3.4, 4.1–4.5. **Segundo entregable:** simulador FPS, costo-beneficio, dashboard.
 
 - [ ] **Fase 0 — Fundamentos**
-  - [ ] 0.1 Repositorio y convenciones
+  - [x] 0.1 Repositorio y convenciones
   - [ ] 0.2 Entorno local con contenedores
   - [ ] 0.3 Integración continua
 
