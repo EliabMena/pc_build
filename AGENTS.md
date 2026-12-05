@@ -92,7 +92,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
 
 - [ ] **Fase 0 — Fundamentos**
   - [x] 0.1 Repositorio y convenciones
-  - [ ] 0.2 Entorno local con contenedores
+  - [x] 0.2 Entorno local con contenedores
   - [ ] 0.3 Integración continua
 
 - [ ] **Fase 1 — Datos**
