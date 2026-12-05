@@ -1,0 +1,9 @@
+# Skill
+.opencode/
+.agents/
+skills-lock.json
+
+# Secretos / entorno
+.env
+.env.*
+!.env.example
