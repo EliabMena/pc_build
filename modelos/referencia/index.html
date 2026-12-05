@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Prototipo 3D - Placa madre y CPU</title>
+<style>
+html,body{margin:0;height:100%;background:#0e1117;color:#e6e8ee;font-family:system-ui,Arial,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0}
+.panel{position:fixed;top:14px;left:14px;max-height:calc(100% - 70px);overflow:auto;background:#161b24ee;border:1px solid #2a3140;border-radius:10px;padding:12px 14px;width:230px}
+.panel h1{font-size:14px;margin:0 0 8px}
+.panel .g{margin:8px 0 4px;font-size:11px;color:#8d97a8;text-transform:uppercase;letter-spacing:.06em}
+button{background:#232a38;color:#e6e8ee;border:1px solid #333c4e;border-radius:6px;padding:6px 10px;margin:2px 2px 2px 0;cursor:pointer;font-size:12px}
+button.on{background:#2f6fed;border-color:#2f6fed}
+.tag{position:fixed;bottom:12px;left:14px;font-size:12px;color:#9aa4b5;background:#161b24cc;padding:6px 10px;border-radius:6px}
+#info{position:fixed;top:14px;right:14px;background:#161b24ee;border:1px solid #2a3140;border-radius:10px;padding:10px 14px;font-size:12px;line-height:1.5;min-width:190px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="panel"><h1>Prototipo 3D · PC completa · v9</h1>
+<div class="g">Placa madre</div><button id="bASUS" class="on">ASUS</button><button id="bMSI">MSI</button>
+<div class="g">CPU</div><button id="bAMD" class="on">AMD</button><button id="bIntel">Intel</button>
+<div class="g">GPU</div><button id="bNV" class="on">NVIDIA</button><button id="bRad">AMD</button><button id="bNoG">Sin GPU</button><br><button id="bGIns">Insertar / sacar GPU</button><button id="bSolo">GPU sola</button><button id="bFan">Ventiladores: on</button>
+<div class="g">RAM</div><button id="bRNo">Sin RGB</button><button id="bRRgb" class="on">Con RGB</button><button id="bRNone">Sin RAM</button><br><button id="bR2" class="on">2 módulos</button><button id="bR4">4 módulos</button><button id="bRIns">Insertar / sacar RAM</button><button id="bRSolo">RAM sola</button><button id="bLed">Luz RGB: on</button><br><button id="vRF">RAM frente</button><button id="vRB">RAM etiqueta</button><button id="vRT">RAM arriba</button>
+<div class="g">Cooler</div><button id="bCAir" class="on">Aire</button><button id="bCLiq">Líquido</button><button id="bCNone">Sin cooler</button><br><button id="bCIns">Insertar / sacar cooler</button><button id="bCSolo">Cooler solo</button><br><button id="vC1">Cooler 3/4</button><button id="vC2">Cooler arriba</button><button id="vC3">Base de contacto</button>
+<div class="g">Gabinete y fuente</div><button id="bCase">Gabinete: on</button><button id="bGlass">Vidrio: on</button><button id="bShroud">Cubierta fuente: on</button><button id="bPsu">Fuente: on</button><button id="bPSolo">Fuente sola</button><br><button id="vK">Gabinete 3/4</button><button id="vKR">Trasera</button><button id="vKF">Frente malla</button><button id="vP1">Fuente 3/4</button><button id="vP2">Panel modular</button><button id="vP3">Ventilador fuente</button>
+<div class="g">Almacenamiento y cables</div><button id="bS2" class="on">M.2 + SATA</button><button id="bSM">Solo M.2</button><button id="bSS">Solo SATA</button><button id="bSN">Sin SSD</button><br><button id="bSSolo">SSD solos</button><button id="bM2H">Disipador M.2: off</button><button id="bCab">Cables: on</button><br><button id="vS1">SSD M.2</button><button id="vS2">SSD SATA</button><button id="vS3">Cables GPU</button>
+<div class="g">Acciones</div><button id="bIns">Insertar / sacar CPU</button><button id="bExp">Vista despiece</button><button id="bFlip">Ver contactos CPU</button><button id="bRot">Rotar: on</button>
+<div class="g">Cámara</div><button id="vF">Frente</button><button id="vI">3/4</button><button id="vC">Zoom socket</button><button id="vIO">Puertos traseros</button><button id="vB">Zona inferior</button><button id="vGF">GPU ventiladores</button><button id="vGB">GPU backplate</button><button id="vGT">GPU borde superior</button>
+</div>
+<div id="info"></div>
+<div class="tag">Vista simulada · modelos genéricos con rasgos inspirados en fotos de referencia (ASUS TUF, Ryzen 7000, Core 12.ª gen, RTX 4090 FE, RX 7900 XTX; RAM: Corsair Vengeance RGB Pro y HyperX Fury DDR4; coolers: Hyper 212 EVO y NZXT Kraken X52; gabinete: Corsair 4000D Airflow; fuente: ATX genérica; SSD: NVMe M.2 2280 y SATA 2.5"). MSI: diseño aproximado, sin foto</div>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module" src="app.js?v=13"></script></body></html>
