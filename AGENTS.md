@@ -4,8 +4,9 @@ Entrada obligatoria. Orquestador y subagentes leen esto primero. Stack en `stack
 
 ---
 
+ 
 ## 1. Reglas operativas
-
+ 
 1. **NO crear `.md` nuevos sin pedido.** Sin resúmenes, reportes ni changelogs. Excepciones: §6 de este archivo y `bitacoras/<spec>.md`.
 2. **Bitácora por spec** (`bitacoras/2.4.md`): máx 1,500 caracteres. Secciones: Hecho, Decisiones, Verificación, Siguiente.
 3. **Leer poco.** Solo spec actual, sus dependencias y su bitácora. No escanear todo `specs/`. Buscar spec: `ls specs | grep "^2.4-"`. Fase cerrada → borrar bitácoras viejas.
@@ -13,7 +14,16 @@ Entrada obligatoria. Orquestador y subagentes leen esto primero. Stack en `stack
 5. **Spec manda.** No inventar reglas ni campos. Dependencia sin cumplir → no empezar. Spec ambiguo o contradictorio → parar y preguntar al orquestador.
 6. **Cero datos de piezas en código.** Componentes, precios, FPS, compatibilidades: todo sale de PostgreSQL.
 7. **Una rama por spec:** `spec/2.4-validador`. Commit: `feat(api): regla 5 del validador (spec 2.4)`.
+   **Todo commit lleva al final el modelo que lo hizo**, como línea aparte (trailer), con el nombre de la tabla de §2 o el nombre real del modelo del orquestador:
+```
+feat(api): regla 5 del validador (spec 2.4)
+ 
+Modelo: GPT 6 Luna
+```
+   Orquestador usa su propio nombre (ej. `Modelo: Claude Opus`). Sin trailer, el orquestador rechaza el commit.
 8. **Terminado** = criterios de aceptación del spec + comandos de `stack.md` §4 en verde.
+ 
+
 
 ## 2. Modelos
 
