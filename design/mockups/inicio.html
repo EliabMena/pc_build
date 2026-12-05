@@ -1,0 +1,711 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inicio — PC Builder</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-coral': '#F25F3A',
+        'brand-magenta': '#A21CAF',
+        'brand-blue': '#1D4ED8',
+        'brand-purple': '#6D28D9',
+        'light-primary': '#0A0A0A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#18181B',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#1D4ED8',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DBEAFE',
+        'light-on-secondary-container': '#1E3A8A',
+        'light-tertiary': '#6D28D9',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#EDE9FE',
+        'light-on-tertiary-container': '#4C1D95',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-success': '#15803D',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning': '#B45309',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-info': '#1D4ED8',
+        'light-on-info': '#FFFFFF',
+        'light-info-container': '#DBEAFE',
+        'light-on-info-container': '#1E3A8A',
+        'light-unverified': '#52525B',
+        'light-on-unverified': '#FFFFFF',
+        'light-unverified-container': '#F4F4F5',
+        'light-on-unverified-container': '#27272A',
+        'light-background': '#FFFFFF',
+        'light-on-background': '#0A0A0A',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F4F4F5',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F7F8',
+        'light-surface-container': '#F1F2F4',
+        'light-surface-container-high': '#E4E4E7',
+        'light-surface-container-highest': '#D4D4D8',
+        'light-on-surface': '#0A0A0A',
+        'light-surface-variant': '#F4F4F5',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E4E4E7',
+        'light-inverse-surface': '#0A0A0A',
+        'light-inverse-on-surface': '#FFFFFF',
+        'light-inverse-primary': '#FFFFFF',
+        'dark-primary': '#FFFFFF',
+        'dark-on-primary': '#0A0A0A',
+        'dark-primary-container': '#E4E4E7',
+        'dark-on-primary-container': '#0A0A0A',
+        'dark-secondary': '#93C5FD',
+        'dark-on-secondary': '#1E3A8A',
+        'dark-secondary-container': '#1E3A8A',
+        'dark-on-secondary-container': '#DBEAFE',
+        'dark-tertiary': '#C4B5FD',
+        'dark-on-tertiary': '#4C1D95',
+        'dark-tertiary-container': '#4C1D95',
+        'dark-on-tertiary-container': '#EDE9FE',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#7F1D1D',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-success': '#86EFAC',
+        'dark-on-success': '#14532D',
+        'dark-success-container': '#14532D',
+        'dark-on-success-container': '#DCFCE7',
+        'dark-warning': '#FCD34D',
+        'dark-on-warning': '#78350F',
+        'dark-warning-container': '#78350F',
+        'dark-on-warning-container': '#FEF3C7',
+        'dark-info': '#93C5FD',
+        'dark-on-info': '#1E3A8A',
+        'dark-info-container': '#1E3A8A',
+        'dark-on-info-container': '#DBEAFE',
+        'dark-unverified': '#A1A1AA',
+        'dark-on-unverified': '#18181B',
+        'dark-unverified-container': '#27272A',
+        'dark-on-unverified-container': '#F4F4F5',
+        'dark-background': '#0B0B0D',
+        'dark-on-background': '#F4F4F5',
+        'dark-surface': '#0B0B0D',
+        'dark-surface-dim': '#09090B',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#09090B',
+        'dark-surface-container-low': '#141417',
+        'dark-surface-container': '#18181B',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#F4F4F5',
+        'dark-surface-variant': '#18181B',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+        'dark-inverse-surface': '#F4F4F5',
+        'dark-inverse-on-surface': '#0A0A0A',
+        'dark-inverse-primary': '#0A0A0A',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '12px',
+        'xl': '16px',
+        'xxl': '20px',
+        'xxxl': '24px',
+        'hero': '32px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"DM Sans"', 'sans-serif'],
+        'headline': ['"DM Sans"', 'sans-serif'],
+        'title': ['"DM Sans"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+        'mono': ['"DM Sans"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg': ['40px', { lineHeight: '48px', letterSpacing: '-1px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-md': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'title-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script>// Único archivo de datos simulados para PC Builder (sin backend ni API)
+// Marcas y modelos genéricos/inventados, precios en USD.
+
+window.PC_BUILDER_DATA = {
+  categories: [
+    { id: 'cpu', label: 'Procesador (CPU)', short: 'CPU', icon: 'memory', multi: false },
+    { id: 'motherboard', label: 'Placa madre', short: 'Placa', icon: 'developer_board', multi: false },
+    { id: 'ram', label: 'Memoria RAM', short: 'RAM', icon: 'sd_storage', multi: false, hasModules: true },
+    { id: 'gpu', label: 'Tarjeta gráfica (GPU)', short: 'GPU', icon: 'videogame_asset', multi: false },
+    { id: 'cooler', label: 'Cooler CPU', short: 'Cooler', icon: 'mode_fan', multi: false },
+    { id: 'psu', label: 'Fuente de poder', short: 'Fuente', icon: 'bolt', multi: false },
+    { id: 'case', label: 'Gabinete', short: 'Gabinete', icon: 'desktop_tower', multi: false },
+    { id: 'ssd', label: 'Almacenamiento (SSD)', short: 'SSD', icon: 'hard_drive', multi: true }
+  ],
+
+  parts: [
+    // CPUs
+    {
+      id: 'cpu-1', category: 'cpu', brand: 'KronoX', name: 'KronoX R7-7800X3D', price: 369,
+      socket: 'AM5', ramType: 'DDR5', tdp: 120, performanceScore: 94,
+      specs: { Nucleos: '8 / 16 hilos', Reloj: '4.2 - 5.0 GHz', Socket: 'AM5', TDP: '120 W', Memoria: 'DDR5' },
+      missingSpecs: []
+    },
+    {
+      id: 'cpu-2', category: 'cpu', brand: 'KronoX', name: 'KronoX R5-7600', price: 199,
+      socket: 'AM5', ramType: 'DDR5', tdp: 65, performanceScore: 79,
+      specs: { Nucleos: '6 / 12 hilos', Reloj: '3.8 - 5.1 GHz', Socket: 'AM5', TDP: '65 W', Memoria: 'DDR5' },
+      missingSpecs: []
+    },
+    {
+      id: 'cpu-3', category: 'cpu', brand: 'TitanCore', name: 'TitanCore i7-14700K', price: 389,
+      socket: 'LGA1700', ramType: 'DDR5', tdp: 190, performanceScore: 92,
+      specs: { Nucleos: '20 / 28 hilos', Reloj: '3.4 - 5.6 GHz', Socket: 'LGA1700', TDP: '190 W', Memoria: 'DDR5 / DDR4' },
+      missingSpecs: []
+    },
+    {
+      id: 'cpu-4', category: 'cpu', brand: 'TitanCore', name: 'TitanCore i5-13400F', price: 175,
+      socket: 'LGA1700', ramType: 'DDR4', tdp: 65, performanceScore: 74,
+      specs: { Nucleos: '10 / 16 hilos', Reloj: '2.5 - 4.6 GHz', Socket: 'LGA1700', TDP: '65 W', Memoria: 'DDR4 / DDR5' },
+      missingSpecs: ['Temperatura máxima TJ']
+    },
+
+    // Placas madre
+    {
+      id: 'mobo-1', category: 'motherboard', brand: 'AeroVolt', name: 'AeroVolt B650M Pro-Lab', price: 169,
+      socket: 'AM5', ramType: 'DDR5', tdp: 35, formFactor: 'mATX', maxRamSlots: 4, performanceScore: 85,
+      specs: { Socket: 'AM5', Chipset: 'B650', RAM: '4x DDR5 hasta 192 GB', Formato: 'Micro-ATX', M2: '2x PCIe 4.0' },
+      missingSpecs: ['Versión BIOS de fábrica']
+    },
+    {
+      id: 'mobo-2', category: 'motherboard', brand: 'Vortex', name: 'Vortex X670E Telemetry', price: 295,
+      socket: 'AM5', ramType: 'DDR5', tdp: 45, formFactor: 'ATX', maxRamSlots: 4, performanceScore: 96,
+      specs: { Socket: 'AM5', Chipset: 'X670E', RAM: '4x DDR5 hasta 192 GB', Formato: 'ATX', M2: '4x PCIe 5.0/4.0' },
+      missingSpecs: []
+    },
+    {
+      id: 'mobo-3', category: 'motherboard', brand: 'AeroVolt', name: 'AeroVolt Z790 Bench', price: 239,
+      socket: 'LGA1700', ramType: 'DDR5', tdp: 45, formFactor: 'ATX', maxRamSlots: 4, performanceScore: 91,
+      specs: { Socket: 'LGA1700', Chipset: 'Z790', RAM: '4x DDR5 hasta 192 GB', Formato: 'ATX', M2: '3x PCIe 4.0' },
+      missingSpecs: []
+    },
+    {
+      id: 'mobo-4', category: 'motherboard', brand: 'TitanCore', name: 'TitanCore B760M Value', price: 119,
+      socket: 'LGA1700', ramType: 'DDR4', tdp: 30, formFactor: 'mATX', maxRamSlots: 2, performanceScore: 72,
+      specs: { Socket: 'LGA1700', Chipset: 'B760', RAM: '2x DDR4 hasta 64 GB', Formato: 'Micro-ATX', M2: '2x PCIe 4.0' },
+      missingSpecs: []
+    },
+
+    // RAM
+    {
+      id: 'ram-1', category: 'ram', brand: 'HyperFlash', name: 'HyperFlash 32GB (2x16) DDR5-6000', price: 114,
+      ramType: 'DDR5', modules: 2, capacityGb: 32, tdp: 8, heightMm: 44, performanceScore: 90,
+      specs: { Tipo: 'DDR5-6000', Latencia: 'CL30', Modulos: '2 x 16 GB', Perfil: 'EXPO / XMP' },
+      missingSpecs: ['Altura exacta del disipador']
+    },
+    {
+      id: 'ram-2', category: 'ram', brand: 'AeroVolt', name: 'AeroVolt 16GB (2x8) DDR5-5600', price: 68,
+      ramType: 'DDR5', modules: 2, capacityGb: 16, tdp: 6, heightMm: 34, performanceScore: 76,
+      specs: { Tipo: 'DDR5-5600', Latencia: 'CL36', Modulos: '2 x 8 GB', Perfil: 'XMP 3.0' },
+      missingSpecs: []
+    },
+    {
+      id: 'ram-3', category: 'ram', brand: 'HyperFlash', name: 'HyperFlash 32GB (2x16) DDR4-3600', price: 72,
+      ramType: 'DDR4', modules: 2, capacityGb: 32, tdp: 6, heightMm: 35, performanceScore: 74,
+      specs: { Tipo: 'DDR4-3600', Latencia: 'CL18', Modulos: '2 x 16 GB', Perfil: 'XMP 2.0' },
+      missingSpecs: []
+    },
+
+    // GPUs
+    {
+      id: 'gpu-1', category: 'gpu', brand: 'Vortex', name: 'Vortex RX-780 XT 16GB', price: 499,
+      tdp: 263, lengthMm: 342, performanceScore: 86,
+      specs: { VRAM: '16 GB GDDR6', Longitud: '342 mm', Consumo: '263 W', Interfaz: 'PCIe 4.0 x16' },
+      missingSpecs: []
+    },
+    {
+      id: 'gpu-2', category: 'gpu', brand: 'Vortex', name: 'Vortex RTX-80 Super 16GB', price: 989,
+      tdp: 320, lengthMm: 336, performanceScore: 98,
+      specs: { VRAM: '16 GB GDDR6X', Longitud: '336 mm', Consumo: '320 W', Interfaz: 'PCIe 4.0 x16' },
+      missingSpecs: []
+    },
+    {
+      id: 'gpu-3', category: 'gpu', brand: 'KronoX', name: 'KronoX Arc-70 12GB', price: 329,
+      tdp: 195, lengthMm: 268, performanceScore: 75,
+      specs: { VRAM: '12 GB GDDR6', Longitud: '268 mm', Consumo: '195 W', Interfaz: 'PCIe 4.0 x16' },
+      missingSpecs: []
+    },
+    {
+      id: 'gpu-4', category: 'gpu', brand: 'Vortex', name: 'Vortex RTX-70 Ti 12GB', price: null,
+      tdp: 285, lengthMm: 305, performanceScore: 91,
+      specs: { VRAM: '12 GB GDDR6X', Longitud: '305 mm', Consumo: '285 W', Interfaz: 'PCIe 4.0 x16' },
+      missingSpecs: ['Precio de referencia USD']
+    },
+
+    // Coolers
+    {
+      id: 'cooler-1', category: 'cooler', brand: 'FrostByte', name: 'FrostByte Tower-120 Dual', price: 49,
+      sockets: ['AM5', 'LGA1700'], tdp: 10, heightMm: 158, type: 'Aire', performanceScore: 82,
+      specs: { Tipo: 'Torre doble 120 mm', Altura: '158 mm', Sockets: 'AM5, LGA1700', Ruido: '24.6 dBA' },
+      missingSpecs: []
+    },
+    {
+      id: 'cooler-2', category: 'cooler', brand: 'FrostByte', name: 'FrostByte Liquid-240 AIO', price: 115,
+      sockets: ['AM5', 'LGA1700'], tdp: 15, heightMm: 52, radiatorMm: 240, type: 'Líquido', performanceScore: 93,
+      specs: { Tipo: 'AIO 240 mm', Radiador: '277 x 120 x 27 mm', Sockets: 'AM5, LGA1700', Bomba: '2800 RPM' },
+      missingSpecs: ['Holgura superior con RAM alta']
+    },
+
+    // Fuentes de poder
+    {
+      id: 'psu-1', category: 'psu', brand: 'VoltEdge', name: 'VoltEdge 550W Bronze', price: 58,
+      wattage: 550, efficiency: '80+ Bronze', modular: 'No modular', performanceScore: 68,
+      specs: { Potencia: '550 W', Eficiencia: '80+ Bronze', Modularidad: 'Cables fijos', ATX: 'ATX 2.4' },
+      missingSpecs: []
+    },
+    {
+      id: 'psu-2', category: 'psu', brand: 'VoltEdge', name: 'VoltEdge 750W Gold Modular', price: 109,
+      wattage: 750, efficiency: '80+ Gold', modular: 'Full Modular', performanceScore: 88,
+      specs: { Potencia: '750 W', Eficiencia: '80+ Gold', Modularidad: '100% Modular', ATX: 'ATX 3.0' },
+      missingSpecs: []
+    },
+    {
+      id: 'psu-3', category: 'psu', brand: 'VoltEdge', name: 'VoltEdge 1000W Platinum', price: 189,
+      wattage: 1000, efficiency: '80+ Platinum', modular: 'Full Modular', performanceScore: 97,
+      specs: { Potencia: '1000 W', Eficiencia: '80+ Platinum', Modularidad: '100% Modular', ATX: 'ATX 3.0' },
+      missingSpecs: []
+    },
+
+    // Gabinetes
+    {
+      id: 'case-1', category: 'case', brand: 'HexaFrame', name: 'HexaFrame Compact M1', price: 84,
+      formFactors: ['mATX'], maxGpuMm: 325, maxCoolerMm: 162, performanceScore: 78,
+      specs: { Formato: 'Micro-ATX', GPU_Max: '325 mm', Cooler_Max: '162 mm', Panel: 'Vidrio templado' },
+      missingSpecs: ['Espacio superior para radiador 240 mm']
+    },
+    {
+      id: 'case-2', category: 'case', brand: 'HexaFrame', name: 'HexaFrame Airflow Pro', price: 129,
+      formFactors: ['ATX', 'mATX'], maxGpuMm: 380, maxCoolerMm: 175, performanceScore: 92,
+      specs: { Formato: 'ATX / mATX', GPU_Max: '380 mm', Cooler_Max: '175 mm', Panel: 'Vidrio templado' },
+      missingSpecs: []
+    },
+
+    // SSDs
+    {
+      id: 'ssd-1', category: 'ssd', brand: 'HyperFlash', name: 'HyperFlash NVMe 1TB Gen4', price: 79,
+      capacityGb: 1000, tdp: 6, performanceScore: 86,
+      specs: { Capacidad: '1 TB', Interfaz: 'NVMe PCIe 4.0', Lectura: '7,100 MB/s', Formato: 'M.2 2280' },
+      missingSpecs: []
+    },
+    {
+      id: 'ssd-2', category: 'ssd', brand: 'HyperFlash', name: 'HyperFlash NVMe 2TB Gen4', price: 139,
+      capacityGb: 2000, tdp: 7, performanceScore: 93,
+      specs: { Capacidad: '2 TB', Interfaz: 'NVMe PCIe 4.0', Lectura: '7,400 MB/s', Formato: 'M.2 2280' },
+      missingSpecs: []
+    }
+  ],
+
+  defaultBuild: {
+    name: 'Estación 1440p — Proyecto Principal',
+    cpu: 'cpu-1',
+    motherboard: 'mobo-1',
+    ram: 'ram-1',
+    ramModules: 2,
+    gpu: 'gpu-1', // 342mm vs case-1 325mm -> triggers ERROR on GPU + Case!
+    cooler: 'cooler-2', // AIO 240mm in case-1 -> triggers UNVERIFIABLE!
+    psu: 'psu-1', // 550W vs ~452W load -> triggers WARNING!
+    case: 'case-1',
+    ssds: ['ssd-1', 'ssd-2']
+  },
+
+  games: [
+    { id: 'g-1', name: 'CyberDrift 2088', genre: 'Mundo abierto', base1080: [105, 128], base1440: [76, 94], base4k: [42, 54], confidence: 'alta', cpuWeight: 0.38 },
+    { id: 'g-2', name: 'Valhalla Siege', genre: 'Acción RPG', base1080: [118, 142], base1440: [88, 108], base4k: [52, 65], confidence: 'alta', cpuWeight: 0.30 },
+    { id: 'g-3', name: 'Apex Horizon', genre: 'Competitivo FPS', base1080: [195, 240], base1440: [148, 182], base4k: [92, 115], confidence: 'alta', cpuWeight: 0.52 },
+    { id: 'g-4', name: 'Starforge Odyssey', genre: 'Simulación espacial', base1080: [68, 86], base1440: [51, 66], base4k: [26, 35], confidence: 'media', cpuWeight: 0.45 },
+    { id: 'g-5', name: 'Formula Velocity', genre: 'Simulador carreras', base1080: [145, 175], base1440: [110, 134], base4k: [68, 84], confidence: 'media', cpuWeight: 0.34 },
+    { id: 'g-6', name: 'Shadow Protocol', genre: 'Táctico cooperativo', insufficientData: true, confidence: 'baja' }
+  ],
+
+  presetBuilds: [
+    {
+      id: 'build-a',
+      name: 'Config A — Equilibrada 1440p',
+      totalUsd: 1384,
+      watts: 452,
+      avgFps1440: 96,
+      cpu: 'KronoX R7-7800X3D',
+      gpu: 'Vortex RX-780 XT 16GB',
+      ram: '32 GB DDR5-6000',
+      psu: 'VoltEdge 750W Gold',
+      case: 'HexaFrame Airflow Pro',
+      status: 'compatible'
+    },
+    {
+      id: 'build-b',
+      name: 'Config B — 4K Ultra',
+      totalUsd: 2158,
+      watts: 560,
+      avgFps1440: 138,
+      cpu: 'TitanCore i7-14700K',
+      gpu: 'Vortex RTX-80 Super 16GB',
+      ram: '32 GB DDR5-6000',
+      psu: 'VoltEdge 1000W Platinum',
+      case: 'HexaFrame Airflow Pro',
+      status: 'compatible'
+    },
+    {
+      id: 'build-c',
+      name: 'Config C — Entrada E-Sports',
+      totalUsd: 842,
+      watts: 345,
+      avgFps1440: 68,
+      cpu: 'TitanCore i5-13400F',
+      gpu: 'KronoX Arc-70 12GB',
+      ram: '32 GB DDR4-3600',
+      psu: 'VoltEdge 550W Bronze',
+      case: 'HexaFrame Compact M1',
+      status: 'con advertencias'
+    }
+  ],
+
+  suggestions: [
+    { id: 'sug-1', target: 'Config A', text: 'Cambiar CPU a KronoX R5-7600 ahorra $170 USD con pérdida mínima (<6%) en 1440p.', deltaUsd: -170, deltaFps: -5 },
+    { id: 'sug-2', target: 'Config B', text: 'Fuente VoltEdge 750W Gold es suficiente para este consumo (-$80 USD).', deltaUsd: -80, deltaFps: 0 },
+    { id: 'sug-3', target: 'Config C', text: 'Subir a RAM DDR5-5600 mejora 1% lows en títulos competitivos (+$45 USD).', deltaUsd: 45, deltaFps: 8 }
+  ],
+
+  dashboardStats: {
+    topParts: [
+      { name: 'KronoX R7-7800X3D', category: 'CPU', count: 1420, pct: 84 },
+      { name: 'Vortex RX-780 XT 16GB', category: 'GPU', count: 1185, pct: 70 },
+      { name: 'HyperFlash 32GB DDR5-6000', category: 'RAM', count: 1090, pct: 64 },
+      { name: 'VoltEdge 750W Gold', category: 'Fuente', count: 960, pct: 56 }
+    ],
+    frequentErrors: [
+      { label: 'Longitud de GPU excede gabinete', count: 312, severity: 'error' },
+      { label: 'Margen de fuente menor al 20%', count: 248, severity: 'warning' },
+      { label: 'Socket CPU / Placa incompatible', count: 164, severity: 'error' },
+      { label: 'Holgura de radiador sin verificar', count: 129, severity: 'unverified' }
+    ],
+    budgetRanges: [
+      { range: '$700 – $1,000', pct: 24 },
+      { range: '$1,001 – $1,500', pct: 43 },
+      { range: '$1,501 – $2,200', pct: 23 },
+      { range: '> $2,200', pct: 10 }
+    ],
+    topGames: [
+      { name: 'CyberDrift 2088', queries: '4,820' },
+      { name: 'Apex Horizon', queries: '4,110' },
+      { name: 'Valhalla Siege', queries: '2,940' },
+      { name: 'Starforge Odyssey', queries: '1,870' }
+    ],
+    dataCoverage: {
+      verifiedSpecs: 86,
+      verifiedPrices: 92,
+      fpsBenchmarks: 83
+    }
+  }
+};
+</script>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div id="root" class="min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen"></div>
+  <script>
+    (function () {
+      const h = React.createElement;
+      const { useState, useEffect } = React;
+      const DATA = window.PC_BUILDER_DATA;
+
+      function getInitialTheme() {
+        try { return localStorage.getItem('pcb_theme') === 'dark'; } catch (e) { return false; }
+      }
+
+      function AppShell({ activeNav, viewState, setViewState, dark, toggleDark, children }) {
+        const [menuOpen, setMenuOpen] = useState(false);
+        const navItems = [
+          { id: 'inicio', label: 'Inicio', href: '../inicio/Inicio.html', icon: 'home' },
+          { id: 'catalogo', label: 'Catálogo', href: '../catalogo/Catalogo.html', icon: 'inventory_2' },
+          { id: 'armador', label: 'Armador', href: '../armador/Armador.html', icon: 'build' },
+          { id: 'fps', label: 'Panel FPS', href: '../fps-panel/PanelFPS.html', icon: 'speed' },
+          { id: 'comparar', label: 'Comparar', href: '../comparar/Comparar.html', icon: 'compare_arrows' },
+          { id: 'dashboard', label: 'Dashboard', href: '../dashboard/Dashboard.html', icon: 'analytics' }
+        ];
+
+        return h('div', { className: 'min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface' },
+          // MiniMax signature black promo banner above nav
+          h('div', { className: 'bg-light-primary dark:bg-dark-surface-container-highest text-light-on-primary dark:text-dark-on-surface px-gutter-md py-gutter-xs text-center font-label text-label-sm' },
+            'PC Builder v2 · Validación física en 4 niveles y estimación de FPS por rangos ',
+            h('a', { href: '../armador/Armador.html', className: 'underline ml-gutter-xs' }, 'Probar ahora →')
+          ),
+          h('header', { className: 'sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low' },
+            h('div', { className: 'max-w-7xl mx-auto px-gutter-md lg:px-page-margin h-16 flex items-center justify-between gap-gutter-md' },
+              h('div', { className: 'flex items-center gap-gutter-lg' },
+                h('a', { href: '../inicio/Inicio.html', className: 'flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface' },
+                  h('span', { className: 'w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center' },
+                    h('span', { className: 'material-symbols-outlined text-title-md', 'aria-hidden': 'true' }, 'memory')
+                  ),
+                  h('span', { className: 'font-headline text-title-md tracking-tight', 'data-design-text-token': 'title-md' }, 'PC Builder')
+                ),
+                h('nav', { className: 'hidden md:flex items-center gap-gutter-xs', 'aria-label': 'Navegación principal' },
+                  navItems.map(item =>
+                    h('a', {
+                      key: item.id,
+                      href: item.href,
+                      className: 'px-gutter-md py-gutter-xs rounded-full font-label text-label-lg transition-colors duration-state-change ease-state-change ' +
+                        (activeNav === item.id
+                          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container')
+                    }, item.label)
+                  )
+                )
+              ),
+              h('div', { className: 'flex items-center gap-gutter-sm' },
+                h('button', {
+                  type: 'button',
+                  onClick: toggleDark,
+                  'aria-label': 'Cambiar tema claro u oscuro',
+                  className: 'inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-sm'
+                },
+                  h('span', { className: 'material-symbols-outlined text-body-sm', 'aria-hidden': 'true' }, dark ? 'light_mode' : 'dark_mode'),
+                  h('span', { className: 'hidden sm:inline' }, dark ? 'Claro' : 'Oscuro')
+                ),
+                h('button', {
+                  type: 'button',
+                  onClick: () => setMenuOpen(!menuOpen),
+                  'aria-label': 'Abrir menú',
+                  className: 'md:hidden inline-flex items-center justify-center p-gutter-xs rounded-full border border-light-outline-variant dark:border-dark-outline-variant'
+                },
+                  h('span', { className: 'material-symbols-outlined', 'aria-hidden': 'true' }, menuOpen ? 'close' : 'menu')
+                )
+              )
+            ),
+            menuOpen && h('nav', { className: 'md:hidden border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-gutter-sm grid grid-cols-2 gap-gutter-xs bg-light-surface-container-low dark:bg-dark-surface-container-low' },
+              navItems.map(item =>
+                h('a', {
+                  key: item.id,
+                  href: item.href,
+                  className: 'flex items-center gap-gutter-xs px-gutter-sm py-gutter-sm rounded-full font-label text-label-lg ' +
+                    (activeNav === item.id ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary' : 'text-light-on-surface dark:text-dark-on-surface')
+                },
+                  h('span', { className: 'material-symbols-outlined text-body-sm', 'aria-hidden': 'true' }, item.icon),
+                  item.label
+                )
+              )
+            )
+          ),
+          // State selector bar
+          h('div', { className: 'border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low' },
+            h('div', { className: 'max-w-7xl mx-auto px-gutter-md lg:px-page-margin py-gutter-xs flex flex-wrap items-center justify-between gap-gutter-sm' },
+              h('span', { className: 'font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant' }, 'Estado de pantalla (simulación):'),
+              h('div', { className: 'flex flex-wrap items-center gap-gutter-xs', role: 'group', 'aria-label': 'Selector de estado' },
+                [
+                  { id: 'normal', label: 'Normal' },
+                  { id: 'loading', label: 'Cargando' },
+                  { id: 'empty', label: 'Vacío' },
+                  { id: 'error', label: 'Error' }
+                ].map(st =>
+                  h('button', {
+                    key: st.id,
+                    type: 'button',
+                    onClick: () => setViewState(st.id),
+                    className: 'px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm transition-colors duration-state-change ' +
+                      (viewState === st.id
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                        : 'bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant')
+                  }, st.label)
+                )
+              )
+            )
+          ),
+          h('main', { className: 'flex-1 max-w-7xl w-full mx-auto px-gutter-md lg:px-page-margin py-gutter-xl' }, children),
+          h('footer', { className: 'border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-primary dark:bg-dark-surface-container-lowest text-light-on-primary dark:text-dark-on-surface py-gutter-lg' },
+            h('div', { className: 'max-w-7xl mx-auto px-gutter-md lg:px-page-margin flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-sm text-body-sm' },
+              h('span', { className: 'opacity-80' }, 'PC Builder · Datos simulados locales en USD · Sin backend'),
+              h('a', { href: '../compartida/ConfiguracionCompartida.html', className: 'underline font-label text-label-sm' }, 'Ver configuración compartida (solo lectura)')
+            )
+          )
+        );
+      }
+
+      function InicioScreen() {
+        const [dark, setDark] = useState(getInitialTheme);
+        const [viewState, setViewState] = useState('normal');
+
+        useEffect(() => {
+          document.documentElement.classList.toggle('dark', dark);
+          try { localStorage.setItem('pcb_theme', dark ? 'dark' : 'light'); } catch (e) {}
+        }, [dark]);
+
+        const showcaseCards = [
+          { bg: 'bg-brand-coral text-light-on-background', badge: 'NUEVO', tag: '1440p Equilibrada', title: 'Config A', spec: 'KronoX R7 + RX-780 XT', price: '$1,384 USD' },
+          { bg: 'bg-brand-blue text-light-on-primary', badge: '4K ULTRA', tag: 'Alto Rendimiento', title: 'Config B', spec: 'TitanCore i7 + RTX-80', price: '$2,158 USD' },
+          { bg: 'bg-brand-magenta text-light-on-primary', badge: 'E-SPORTS', tag: 'Entrada Competitiva', title: 'Config C', spec: 'TitanCore i5 + Arc-70', price: '$842 USD' },
+          { bg: 'bg-brand-purple text-light-on-primary', badge: '3D VIEW', tag: 'Inspección Activa', title: 'Visor 3D', spec: 'Despiece, cables y alertas', price: '8 ranuras' }
+        ];
+
+        const features = [
+          { icon: 'developer_board', title: '8 ranuras de hardware', desc: 'CPU, placa madre, RAM por módulos, GPU, cooler, fuente, gabinete y múltiples SSD.' },
+          { icon: 'verified', title: 'Validación en 4 niveles', desc: 'Distingue errores críticos, advertencias, notas informativas y datos no verificables.' },
+          { icon: 'speed', title: 'Proyección de FPS', desc: 'Estimaciones por resolución y calidad con cuello de botella y nivel de confianza.' },
+          { icon: 'view_in_ar', title: 'Visor 3D de inspección', desc: 'Panel lateral removible, vista de cables, despiece y resaltado de piezas con conflicto.' }
+        ];
+
+        return h(AppShell, { activeNav: 'inicio', viewState, setViewState, dark, toggleDark: () => setDark(!dark) },
+          viewState === 'loading' && h('div', { className: 'flex flex-col gap-gutter-lg animate-pulse' },
+            h('div', { className: 'h-48 rounded-hero bg-light-surface-container dark:bg-dark-surface-container' }),
+            h('div', { className: 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md' },
+              [1, 2, 3, 4].map(i => h('div', { key: i, className: 'h-56 rounded-hero bg-light-surface-container dark:bg-dark-surface-container' }))
+            )
+          ),
+          viewState === 'empty' && h('section', { className: 'p-gutter-xl rounded-xl border border-dashed border-light-outline dark:border-dark-outline bg-light-surface-container-low dark:bg-dark-surface-container-low text-center flex flex-col items-center gap-gutter-md' },
+            h('span', { className: 'material-symbols-outlined text-headline-lg text-light-on-surface-variant dark:text-dark-on-surface-variant', 'aria-hidden': 'true' }, 'desktop_tower'),
+            h('h1', { className: 'font-headline text-headline-md' }, 'Aún no tienes configuraciones guardadas'),
+            h('p', { className: 'text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md' }, 'Inicia un armado desde cero eligiendo tu procesador, tarjeta gráfica y gabinete con validación inmediata.'),
+            h('a', {
+              href: '../armador/Armador.html',
+              className: 'inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg'
+            },
+              h('span', { className: 'material-symbols-outlined text-title-md', 'aria-hidden': 'true' }, 'build'),
+              'Armar mi PC'
+            )
+          ),
+          viewState === 'error' && h('section', { className: 'p-gutter-lg rounded-xl border border-light-error dark:border-dark-error bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-md' },
+            h('div', { className: 'flex items-start gap-gutter-sm' },
+              h('span', { className: 'material-symbols-outlined text-headline-md', 'aria-hidden': 'true' }, 'error'),
+              h('div', null,
+                h('h2', { className: 'font-title text-title-md' }, 'No pudimos cargar las configuraciones recientes'),
+                h('p', { className: 'text-body-md' }, 'El archivo local de datos simulados no respondió como se esperaba. Puedes reintentar o abrir el armador en blanco.')
+              )
+            ),
+            h('button', {
+              type: 'button',
+              onClick: () => setViewState('normal'),
+              className: 'px-gutter-lg py-gutter-xs rounded-full bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg'
+            }, 'Reintentar')
+          ),
+          viewState === 'normal' && h('div', { className: 'flex flex-col gap-section' },
+            // Centered MiniMax Editorial Hero
+            h('section', { className: 'text-center flex flex-col items-center gap-gutter-lg max-w-3xl mx-auto pt-gutter-md' },
+              h('h1', { className: 'font-display text-display-lg-mobile md:text-display-lg text-balance' }, 'Arma tu PC con validación técnica y rendimiento estimado'),
+              h('p', { className: 'font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose text-pretty' },
+                'Selecciona cada componente, detecta conflictos físicos o eléctricos antes de comprar, revisa rangos realistas de FPS por juego e inspecciona el ensamble en el visor 3D.'
+              ),
+              h('div', { className: 'flex flex-wrap items-center justify-center gap-gutter-sm' },
+                h('a', {
+                  href: '../armador/Armador.html',
+                  className: 'inline-flex items-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90'
+                },
+                  h('span', { className: 'material-symbols-outlined text-title-md', 'aria-hidden': 'true' }, 'build'),
+                  'Armar mi PC'
+                ),
+                h('a', {
+                  href: '../catalogo/Catalogo.html',
+                  className: 'inline-flex items-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded-full border border-light-on-surface dark:border-dark-on-surface bg-transparent text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container'
+                },
+                  h('span', { className: 'material-symbols-outlined text-title-md', 'aria-hidden': 'true' }, 'inventory_2'),
+                  'Explorar catálogo'
+                )
+              )
+            ),
+            // MiniMax Signature 32px Vibrant Product Matrix
+            h('section', { className: 'flex flex-col gap-gutter-md' },
+              h('div', { className: 'flex items-center justify-between' },
+                h('h2', { className: 'font-headline text-headline-md' }, 'Configuraciones destacadas'),
+                h('a', { href: '../comparar/Comparar.html', className: 'font-label text-label-lg underline' }, 'Comparar todas →')
+              ),
+              h('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md' },
+                showcaseCards.map((c, i) =>
+                  h('a', {
+                    key: i,
+                    href: '../armador/Armador.html',
+                    className: c.bg + ' rounded-hero p-gutter-xl flex flex-col justify-between min-h-[240px] transition-transform duration-state-change hover:-translate-y-1'
+                  },
+                    h('div', { className: 'flex items-center justify-between gap-gutter-xs' },
+                      h('span', { className: 'font-label text-label-sm' }, c.tag),
+                      h('span', { className: 'px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface font-label text-label-sm' }, c.badge)
+                    ),
+                    h('div', { className: 'flex flex-col gap-gutter-xs' },
+                      h('div', { className: 'font-headline text-headline-md' }, c.title),
+                      h('div', { className: 'font-body text-body-sm' }, c.spec),
+                      h('div', { className: 'font-mono text-mono-md tabular-nums pt-gutter-xs' }, c.price)
+                    )
+                  )
+                )
+              )
+            ),
+            // Quiet White 16px Feature Matrix
+            h('section', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch' },
+              features.map((f, idx) =>
+                h('article', { key: idx, className: 'p-gutter-lg rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container flex flex-col gap-gutter-sm h-full' },
+                  h('span', { className: 'material-symbols-outlined text-headline-md text-light-primary dark:text-dark-primary', 'aria-hidden': 'true' }, f.icon),
+                  h('h2', { className: 'font-title text-title-md' }, f.title),
+                  h('p', { className: 'font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant' }, f.desc)
+                )
+              )
+            )
+          )
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(h(InicioScreen));
+    })();
+  </script>
+
+
+</body></html>
