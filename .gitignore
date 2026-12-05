@@ -7,3 +7,27 @@ skills-lock.json
 .env
 .env.*
 !.env.example
+
+# Rust
+api/target/
+
+# Node / Bun
+node_modules/
+
+# Build web
+web/dist/
+web/.output/
+web/.tanstack/
+web/.nitro/
+web/.vinxi/
+*.local
+
+# Python
+datos/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Sistema
+.DS_Store
+Thumbs.db

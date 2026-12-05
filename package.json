@@ -1,0 +1,12 @@
+{
+  "name": "pc-builder",
+  "private": true,
+  "packageManager": "bun@1.4.4",
+  "scripts": {
+    "api": "cd api && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+    "web": "cd web && bun run typecheck && bun test && bun run build",
+    "datos": "cd datos && uv run pytest",
+    "verify": "bun run api && bun run web && bun run datos",
+    "dev:web": "cd web && bun run dev"
+  }
+}

@@ -1,0 +1,16 @@
+[project]
+name = "pc-builder-datos"
+version = "0.1.0"
+description = "Pipeline de datos de PC Builder"
+requires-python = ">=3.15"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

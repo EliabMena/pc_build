@@ -1,0 +1,18 @@
+[package]
+name = "pc-builder-api"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "pc_builder_api"
+path = "src/lib.rs"
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
