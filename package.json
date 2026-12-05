@@ -7,6 +7,8 @@
     "web": "cd web && bun run typecheck && bun test && bun run build",
     "datos": "cd datos && uv run pytest",
     "verify": "bun run api && bun run web && bun run datos",
+    "infra": "docker compose up --build",
+    "infra:down": "docker compose down",
     "dev:web": "cd web && bun run dev"
   }
 }

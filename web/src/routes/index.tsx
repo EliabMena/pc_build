@@ -1,13 +1,31 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { createServerFn } from '@tanstack/react-start'
 import { APP_NAME } from '../config'
+import { isApiConnected } from '../health'
 
-export const Route = createFileRoute('/')({ component: Inicio })
+const fetchHealth = createServerFn({ method: 'GET' }).handler(async () => {
+  const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:8080'
+  try {
+    const response = await fetch(`${apiUrl}/health`)
+    return { connected: response.ok && isApiConnected(await response.json()) }
+  } catch {
+    return { connected: false }
+  }
+})
+
+export const Route = createFileRoute('/')({
+  loader: () => fetchHealth(),
+  component: Inicio,
+})
 
 function Inicio() {
+  const { connected } = Route.useLoaderData()
+
   return (
     <main>
       <h1>{APP_NAME}</h1>
-      <p>Base del repositorio. La aplicación completa llega en el spec 3.1.</p>
+      <p>{connected ? 'API conectada' : 'API sin conexión'}</p>
+      <p>Entorno local del spec 0.2. La aplicación completa llega en el spec 3.1.</p>
     </main>
   )
 }
