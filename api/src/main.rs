@@ -1,0 +1,56 @@
+use std::{env, net::SocketAddr, process::ExitCode, time::Duration};
+
+use pc_builder_api::app;
+use sqlx::postgres::PgPoolOptions;
+use tokio::net::TcpListener;
+use tracing::{error, info};
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+
+const DEFAULT_PORT: u16 = 8080;
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            error!(%failure, "la API se detuvo");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let database_url = env::var("DATABASE_URL").map_err(|_| "falta la variable DATABASE_URL")?;
+    let port = match env::var("API_PORT") {
+        Ok(value) => value.parse()?,
+        Err(_) => DEFAULT_PORT,
+    };
+    let address = SocketAddr::from(([0, 0, 0, 0], port));
+
+    let db = PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(3))
+        .connect(&database_url)
+        .await?;
+
+    let listener = TcpListener::bind(address).await?;
+    info!(%address, "API escuchando");
+
+    axum::serve(listener, app(db))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    match tokio::signal::ctrl_c().await {
+        Ok(()) => info!("señal de apagado recibida"),
+        Err(failure) => error!(%failure, "no se pudo escuchar la señal de apagado"),
+    }
+}
