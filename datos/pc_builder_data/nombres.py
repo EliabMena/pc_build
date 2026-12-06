@@ -1,9 +1,15 @@
-"""Normalización de nombres de GPU y CPU (spec 1.3).
+"""Normalización de nombres de las ocho categorías de pcpart (spec 1.3).
 
-Construye identidades canónicas a partir de la copia congelada de `pcpart`
-(el catálogo de referencia), limpia los nombres de las fuentes que alimentan
-1.3 y mide el emparejamiento por fuente. Lo que no se empareja se conserva en
-una lista de revisión manual: nunca se descarta en silencio.
+Construye identidades canónicas por categoría a partir de la copia congelada
+de `pcpart` (el catálogo de referencia), limpia los nombres de las fuentes que
+alimentan 1.3 y mide el emparejamiento por fuente. La referencia y la medición
+se informan por separado: pcpart aporta identidades; las demás fuentes solo
+tienen nombres de GPU y CPU y se usan para medir emparejamiento.
+
+Las piezas diferenciadas no se fusionan: cuando un mismo nombre de pcpart
+aparece con atributos distintos (capacidad, velocidad, vatios, etc.), cada
+variante conserva una identidad propia. Lo que no se puede identificar se
+conserva en una lista de revisión manual: nunca se descarta en silencio.
 
 Uso:
     uv run python -m pc_builder_data.nombres
@@ -35,6 +41,231 @@ FUENTES_PATH = Path("fuentes.json")
 CONGELADO = Path("congelado")
 FUZZY_THRESHOLD = 95.0
 CANDIDATE_FLOOR = 80.0
+
+
+@dataclass(frozen=True)
+class CategorySpec:
+    """Categoría de pcpart incluida en el spec 1.3.
+
+    `identity_strategy`:
+    - `chip`: GPU; la identidad es el chip declarado en `chipset`.
+    - `name`: CPU; la identidad es el nombre normalizado.
+    - `name_attrs`: el nombre más los atributos que diferencian variantes.
+    """
+
+    kind: str
+    category_id: str
+    label: str
+    source_file: str
+    identity_strategy: str
+    discriminator_fields: tuple[str, ...] = ()
+    notes: str = ""
+
+
+PCPART_CATEGORIES: tuple[CategorySpec, ...] = (
+    CategorySpec(
+        kind="cpu",
+        category_id="cpu",
+        label="CPU",
+        source_file="cpu.json",
+        identity_strategy="name",
+        notes="Identidad por nombre; el catálogo no separa variantes de una CPU.",
+    ),
+    CategorySpec(
+        kind="gpu",
+        category_id="video_card",
+        label="GPU",
+        source_file="video-card.json",
+        identity_strategy="chip",
+        notes=(
+            "Identidad por chip (`chipset`); la marca ensambladora se separa. "
+            "Las tarjetas del mismo chip se agrupan en una identidad de chip."
+        ),
+    ),
+    CategorySpec(
+        kind="motherboard",
+        category_id="motherboard",
+        label="Placa madre",
+        source_file="motherboard.json",
+        identity_strategy="name_attrs",
+        discriminator_fields=(
+            "socket",
+            "form_factor",
+            "max_memory",
+            "memory_slots",
+            "color",
+        ),
+        notes="El mismo nombre con socket, formato, memoria o color distinto es otra pieza.",
+    ),
+    CategorySpec(
+        kind="memory",
+        category_id="memory",
+        label="RAM",
+        source_file="memory.json",
+        identity_strategy="name_attrs",
+        discriminator_fields=(
+            "speed",
+            "modules",
+            "color",
+            "cas_latency",
+            "first_word_latency",
+        ),
+        notes=(
+            "Velocidad, módulos y latencias distinguen kits; un color distinto "
+            "también conserva identidad propia."
+        ),
+    ),
+    CategorySpec(
+        kind="case",
+        category_id="case",
+        label="Gabinete",
+        source_file="case.json",
+        identity_strategy="name_attrs",
+        discriminator_fields=(
+            "type",
+            "color",
+            "psu",
+            "side_panel",
+            "external_volume",
+            "internal_35_bays",
+        ),
+        notes="Tipo, color, panel lateral, volumen y bahías diferencian variantes.",
+    ),
+    CategorySpec(
+        kind="power_supply",
+        category_id="power_supply",
+        label="Fuente",
+        source_file="power-supply.json",
+        identity_strategy="name_attrs",
+        discriminator_fields=("type", "efficiency", "wattage", "modular", "color"),
+        notes="Vatios, eficiencia, modularidad y color diferencian variantes.",
+    ),
+    CategorySpec(
+        kind="cpu_cooler",
+        category_id="cpu_cooler",
+        label="Cooler",
+        source_file="cpu-cooler.json",
+        identity_strategy="name_attrs",
+        discriminator_fields=("size", "rpm", "noise_level", "color"),
+        notes="Radiador, RPM, ruido y color diferencian variantes.",
+    ),
+    CategorySpec(
+        kind="storage",
+        category_id="storage",
+        label="Almacenamiento",
+        source_file="internal-hard-drive.json",
+        identity_strategy="name_attrs",
+        discriminator_fields=("capacity", "type", "cache", "form_factor", "interface"),
+        notes="Capacidad, tipo, caché, formato e interfaz diferencian variantes.",
+    ),
+)
+
+CATEGORY_BY_KIND: Mapping[str, CategorySpec] = {
+    spec.kind: spec for spec in PCPART_CATEGORIES
+}
+
+# Categorías de pcpart que no forman parte de las ocho del spec 1.3.
+OUT_OF_SCOPE_CATEGORIES: tuple[dict[str, str], ...] = (
+    {
+        "id": "external-hard-drive",
+        "source_file": "external-hard-drive.json",
+        "reason": "Almacenamiento externo: no se monta dentro del gabinete (misma decisión que 1.2).",
+    },
+    {
+        "id": "case-accessory",
+        "source_file": "case-accessory.json",
+        "reason": "Accesorio de gabinete, no una de las ocho piezas del armado.",
+    },
+    {
+        "id": "case-fan",
+        "source_file": "case-fan.json",
+        "reason": "Ventilador de gabinete; queda fuera de las ocho categorías del spec 1.3.",
+    },
+    {
+        "id": "fan-controller",
+        "source_file": "fan-controller.json",
+        "reason": "Controlador de ventiladores; queda fuera de las ocho categorías.",
+    },
+    {
+        "id": "thermal-paste",
+        "source_file": "thermal-paste.json",
+        "reason": "Pasta térmica; consumible, no una pieza del armado.",
+    },
+    {
+        "id": "optical-drive",
+        "source_file": "optical-drive.json",
+        "reason": "Unidad óptica; fuera de las ocho categorías del spec 1.3.",
+    },
+    {
+        "id": "sound-card",
+        "source_file": "sound-card.json",
+        "reason": "Tarjeta de sonido; fuera de las ocho categorías.",
+    },
+    {
+        "id": "wired-network-card",
+        "source_file": "wired-network-card.json",
+        "reason": "Tarjeta de red cableada; fuera de las ocho categorías.",
+    },
+    {
+        "id": "wireless-network-card",
+        "source_file": "wireless-network-card.json",
+        "reason": "Tarjeta de red inalámbrica; fuera de las ocho categorías.",
+    },
+    {
+        "id": "headphones",
+        "source_file": "headphones.json",
+        "reason": "Periférico de audio; fuera del armado.",
+    },
+    {
+        "id": "keyboard",
+        "source_file": "keyboard.json",
+        "reason": "Periférico; fuera del armado.",
+    },
+    {
+        "id": "monitor",
+        "source_file": "monitor.json",
+        "reason": "Monitor; periférico, fuera del armado.",
+    },
+    {
+        "id": "mouse",
+        "source_file": "mouse.json",
+        "reason": "Periférico; fuera del armado.",
+    },
+    {
+        "id": "speakers",
+        "source_file": "speakers.json",
+        "reason": "Altavoces; periférico, fuera del armado.",
+    },
+    {
+        "id": "ups",
+        "source_file": "ups.json",
+        "reason": "Sistema de alimentación ininterrumpida; fuera del armado.",
+    },
+    {
+        "id": "webcam",
+        "source_file": "webcam.json",
+        "reason": "Cámara web; periférico, fuera del armado.",
+    },
+    {
+        "id": "os",
+        "source_file": "os.json",
+        "reason": "Sistema operativo; software, no una pieza física.",
+    },
+)
+
+OUT_OF_SCOPE_SOURCES: tuple[dict[str, str], ...] = (
+    {
+        "id": "specs-tpu",
+        "reason": (
+            "Fuente bloqueada y no descargada; 1.3 solo usa pcpart como "
+            "referencia. No aporta nombres a este spec."
+        ),
+    },
+    {
+        "id": "steam-req",
+        "reason": "Se incorpora en 1.6; no forma parte de 1.3.",
+    },
+)
 
 GPU_CORE_REMOVALS = frozenset(
     {
@@ -139,13 +370,19 @@ class CanonicalIndex:
 
 @dataclass(frozen=True)
 class NameRecord:
-    """Nombre distinto de una fuente, con su número de apariciones."""
+    """Nombre distinto de una fuente, con su número de apariciones.
+
+    `attributes` solo se usa en las categorías de pcpart que necesitan
+    distinguir variantes del mismo nombre (RAM, almacenamiento, etc.). Cada
+    elemento es `(campo, valor)` y nunca contiene precios.
+    """
 
     source: str
     kind: str
     raw: str
     occurrences: int
     board_partner: str | None = None
+    attributes: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -535,6 +772,88 @@ def normalize_cpu(raw: str, table: AliasTable) -> NormalizedName:
     )
 
 
+def _attribute_text(value: Any) -> str:
+    """Representa un valor de atributo sin inventar datos ni usar precios."""
+
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_attribute_text(item) for item in value) + "]"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return clean_raw(str(value))
+
+
+def _row_attributes(
+    row: Mapping[str, Any], fields: Sequence[str]
+) -> tuple[tuple[str, str], ...]:
+    """Extrae solo los campos no vacíos; un campo vacío no aporta identidad."""
+
+    attributes: list[tuple[str, str]] = []
+    for field in fields:
+        text = _attribute_text(row.get(field))
+        if text:
+            attributes.append((field, text))
+    return tuple(attributes)
+
+
+def _attributes_key(attributes: Sequence[tuple[str, str]]) -> str:
+    return json.dumps(list(attributes), ensure_ascii=False, separators=(",", ":"))
+
+
+def _format_attributes(attributes: Sequence[tuple[str, str]]) -> str:
+    if not attributes:
+        return "sin datos"
+    return "; ".join(f"{field}={value}" for field, value in attributes)
+
+
+def _identity_fields(spec: CategorySpec) -> list[str]:
+    if spec.identity_strategy == "chip":
+        return ["chipset"]
+    if spec.identity_strategy == "name":
+        return ["name"]
+    return list(spec.discriminator_fields)
+
+
+def normalize_piece(
+    raw: str,
+    kind: str,
+    attributes: Sequence[tuple[str, str]] = (),
+) -> NormalizedName:
+    """Normaliza una pieza de una categoría sin vocabulario de GPU/CPU."""
+
+    cleaned = clean_raw(raw)
+    if not cleaned:
+        return NormalizedName(
+            raw=str(raw),
+            cleaned=cleaned,
+            kind=kind,
+            reason="missing_name",
+        )
+    flags = () if attributes else ("unknown_attributes",)
+    return NormalizedName(
+        raw=str(raw),
+        cleaned=cleaned,
+        kind=kind,
+        tokens=tuple(cleaned.split()),
+        identity=cleaned,
+        key=name_key(cleaned),
+        flags=flags,
+    )
+
+
+def normalize_reference(record: NameRecord, table: AliasTable) -> NormalizedName:
+    """Normaliza un registro según su categoría de pcpart."""
+
+    if record.kind == "gpu":
+        return normalize_gpu(record.raw, table)
+    if record.kind == "cpu":
+        return normalize_cpu(record.raw, table)
+    return normalize_piece(record.raw, record.kind, record.attributes)
+
+
 def _json_rows(path: Path) -> list[dict[str, Any]]:
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, list):
@@ -548,7 +867,7 @@ def _counter_records(
     names: Iterable[str],
     table: AliasTable,
 ) -> list[NameRecord]:
-    counts = Counter(str(name) for name in names if isinstance(name, str) and name.strip())
+    counts = Counter(str(name) for name in names if isinstance(name, str))
     records: list[NameRecord] = []
     for raw, occurrences in sorted(counts.items()):
         normalized = (
@@ -566,19 +885,68 @@ def _counter_records(
     return records
 
 
+def _attribute_records(
+    source: str,
+    kind: str,
+    rows: Sequence[Mapping[str, Any]],
+    fields: Sequence[str],
+) -> list[NameRecord]:
+    """Agrupa filas por nombre y atributos; nunca descarta nombres vacíos."""
+
+    counts: Counter[tuple[str, tuple[tuple[str, str], ...]]] = Counter()
+    for row in rows:
+        raw = str(row.get("name", ""))
+        attributes = _row_attributes(row, fields)
+        counts[(raw, attributes)] += 1
+    return [
+        NameRecord(
+            source=source,
+            kind=kind,
+            raw=raw,
+            occurrences=occurrences,
+            attributes=attributes,
+        )
+        for (raw, attributes), occurrences in sorted(counts.items())
+    ]
+
+
+def load_pcpart_rows(root: Path) -> dict[str, list[dict[str, Any]]]:
+    """Lee las ocho categorías incluidas en 1.3 desde la copia congelada."""
+
+    data = root / CONGELADO / "pcpart" / "data" / "json"
+    return {
+        spec.kind: _json_rows(data / spec.source_file)
+        for spec in PCPART_CATEGORIES
+    }
+
+
 def _pcpart_records(
     root: Path, table: AliasTable
-) -> tuple[list[NameRecord], list[NameRecord], dict[str, Any]]:
-    data = root / CONGELADO / "pcpart" / "data" / "json"
-    gpus = _json_rows(data / "video-card.json")
-    cpus = _json_rows(data / "cpu.json")
-    gpu_records = _counter_records(
-        "pcpart", "gpu", (row.get("chipset", "") for row in gpus), table
-    )
-    cpu_records = _counter_records(
-        "pcpart", "cpu", (row.get("name", "") for row in cpus), table
-    )
+) -> tuple[list[NameRecord], dict[str, Any]]:
+    rows_by_kind = load_pcpart_rows(root)
+    records: list[NameRecord] = []
+    for spec in PCPART_CATEGORIES:
+        rows = rows_by_kind[spec.kind]
+        if spec.identity_strategy == "chip":
+            records.extend(
+                _counter_records(
+                    "pcpart", spec.kind, (row.get("chipset", "") for row in rows), table
+                )
+            )
+        elif spec.identity_strategy == "name":
+            records.extend(
+                _counter_records(
+                    "pcpart", spec.kind, (row.get("name", "") for row in rows), table
+                )
+            )
+        else:
+            records.extend(
+                _attribute_records(
+                    "pcpart", spec.kind, rows, spec.discriminator_fields
+                )
+            )
 
+    gpus = rows_by_kind["gpu"]
     detected = 0
     reference = 0
     unknown: Counter[str] = Counter()
@@ -603,7 +971,7 @@ def _pcpart_records(
             for name, count in unknown.most_common(20)
         ],
     }
-    return gpu_records, cpu_records, partner_stats
+    return records, partner_stats
 
 
 def _openml_records(root: Path, table: AliasTable) -> list[NameRecord]:
@@ -657,9 +1025,9 @@ def load_all_records(
 ) -> tuple[dict[str, list[NameRecord]], dict[str, Any]]:
     """Carga los nombres de todas las fuentes que alimentan el spec 1.3."""
 
-    gpu_records, cpu_records, partner_stats = _pcpart_records(root, table)
+    pcpart_records, partner_stats = _pcpart_records(root, table)
     groups = {
-        "pcpart": [*gpu_records, *cpu_records],
+        "pcpart": pcpart_records,
         "fps-openml": _openml_records(root, table),
         "fps-gpucheck": _gpucheck_records(root, table),
         "perf-blender": _blender_records(root, table),
@@ -712,6 +1080,153 @@ def build_index(
     return index, failures
 
 
+def _reference_category_stats(
+    spec: CategorySpec,
+    records: Sequence[NameRecord],
+    index: CanonicalIndex,
+    matches: Sequence[MatchResult],
+    variant_names: Mapping[str, int],
+) -> dict[str, Any]:
+    """Denominadores de referencia de una categoría; no son emparejamiento."""
+
+    rows_total = sum(record.occurrences for record in records)
+    reviewed = [match for match in matches if match.identity is None]
+    reviewed_records = sum(match.record.occurrences for match in reviewed)
+    missing_attributes: Counter[str] = Counter()
+    if spec.discriminator_fields:
+        for record in records:
+            present = dict(record.attributes)
+            for field in spec.discriminator_fields:
+                if not present.get(field):
+                    missing_attributes[field] += record.occurrences
+    return {
+        "id": spec.category_id,
+        "kind": spec.kind,
+        "label": spec.label,
+        "source": "pcpart",
+        "source_file": spec.source_file,
+        "role": "reference",
+        "identity_strategy": spec.identity_strategy,
+        "identity_fields": _identity_fields(spec),
+        "notes": spec.notes,
+        "rows_total": rows_total,
+        "records_total": rows_total,
+        "distinct_names": len({record.raw for record in records}),
+        "distinct_variants": len(records),
+        "identities": len(index.by_key),
+        "identity_coverage_pct": _pct(rows_total - reviewed_records, rows_total),
+        "manual_review_variants": len(reviewed),
+        "manual_review_records": reviewed_records,
+        "failures": [
+            {"name": match.record.raw, "reason": match.reason or match.method}
+            for match in reviewed
+        ],
+        "variant_names_split": len(variant_names),
+        "variant_examples": [
+            {"base_name": name, "identities": count}
+            for name, count in sorted(variant_names.items())[:20]
+        ],
+        "unknown_attribute_variants": sum(
+            1 for record in records if spec.discriminator_fields and not record.attributes
+        ),
+        "missing_attribute_rows": dict(sorted(missing_attributes.items())),
+        "collisions": list(index.collisions),
+        "collisions_count": len(index.collisions),
+    }
+
+
+def build_reference(
+    kind: str, records: Sequence[NameRecord], table: AliasTable
+) -> tuple[CanonicalIndex, list[MatchResult], dict[str, Any]]:
+    """Construye identidades de referencia de una categoría de pcpart.
+
+    GPU y CPU conservan el emparejamiento por chip/nombre ya probado. Las
+    demás categorías separan cada combinación de atributos: un mismo nombre con
+    capacidad, velocidad o vatios distintos no se fusiona.
+    """
+
+    spec = CATEGORY_BY_KIND[kind]
+    variant_names: dict[str, int] = {}
+    if spec.identity_strategy in {"chip", "name"}:
+        index, _failures = build_index(kind, records, table)
+        matches = [match_name(record, index, table) for record in records]
+    else:
+        groups: dict[str, list[tuple[NameRecord, NormalizedName]]] = defaultdict(list)
+        failures: list[tuple[NameRecord, NormalizedName]] = []
+        for record in records:
+            normalized = normalize_piece(record.raw, kind, record.attributes)
+            if normalized.identity is None or normalized.key is None:
+                failures.append((record, normalized))
+                continue
+            groups[normalized.key].append((record, normalized))
+
+        by_key: dict[str, str] = {}
+        catalog_names: dict[str, set[str]] = defaultdict(set)
+        matches = []
+        for base_key, group in groups.items():
+            signatures = {record.attributes for record, _ in group}
+            multiple = len(signatures) > 1
+            if multiple:
+                base_identity = group[0][1].identity or ""
+                variant_names[base_identity] = len(signatures)
+            for record, normalized in group:
+                if multiple:
+                    key = f"{kind}:{base_key}#{_attributes_key(record.attributes)}"
+                    identity = (
+                        f"{normalized.identity} "
+                        f"[{_format_attributes(record.attributes)}]"
+                    )
+                else:
+                    key = f"{kind}:{base_key}"
+                    identity = normalized.identity
+                by_key[key] = identity
+                catalog_names[key].add(record.raw)
+                matches.append(
+                    MatchResult(
+                        record=record,
+                        cleaned=normalized.cleaned,
+                        normalized_key=key,
+                        identity=identity,
+                        method="reference",
+                        flags=normalized.flags,
+                    )
+                )
+        for record, normalized in failures:
+            matches.append(
+                MatchResult(
+                    record=record,
+                    cleaned=normalized.cleaned,
+                    normalized_key=normalized.key,
+                    identity=None,
+                    method="unmatched",
+                    reason=normalized.reason or "no_identity",
+                    flags=normalized.flags,
+                )
+            )
+
+        collisions = [
+            {"identity": by_key[key], "catalog_names": sorted(names)}
+            for key, names in catalog_names.items()
+            if len(names) > 1
+        ]
+        index = CanonicalIndex(
+            kind=kind,
+            by_key=by_key,
+            keys=tuple(sorted(by_key)),
+            catalog_names={
+                key: tuple(sorted(names)) for key, names in catalog_names.items()
+            },
+            collisions=tuple(
+                sorted(collisions, key=lambda item: item["identity"])
+            ),
+        )
+
+    stats = _reference_category_stats(
+        spec, records, index, matches, variant_names
+    )
+    return index, matches, stats
+
+
 def match_name(
     record: NameRecord,
     index: CanonicalIndex,
@@ -719,11 +1234,7 @@ def match_name(
 ) -> MatchResult:
     """Empareja un nombre con el índice: exacto, difuso o revisión manual."""
 
-    normalized = (
-        normalize_gpu(record.raw, table)
-        if record.kind == "gpu"
-        else normalize_cpu(record.raw, table)
-    )
+    normalized = normalize_reference(record, table)
     base = {
         "record": record,
         "cleaned": normalized.cleaned,
@@ -758,6 +1269,39 @@ def match_name(
         return MatchResult(
             identity=index.by_key[normalized.key],
             method="reference" if record.source == "pcpart" else "exact",
+            **base,
+        )
+
+    if record.kind not in {"gpu", "cpu"}:
+        scoped_key = f"{record.kind}:{normalized.key}"
+        if scoped_key in index.by_key:
+            return MatchResult(
+                identity=index.by_key[scoped_key],
+                method="reference" if record.source == "pcpart" else "exact",
+                **base,
+            )
+        variant_key = (
+            f"{record.kind}:{normalized.key}#{_attributes_key(record.attributes)}"
+        )
+        if variant_key in index.by_key:
+            return MatchResult(
+                identity=index.by_key[variant_key],
+                method="reference" if record.source == "pcpart" else "exact",
+                **base,
+            )
+        if any(
+            key.startswith(f"{record.kind}:{normalized.key}#") for key in index.keys
+        ):
+            return MatchResult(
+                identity=None,
+                method="ambiguous",
+                reason="ambiguous_variant",
+                **base,
+            )
+        return MatchResult(
+            identity=None,
+            method="unmatched",
+            reason="no_candidate",
             **base,
         )
 
@@ -839,8 +1383,10 @@ def _pct(count: int, total: int) -> float:
 
 def _entity_stats(matches: Sequence[MatchResult]) -> dict[str, Any]:
     total_records = sum(match.record.occurrences for match in matches)
-    distinct = len(matches)
+    distinct_variants = len(matches)
+    distinct_names = len({match.record.raw for match in matches})
     matched = [match for match in matches if match.identity is not None]
+    identities = len({match.identity for match in matched})
     methods: Counter[str] = Counter(match.method for match in matches)
     reason_counts: Counter[str] = Counter(
         match.reason or match.method for match in matches if match.identity is None
@@ -850,14 +1396,17 @@ def _entity_stats(matches: Sequence[MatchResult]) -> dict[str, Any]:
         flag for match in matches for flag in match.flags
     )
     return {
-        "distinct_names": distinct,
+        "distinct_names": distinct_names,
+        "distinct_variants": distinct_variants,
+        "identities": identities,
         "records_total": total_records,
         "matched_distinct": len(matched),
-        "unmatched_distinct": distinct - len(matched),
+        "unmatched_distinct": distinct_variants - len(matched),
         "matched_records": sum(match.record.occurrences for match in matched),
         "unmatched_records": total_records
         - sum(match.record.occurrences for match in matched),
-        "match_pct_distinct": _pct(len(matched), distinct),
+        "match_pct_distinct": _pct(len(matched), distinct_variants),
+        "match_pct_variants": _pct(len(matched), distinct_variants),
         "match_pct_records": _pct(
             sum(match.record.occurrences for match in matched), total_records
         ),
@@ -934,15 +1483,17 @@ def _source_metadata(root: Path) -> dict[str, Any]:
 
 
 def _scope() -> dict[str, str]:
+    pcpart = "; ".join(
+        f"{spec.category_id}: {spec.source_file} "
+        f"({', '.join(_identity_fields(spec))})"
+        for spec in PCPART_CATEGORIES
+    )
     return {
-        "pcpart": (
-            "gpu: chipset (identidad de chip) y name (marca ensambladora); "
-            "cpu: name."
-        ),
-        "fps-openml": "gpu: GpuName; cpu: CpuName.",
-        "fps-gpucheck": "gpu: Name.",
+        "pcpart": f"Referencia de ocho categorías: {pcpart}.",
+        "fps-openml": "Medición: gpu: GpuName; cpu: CpuName.",
+        "fps-gpucheck": "Medición: gpu: Name.",
         "perf-blender": (
-            "gpu: device_name con compute_type distinto de CPU; "
+            "Medición: gpu: device_name con compute_type distinto de CPU; "
             "cpu: device_name con compute_type CPU."
         ),
     }
@@ -988,60 +1539,92 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
     table = load_alias_table(root)
     groups, partner_stats = load_all_records(root, table)
 
-    gpu_index, gpu_failures = build_index(
-        "gpu",
-        [record for record in groups["pcpart"] if record.kind == "gpu"],
-        table,
-    )
-    cpu_index, cpu_failures = build_index(
-        "cpu",
-        [record for record in groups["pcpart"] if record.kind == "cpu"],
-        table,
-    )
-    indexes = {"gpu": gpu_index, "cpu": cpu_index}
+    indexes: dict[str, CanonicalIndex] = {}
+    reference_matches: dict[str, list[MatchResult]] = {}
+    reference_categories: list[dict[str, Any]] = []
+    for spec in PCPART_CATEGORIES:
+        records = [record for record in groups["pcpart"] if record.kind == spec.kind]
+        index, matches, stats = build_reference(spec.kind, records, table)
+        indexes[spec.kind] = index
+        reference_matches[spec.kind] = matches
+        reference_categories.append(stats)
 
-    matches_by_source: dict[str, list[MatchResult]] = {}
-    for source, records in groups.items():
+    matches_by_source: dict[str, list[MatchResult]] = {
+        "pcpart": [
+            match
+            for spec in PCPART_CATEGORIES
+            for match in reference_matches[spec.kind]
+        ],
+        "fps-openml": [],
+        "fps-gpucheck": [],
+        "perf-blender": [],
+    }
+    for source in ("fps-openml", "fps-gpucheck", "perf-blender"):
         matches_by_source[source] = [
-            match_name(record, indexes[record.kind], table) for record in records
+            match_name(record, indexes[record.kind], table)
+            for record in groups[source]
         ]
 
-    reference_failures = [
-        failure for failure in (*gpu_failures, *cpu_failures)
-        if failure.identity is None
+    reference_manual = [
+        match
+        for spec in PCPART_CATEGORIES
+        for match in reference_matches[spec.kind]
+        if match.identity is None
     ]
 
     metadata = _source_metadata(root)
     scopes = _scope()
+    measured_kinds = ("gpu", "cpu")
     source_reports: list[dict[str, Any]] = []
     all_matches: list[MatchResult] = []
     for source in ("pcpart", "fps-openml", "fps-gpucheck", "perf-blender"):
         matches = matches_by_source[source]
         all_matches.extend(matches)
-        entity = {
-            kind: _source_entity(matches, kind) for kind in ("gpu", "cpu")
-        }
+        kinds = (
+            [spec.kind for spec in PCPART_CATEGORIES]
+            if source == "pcpart"
+            else list(measured_kinds)
+        )
+        entity = {kind: _source_entity(matches, kind) for kind in kinds}
         entity = {kind: stats for kind, stats in entity.items() if stats}
         total_records = sum(stats["records_total"] for stats in entity.values())
         matched_records = sum(stats["matched_records"] for stats in entity.values())
+        distinct_variants = sum(
+            stats["distinct_variants"] for stats in entity.values()
+        )
+        matched_variants = sum(stats["matched_distinct"] for stats in entity.values())
+        role = "reference" if source == "pcpart" else "measurement"
+        metric = "identity_coverage" if role == "reference" else "name_matching"
         source_reports.append(
             {
                 **metadata[source],
-                "scope": scopes[source],
+                "role": role,
+                "metric": metric,
                 "reference": source == "pcpart",
+                "scope": scopes[source],
+                "denominators": {
+                    "records": total_records,
+                    "distinct_names_by_category": sum(
+                        stats["distinct_names"] for stats in entity.values()
+                    ),
+                    "distinct_variants": distinct_variants,
+                },
                 "entities": entity,
                 "totals": {
                     "distinct_names": sum(
                         stats["distinct_names"] for stats in entity.values()
                     ),
+                    "distinct_variants": distinct_variants,
                     "records": total_records,
                     "matched_records": matched_records,
                     "unmatched_records": total_records - matched_records,
+                    "matched_variants": matched_variants,
                     "match_pct_records": _pct(matched_records, total_records),
-                    "match_pct_distinct": _pct(
-                        sum(stats["matched_distinct"] for stats in entity.values()),
-                        sum(stats["distinct_names"] for stats in entity.values()),
-                    ),
+                    "coverage_pct_records": _pct(matched_records, total_records)
+                    if role == "reference"
+                    else None,
+                    "match_pct_distinct": _pct(matched_variants, distinct_variants),
+                    "match_pct_variants": _pct(matched_variants, distinct_variants),
                 },
             }
         )
@@ -1052,24 +1635,64 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
     unmatched = [match for match in all_matches if match.identity is None]
     matched_records = sum(match.record.occurrences for match in alias_matches)
     total_records = sum(match.record.occurrences for match in all_matches)
+    reference_totals = {
+        "categories": len(reference_categories),
+        "rows": sum(category["rows_total"] for category in reference_categories),
+        "identities": sum(category["identities"] for category in reference_categories),
+        "manual_review_variants": len(reference_manual),
+        "manual_review_records": sum(
+            match.record.occurrences for match in reference_manual
+        ),
+    }
+    matching_sources = [
+        {
+            "id": source["id"],
+            "role": "measurement",
+            "kinds": sorted(source["entities"]),
+            "records": source["totals"]["records"],
+            "matched_records": source["totals"]["matched_records"],
+            "match_pct_records": source["totals"]["match_pct_records"],
+        }
+        for source in source_reports
+        if source["role"] == "measurement"
+    ]
 
     report = {
         "schema": "1.3",
         "title": "Normalización de nombres",
         "methodology": {
-            "unit": "nombre distinto por fuente; los porcentajes ponderados usan apariciones",
+            "unit": (
+                "Referencia: fila de pcpart. Medición: nombre distinto por "
+                "fuente. Los porcentajes ponderados usan apariciones."
+            ),
             "identity": (
-                "Fabricante del chip + línea + modelo. Para GPU, pcpart declara "
-                "`chipset`; para CPU, `name`. La marca ensambladora se separa "
-                "del chip y no forma parte de la identidad."
+                "Una identidad por categoría. GPU: chip declarado en `chipset`, "
+                "separando la marca ensambladora. CPU: `name` normalizado. Las "
+                "demás categorías: nombre más los atributos que distinguen "
+                "variantes (capacidad, velocidad, vatios, etc.)."
             ),
             "reference_source": (
-                "pcpart es el catálogo de referencia (alimenta 1.5). Sus "
-                "identidades son la lista canónica contra la que se emparejan "
-                "las demás fuentes."
+                "pcpart es el catálogo de referencia (alimenta 1.5). Solo "
+                "pcpart define identidades de las ocho categorías."
+            ),
+            "reference_vs_matching": (
+                "La sección `reference` mide cobertura de identidad de pcpart. "
+                "La sección `matching` mide emparejamiento de nombres de otras "
+                "fuentes contra la referencia. No se mezclan denominadores."
+            ),
+            "denominators": (
+                "`rows_total`/`records` son filas exactas de la copia congelada. "
+                "`distinct_names` cuenta textos únicos por categoría; un mismo "
+                "texto en dos categorías cuenta dos veces. `distinct_variants` "
+                "cuenta nombre más atributos. `identities` cuenta claves únicas."
+            ),
+            "variant_identity": (
+                "Si un nombre de pcpart aparece con atributos distintos, cada "
+                "combinación recibe una identidad propia con sufijo de campos. "
+                "Nunca se fusionan variantes diferenciadas."
             ),
             "match_methods": {
-                "reference": "nombre del catálogo de referencia",
+                "reference": "identidad del catálogo de referencia",
                 "exact": "clave idéntica tras limpiar y aplicar alias",
                 "fuzzy": (
                     f"similitud rapidfuzz >= {FUZZY_THRESHOLD} y misma secuencia "
@@ -1079,13 +1702,25 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
                 "ambiguous": "varios candidatos igual de buenos; va a revisión manual",
             },
             "no_silent_discard": (
-                "Todo nombre distinto aparece en 1.3-alias.csv; los no "
-                "emparejados aparecen además en 1.3-no-emparejados.csv."
+                "Toda variante de pcpart aparece en 1.3-alias.csv con sus "
+                "atributos; los no emparejados o sin identidad aparecen además "
+                "en 1.3-no-emparejados.csv."
             ),
-            "scope": (
-                "GPU y CPU: son las entidades que comparten catálogo (1.5) y "
-                "benchmarks de FPS (1.6). Otras categorías de pcpart no se "
-                "emparejan entre fuentes en este spec."
+            "categories": [
+                {
+                    "id": spec.category_id,
+                    "kind": spec.kind,
+                    "label": spec.label,
+                    "source_file": spec.source_file,
+                    "identity_strategy": spec.identity_strategy,
+                    "identity_fields": _identity_fields(spec),
+                    "notes": spec.notes,
+                }
+                for spec in PCPART_CATEGORIES
+            ],
+            "out_of_scope": (
+                "Las categorías listadas en `out_of_scope` no se procesan en "
+                "1.3; no aportan identidades ni denominadores."
             ),
             "licenses": (
                 "Solo se leen copias congeladas. No se modifican archivos de "
@@ -1097,21 +1732,46 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
         "sources": source_reports,
         "reference": {
             "source": "pcpart",
-            "gpu_identities": len(gpu_index.by_key),
-            "cpu_identities": len(cpu_index.by_key),
+            "role": "reference",
+            "metric": "identity_coverage",
+            "categories": reference_categories,
+            "totals": reference_totals,
+            "gpu_identities": len(indexes["gpu"].by_key),
+            "cpu_identities": len(indexes["cpu"].by_key),
             "gpu_failures": [
-                {"name": failure.raw, "reason": failure.reason}
-                for failure in gpu_failures
+                {"name": match.record.raw, "reason": match.reason or match.method}
+                for match in reference_matches["gpu"]
+                if match.identity is None
             ],
             "cpu_failures": [
-                {"name": failure.raw, "reason": failure.reason}
-                for failure in cpu_failures
+                {"name": match.record.raw, "reason": match.reason or match.method}
+                for match in reference_matches["cpu"]
+                if match.identity is None
             ],
             "collisions": {
-                "gpu": list(gpu_index.collisions),
-                "cpu": list(cpu_index.collisions),
+                spec.kind: list(indexes[spec.kind].collisions)
+                for spec in PCPART_CATEGORIES
             },
-            "reference_failures": len(reference_failures),
+            "reference_failures": len(reference_manual),
+        },
+        "matching": {
+            "role": "measurement",
+            "measured_kinds": list(measured_kinds),
+            "not_measured_kinds": [
+                spec.category_id
+                for spec in PCPART_CATEGORIES
+                if spec.kind not in measured_kinds
+            ],
+            "sources": matching_sources,
+            "note": (
+                "Solo fps-openml, fps-gpucheck y perf-blender aportan nombres "
+                "para medir emparejamiento, y solo de GPU/CPU. Las otras seis "
+                "categorías no tienen fuente externa en 1.3."
+            ),
+        },
+        "out_of_scope": {
+            "categories": list(OUT_OF_SCOPE_CATEGORIES),
+            "sources": list(OUT_OF_SCOPE_SOURCES),
         },
         "board_partners": partner_stats,
         "alias_table": {
@@ -1129,14 +1789,19 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
             ],
             "drop_tokens": sorted(table.drop_tokens),
             "identities": {
-                "gpu": len(gpu_index.by_key),
-                "cpu": len(cpu_index.by_key),
+                spec.kind: len(indexes[spec.kind].by_key)
+                for spec in PCPART_CATEGORIES
             },
             "examples": _alias_examples(all_matches),
         },
         "summary": {
             "sources": len(source_reports),
-            "distinct_names": len(all_matches),
+            "reference_categories": len(reference_categories),
+            "out_of_scope_categories": len(OUT_OF_SCOPE_CATEGORIES),
+            "distinct_names": len(
+                {(match.record.source, match.record.raw) for match in all_matches}
+            ),
+            "distinct_variants": len(all_matches),
             "records": total_records,
             "matched_records": matched_records,
             "unmatched_records": total_records - matched_records,
@@ -1144,7 +1809,11 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
             "matched_distinct": len(alias_matches),
             "unmatched_distinct": len(unmatched),
             "match_pct_distinct": _pct(len(alias_matches), len(all_matches)),
+            "match_pct_variants": _pct(len(alias_matches), len(all_matches)),
             "manual_review": len(unmatched),
+            "manual_review_records": sum(
+                match.record.occurrences for match in unmatched
+            ),
             "outputs": {
                 "report": REPORT_PATH.as_posix(),
                 "alias_csv": ALIAS_CSV_PATH.as_posix(),
@@ -1180,6 +1849,7 @@ def write_outputs(analysis: Analysis, root: Path = DEFAULT_ROOT) -> dict[str, Pa
             match.record.source,
             match.record.kind,
             match.record.raw,
+            match.record.attributes,
         ),
     )
     with alias_path.open("w", encoding="utf-8", newline="") as handle:
@@ -1193,6 +1863,7 @@ def write_outputs(analysis: Analysis, root: Path = DEFAULT_ROOT) -> dict[str, Pa
                 "method",
                 "occurrences",
                 "board_partner",
+                "attributes",
             ]
         )
         for match in mappings:
@@ -1205,6 +1876,7 @@ def write_outputs(analysis: Analysis, root: Path = DEFAULT_ROOT) -> dict[str, Pa
                     match.method,
                     match.record.occurrences,
                     match.board_partner or "",
+                    _format_attributes(match.record.attributes),
                 ]
             )
 
@@ -1222,6 +1894,7 @@ def write_outputs(analysis: Analysis, root: Path = DEFAULT_ROOT) -> dict[str, Pa
                 "best_score",
                 "candidates",
                 "flags",
+                "attributes",
             ]
         )
         for match in mappings:
@@ -1239,6 +1912,7 @@ def write_outputs(analysis: Analysis, root: Path = DEFAULT_ROOT) -> dict[str, Pa
                     f"{match.score:.2f}" if match.score is not None else "",
                     _candidates_text(match),
                     ",".join(match.flags),
+                    _format_attributes(match.record.attributes),
                 ]
             )
     return {
@@ -1250,7 +1924,7 @@ def write_outputs(analysis: Analysis, root: Path = DEFAULT_ROOT) -> dict[str, Pa
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Normaliza nombres de GPU y CPU del spec 1.3."
+        description="Normaliza nombres de las ocho categorías de pcpart (spec 1.3)."
     )
     parser.add_argument(
         "--root",
@@ -1263,16 +1937,37 @@ def main(argv: Sequence[str] | None = None) -> int:
     analysis = analyze(root)
     paths = write_outputs(analysis, root)
     summary = analysis.report["summary"]
+    reference = analysis.report["reference"]
     print(
-        f"Emparejados: {summary['matched_distinct']}/"
-        f"{summary['distinct_names']} nombres "
-        f"({summary['match_pct_distinct']:.2f} %) · "
-        f"revisión manual: {summary['manual_review']}"
+        f"Referencia pcpart: {reference['totals']['categories']} categorías, "
+        f"{reference['totals']['rows']} filas, "
+        f"{reference['totals']['identities']} identidades · "
+        f"revisión manual: {reference['totals']['manual_review_records']}"
+    )
+    for category in reference["categories"]:
+        print(
+            f"  {category['label']}: {category['rows_total']} filas, "
+            f"{category['distinct_names']} nombres, "
+            f"{category['identities']} identidades, "
+            f"{category['manual_review_records']} en revisión"
+        )
+    measurement = [
+        match for match in analysis.mappings if match.record.source != "pcpart"
+    ]
+    matched_measurement = [
+        match for match in measurement if match.identity is not None
+    ]
+    print(
+        f"Medición: {len(matched_measurement)}/{len(measurement)} variantes "
+        f"({100.0 * len(matched_measurement) / len(measurement):.2f} %) · "
+        f"revisión manual: {len(measurement) - len(matched_measurement)}"
     )
     for source in analysis.report["sources"]:
         totals = source["totals"]
+        metric = "cobertura" if source["role"] == "reference" else "emparejamiento"
         print(
-            f"{source['id']}: {totals['match_pct_records']:.2f} % de registros "
+            f"  {source['id']} ({metric}): "
+            f"{totals['match_pct_records']:.2f} % de registros "
             f"({totals['matched_records']}/{totals['records']})"
         )
     print(f"Informe: {paths['report']}")

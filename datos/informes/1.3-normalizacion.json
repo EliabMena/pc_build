@@ -2,18 +2,135 @@
   "schema": "1.3",
   "title": "Normalización de nombres",
   "methodology": {
-    "unit": "nombre distinto por fuente; los porcentajes ponderados usan apariciones",
-    "identity": "Fabricante del chip + línea + modelo. Para GPU, pcpart declara `chipset`; para CPU, `name`. La marca ensambladora se separa del chip y no forma parte de la identidad.",
-    "reference_source": "pcpart es el catálogo de referencia (alimenta 1.5). Sus identidades son la lista canónica contra la que se emparejan las demás fuentes.",
+    "unit": "Referencia: fila de pcpart. Medición: nombre distinto por fuente. Los porcentajes ponderados usan apariciones.",
+    "identity": "Una identidad por categoría. GPU: chip declarado en `chipset`, separando la marca ensambladora. CPU: `name` normalizado. Las demás categorías: nombre más los atributos que distinguen variantes (capacidad, velocidad, vatios, etc.).",
+    "reference_source": "pcpart es el catálogo de referencia (alimenta 1.5). Solo pcpart define identidades de las ocho categorías.",
+    "reference_vs_matching": "La sección `reference` mide cobertura de identidad de pcpart. La sección `matching` mide emparejamiento de nombres de otras fuentes contra la referencia. No se mezclan denominadores.",
+    "denominators": "`rows_total`/`records` son filas exactas de la copia congelada. `distinct_names` cuenta textos únicos por categoría; un mismo texto en dos categorías cuenta dos veces. `distinct_variants` cuenta nombre más atributos. `identities` cuenta claves únicas.",
+    "variant_identity": "Si un nombre de pcpart aparece con atributos distintos, cada combinación recibe una identidad propia con sufijo de campos. Nunca se fusionan variantes diferenciadas.",
     "match_methods": {
-      "reference": "nombre del catálogo de referencia",
+      "reference": "identidad del catálogo de referencia",
       "exact": "clave idéntica tras limpiar y aplicar alias",
       "fuzzy": "similitud rapidfuzz >= 95.0 y misma secuencia de números (evita confundir 4070 con 4070 Ti)",
       "unmatched": "sin candidato seguro; va a revisión manual",
       "ambiguous": "varios candidatos igual de buenos; va a revisión manual"
     },
-    "no_silent_discard": "Todo nombre distinto aparece en 1.3-alias.csv; los no emparejados aparecen además en 1.3-no-emparejados.csv.",
-    "scope": "GPU y CPU: son las entidades que comparten catálogo (1.5) y benchmarks de FPS (1.6). Otras categorías de pcpart no se emparejan entre fuentes en este spec.",
+    "no_silent_discard": "Toda variante de pcpart aparece en 1.3-alias.csv con sus atributos; los no emparejados o sin identidad aparecen además en 1.3-no-emparejados.csv.",
+    "categories": [
+      {
+        "id": "cpu",
+        "kind": "cpu",
+        "label": "CPU",
+        "source_file": "cpu.json",
+        "identity_strategy": "name",
+        "identity_fields": [
+          "name"
+        ],
+        "notes": "Identidad por nombre; el catálogo no separa variantes de una CPU."
+      },
+      {
+        "id": "video_card",
+        "kind": "gpu",
+        "label": "GPU",
+        "source_file": "video-card.json",
+        "identity_strategy": "chip",
+        "identity_fields": [
+          "chipset"
+        ],
+        "notes": "Identidad por chip (`chipset`); la marca ensambladora se separa. Las tarjetas del mismo chip se agrupan en una identidad de chip."
+      },
+      {
+        "id": "motherboard",
+        "kind": "motherboard",
+        "label": "Placa madre",
+        "source_file": "motherboard.json",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "socket",
+          "form_factor",
+          "max_memory",
+          "memory_slots",
+          "color"
+        ],
+        "notes": "El mismo nombre con socket, formato, memoria o color distinto es otra pieza."
+      },
+      {
+        "id": "memory",
+        "kind": "memory",
+        "label": "RAM",
+        "source_file": "memory.json",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "speed",
+          "modules",
+          "color",
+          "cas_latency",
+          "first_word_latency"
+        ],
+        "notes": "Velocidad, módulos y latencias distinguen kits; un color distinto también conserva identidad propia."
+      },
+      {
+        "id": "case",
+        "kind": "case",
+        "label": "Gabinete",
+        "source_file": "case.json",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "type",
+          "color",
+          "psu",
+          "side_panel",
+          "external_volume",
+          "internal_35_bays"
+        ],
+        "notes": "Tipo, color, panel lateral, volumen y bahías diferencian variantes."
+      },
+      {
+        "id": "power_supply",
+        "kind": "power_supply",
+        "label": "Fuente",
+        "source_file": "power-supply.json",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "type",
+          "efficiency",
+          "wattage",
+          "modular",
+          "color"
+        ],
+        "notes": "Vatios, eficiencia, modularidad y color diferencian variantes."
+      },
+      {
+        "id": "cpu_cooler",
+        "kind": "cpu_cooler",
+        "label": "Cooler",
+        "source_file": "cpu-cooler.json",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "size",
+          "rpm",
+          "noise_level",
+          "color"
+        ],
+        "notes": "Radiador, RPM, ruido y color diferencian variantes."
+      },
+      {
+        "id": "storage",
+        "kind": "storage",
+        "label": "Almacenamiento",
+        "source_file": "internal-hard-drive.json",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "capacity",
+          "type",
+          "cache",
+          "form_factor",
+          "interface"
+        ],
+        "notes": "Capacidad, tipo, caché, formato e interfaz diferencian variantes."
+      }
+    ],
+    "out_of_scope": "Las categorías listadas en `out_of_scope` no se procesan en 1.3; no aportan identidades ni denominadores.",
     "licenses": "Solo se leen copias congeladas. No se modifican archivos de las fuentes. Los créditos y obligaciones de cada licencia se registran por fuente.",
     "rounding": "dos decimales; los conteos son exactos"
   },
@@ -37,17 +154,46 @@
       "commit": "c52a04ca9465c83997ed335f7767b09a2005dd26",
       "version": "2025-07-23",
       "attribution": "Código MIT (docyx/pc-part-dataset). Los datos provienen de PCPartPicker y sus términos no están verificados; pcpart no está aprobada para carga.",
-      "scope": "gpu: chipset (identidad de chip) y name (marca ensambladora); cpu: name.",
+      "role": "reference",
+      "metric": "identity_coverage",
       "reference": true,
+      "scope": "Referencia de ocho categorías: cpu: cpu.json (name); video_card: video-card.json (chipset); motherboard: motherboard.json (socket, form_factor, max_memory, memory_slots, color); memory: memory.json (speed, modules, color, cas_latency, first_word_latency); case: case.json (type, color, psu, side_panel, external_volume, internal_35_bays); power_supply: power-supply.json (type, efficiency, wattage, modular, color); cpu_cooler: cpu-cooler.json (size, rpm, noise_level, color); storage: internal-hard-drive.json (capacity, type, cache, form_factor, interface).",
+      "denominators": {
+        "records": 45951,
+        "distinct_names_by_category": 20331,
+        "distinct_variants": 36747
+      },
       "entities": {
+        "cpu": {
+          "distinct_names": 961,
+          "distinct_variants": 961,
+          "identities": 960,
+          "records_total": 1413,
+          "matched_distinct": 961,
+          "unmatched_distinct": 0,
+          "matched_records": 1413,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 961
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 0,
+          "flags": {}
+        },
         "gpu": {
           "distinct_names": 374,
+          "distinct_variants": 374,
+          "identities": 374,
           "records_total": 6636,
           "matched_distinct": 374,
           "unmatched_distinct": 0,
           "matched_records": 6636,
           "unmatched_records": 0,
           "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
           "match_pct_records": 100.0,
           "methods": {
             "reference": 374
@@ -58,30 +204,134 @@
             "workstation": 102
           }
         },
-        "cpu": {
-          "distinct_names": 961,
-          "records_total": 1413,
-          "matched_distinct": 961,
+        "motherboard": {
+          "distinct_names": 4957,
+          "distinct_variants": 4972,
+          "identities": 4972,
+          "records_total": 4973,
+          "matched_distinct": 4972,
           "unmatched_distinct": 0,
-          "matched_records": 1413,
+          "matched_records": 4973,
           "unmatched_records": 0,
           "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
           "match_pct_records": 100.0,
           "methods": {
-            "reference": 961
+            "reference": 4972
           },
           "unmatched_reasons": {},
           "cleaned_names": 0,
           "flags": {}
+        },
+        "memory": {
+          "distinct_names": 3493,
+          "distinct_variants": 12158,
+          "identities": 12158,
+          "records_total": 13553,
+          "matched_distinct": 12158,
+          "unmatched_distinct": 0,
+          "matched_records": 13553,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 12158
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 3,
+          "flags": {}
+        },
+        "case": {
+          "distinct_names": 4213,
+          "distinct_variants": 6428,
+          "identities": 6428,
+          "records_total": 6626,
+          "matched_distinct": 6428,
+          "unmatched_distinct": 0,
+          "matched_records": 6626,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 6428
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 3,
+          "flags": {}
+        },
+        "power_supply": {
+          "distinct_names": 2130,
+          "distinct_variants": 3364,
+          "identities": 3364,
+          "records_total": 3438,
+          "matched_distinct": 3364,
+          "unmatched_distinct": 0,
+          "matched_records": 3438,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 3364
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 0,
+          "flags": {}
+        },
+        "cpu_cooler": {
+          "distinct_names": 2326,
+          "distinct_variants": 2827,
+          "identities": 2827,
+          "records_total": 2851,
+          "matched_distinct": 2827,
+          "unmatched_distinct": 0,
+          "matched_records": 2851,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 2827
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 1,
+          "flags": {
+            "unknown_attributes": 26
+          }
+        },
+        "storage": {
+          "distinct_names": 1877,
+          "distinct_variants": 5663,
+          "identities": 5663,
+          "records_total": 6461,
+          "matched_distinct": 5663,
+          "unmatched_distinct": 0,
+          "matched_records": 6461,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 5663
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 5,
+          "flags": {}
         }
       },
       "totals": {
-        "distinct_names": 1335,
-        "records": 8049,
-        "matched_records": 8049,
+        "distinct_names": 20331,
+        "distinct_variants": 36747,
+        "records": 45951,
+        "matched_records": 45951,
         "unmatched_records": 0,
+        "matched_variants": 36747,
         "match_pct_records": 100.0,
-        "match_pct_distinct": 100.0
+        "coverage_pct_records": 100.0,
+        "match_pct_distinct": 100.0,
+        "match_pct_variants": 100.0
       }
     },
     {
@@ -112,17 +362,27 @@
         "citation": "Peeters, Sven, Vitalik Melnikov, and Eyke H&#252;llermeier. Performance Prediction for Hardware&#8211;Software Configurations: A Case Study for Video Games. Advances in Intelligent Data Analysis XIX: 19th International Symposium on Intelligent Data Analysis, IDA 2021, Porto, Portugal, April 26&#8211;28, 2021, Proceedings. Springer Nature."
       },
       "attribution": "Datos de Sven Peeters et al., licencia CC BY. Este informe solo normaliza nombres; no modifica el Parquet congelado. Los cambios derivados se limitan a las identidades de este informe.",
-      "scope": "gpu: GpuName; cpu: CpuName.",
+      "role": "measurement",
+      "metric": "name_matching",
       "reference": false,
+      "scope": "Medición: gpu: GpuName; cpu: CpuName.",
+      "denominators": {
+        "records": 49248,
+        "distinct_names_by_category": 46,
+        "distinct_variants": 46
+      },
       "entities": {
         "gpu": {
           "distinct_names": 27,
+          "distinct_variants": 27,
+          "identities": 21,
           "records_total": 24624,
           "matched_distinct": 21,
           "unmatched_distinct": 6,
           "matched_records": 19152,
           "unmatched_records": 5472,
           "match_pct_distinct": 77.78,
+          "match_pct_variants": 77.78,
           "match_pct_records": 77.78,
           "methods": {
             "exact": 21,
@@ -139,12 +399,15 @@
         },
         "cpu": {
           "distinct_names": 19,
+          "distinct_variants": 19,
+          "identities": 19,
           "records_total": 24624,
           "matched_distinct": 19,
           "unmatched_distinct": 0,
           "matched_records": 24624,
           "unmatched_records": 0,
           "match_pct_distinct": 100.0,
+          "match_pct_variants": 100.0,
           "match_pct_records": 100.0,
           "methods": {
             "exact": 19
@@ -156,11 +419,15 @@
       },
       "totals": {
         "distinct_names": 46,
+        "distinct_variants": 46,
         "records": 49248,
         "matched_records": 43776,
         "unmatched_records": 5472,
+        "matched_variants": 40,
         "match_pct_records": 88.89,
-        "match_pct_distinct": 86.96
+        "coverage_pct_records": null,
+        "match_pct_distinct": 86.96,
+        "match_pct_variants": 86.96
       }
     },
     {
@@ -182,17 +449,27 @@
       "commit": null,
       "version": null,
       "attribution": "Licencia observada en Kaggle: CC0: Public Domain. Fuente no aprobada para carga (1.5/1.6); este informe solo la usa para medir emparejamiento en 1.3.",
-      "scope": "gpu: Name.",
+      "role": "measurement",
+      "metric": "name_matching",
       "reference": false,
+      "scope": "Medición: gpu: Name.",
+      "denominators": {
+        "records": 188,
+        "distinct_names_by_category": 187,
+        "distinct_variants": 187
+      },
       "entities": {
         "gpu": {
           "distinct_names": 187,
+          "distinct_variants": 187,
+          "identities": 112,
           "records_total": 188,
           "matched_distinct": 112,
           "unmatched_distinct": 75,
           "matched_records": 112,
           "unmatched_records": 76,
           "match_pct_distinct": 59.89,
+          "match_pct_variants": 59.89,
           "match_pct_records": 59.57,
           "methods": {
             "exact": 112,
@@ -212,11 +489,15 @@
       },
       "totals": {
         "distinct_names": 187,
+        "distinct_variants": 187,
         "records": 188,
         "matched_records": 112,
         "unmatched_records": 76,
+        "matched_variants": 112,
         "match_pct_records": 59.57,
-        "match_pct_distinct": 59.89
+        "coverage_pct_records": null,
+        "match_pct_distinct": 59.89,
+        "match_pct_variants": 59.89
       }
     },
     {
@@ -238,17 +519,27 @@
       "commit": null,
       "version": "Blender 5.3.0",
       "attribution": "Blender Open Data, CC0: sin obligaciones de atribución.",
-      "scope": "gpu: device_name con compute_type distinto de CPU; cpu: device_name con compute_type CPU.",
+      "role": "measurement",
+      "metric": "name_matching",
       "reference": false,
+      "scope": "Medición: gpu: device_name con compute_type distinto de CPU; cpu: device_name con compute_type CPU.",
+      "denominators": {
+        "records": 558,
+        "distinct_names_by_category": 557,
+        "distinct_variants": 557
+      },
       "entities": {
         "gpu": {
           "distinct_names": 191,
+          "distinct_variants": 191,
+          "identities": 83,
           "records_total": 192,
           "matched_distinct": 83,
           "unmatched_distinct": 108,
           "matched_records": 84,
           "unmatched_records": 108,
           "match_pct_distinct": 43.46,
+          "match_pct_variants": 43.46,
           "match_pct_records": 43.75,
           "methods": {
             "exact": 83,
@@ -269,12 +560,15 @@
         },
         "cpu": {
           "distinct_names": 366,
+          "distinct_variants": 366,
+          "identities": 143,
           "records_total": 366,
           "matched_distinct": 143,
           "unmatched_distinct": 223,
           "matched_records": 143,
           "unmatched_records": 223,
           "match_pct_distinct": 39.07,
+          "match_pct_variants": 39.07,
           "match_pct_records": 39.07,
           "methods": {
             "exact": 143,
@@ -295,22 +589,1556 @@
       },
       "totals": {
         "distinct_names": 557,
+        "distinct_variants": 557,
         "records": 558,
         "matched_records": 227,
         "unmatched_records": 331,
+        "matched_variants": 226,
         "match_pct_records": 40.68,
-        "match_pct_distinct": 40.57
+        "coverage_pct_records": null,
+        "match_pct_distinct": 40.57,
+        "match_pct_variants": 40.57
       }
     }
   ],
   "reference": {
     "source": "pcpart",
+    "role": "reference",
+    "metric": "identity_coverage",
+    "categories": [
+      {
+        "id": "cpu",
+        "kind": "cpu",
+        "label": "CPU",
+        "source": "pcpart",
+        "source_file": "cpu.json",
+        "role": "reference",
+        "identity_strategy": "name",
+        "identity_fields": [
+          "name"
+        ],
+        "notes": "Identidad por nombre; el catálogo no separa variantes de una CPU.",
+        "rows_total": 1413,
+        "records_total": 1413,
+        "distinct_names": 961,
+        "distinct_variants": 961,
+        "identities": 960,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 0,
+        "variant_examples": [],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {},
+        "collisions": [
+          {
+            "identity": "Intel Core i7-10700K",
+            "catalog_names": [
+              "Intel Core i7-10700K",
+              "Intel Core i7-10700K Avengers Collector's Edition"
+            ]
+          }
+        ],
+        "collisions_count": 1
+      },
+      {
+        "id": "video_card",
+        "kind": "gpu",
+        "label": "GPU",
+        "source": "pcpart",
+        "source_file": "video-card.json",
+        "role": "reference",
+        "identity_strategy": "chip",
+        "identity_fields": [
+          "chipset"
+        ],
+        "notes": "Identidad por chip (`chipset`); la marca ensambladora se separa. Las tarjetas del mismo chip se agrupan en una identidad de chip.",
+        "rows_total": 6636,
+        "records_total": 6636,
+        "distinct_names": 374,
+        "distinct_variants": 374,
+        "identities": 374,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 0,
+        "variant_examples": [],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {},
+        "collisions": [],
+        "collisions_count": 0
+      },
+      {
+        "id": "motherboard",
+        "kind": "motherboard",
+        "label": "Placa madre",
+        "source": "pcpart",
+        "source_file": "motherboard.json",
+        "role": "reference",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "socket",
+          "form_factor",
+          "max_memory",
+          "memory_slots",
+          "color"
+        ],
+        "notes": "El mismo nombre con socket, formato, memoria o color distinto es otra pieza.",
+        "rows_total": 4973,
+        "records_total": 4973,
+        "distinct_names": 4957,
+        "distinct_variants": 4972,
+        "identities": 4971,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 16,
+        "variant_examples": [
+          {
+            "base_name": "Asus Sabertooth 55I",
+            "identities": 2
+          },
+          {
+            "base_name": "EVGA 141-LF-E658-KR",
+            "identities": 2
+          },
+          {
+            "base_name": "EVGA Classified",
+            "identities": 2
+          },
+          {
+            "base_name": "Intel DG41RQ",
+            "identities": 2
+          },
+          {
+            "base_name": "Intel DG41TY",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N5 Z690",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 B550",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 B650E",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 Z370",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 Z390",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 Z490",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 Z590",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N7 Z790",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N9 X870E",
+            "identities": 2
+          },
+          {
+            "base_name": "NZXT N9 Z890",
+            "identities": 2
+          },
+          {
+            "base_name": "Supermicro X11SCL-IF",
+            "identities": 2
+          }
+        ],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {
+          "color": 303
+        },
+        "collisions": [
+          {
+            "identity": "Asus SABERTOOTH Z97 MARK1",
+            "catalog_names": [
+              "Asus SABERTOOTH Z97 MARK 1",
+              "Asus SABERTOOTH Z97 MARK1"
+            ]
+          }
+        ],
+        "collisions_count": 1
+      },
+      {
+        "id": "memory",
+        "kind": "memory",
+        "label": "RAM",
+        "source": "pcpart",
+        "source_file": "memory.json",
+        "role": "reference",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "speed",
+          "modules",
+          "color",
+          "cas_latency",
+          "first_word_latency"
+        ],
+        "notes": "Velocidad, módulos y latencias distinguen kits; un color distinto también conserva identidad propia.",
+        "rows_total": 13553,
+        "records_total": 13553,
+        "distinct_names": 3493,
+        "distinct_variants": 12158,
+        "identities": 12055,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 1142,
+        "variant_examples": [
+          {
+            "base_name": "ADATA Gaming 4 GB",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA Premier 16 GB",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA Premier 4 GB",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA Premier 8 GB",
+            "identities": 5
+          },
+          {
+            "base_name": "ADATA XPG CASTER RGB 16 GB",
+            "identities": 4
+          },
+          {
+            "base_name": "ADATA XPG CASTER RGB 32 GB",
+            "identities": 4
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D10 16 GB",
+            "identities": 29
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D10 32 GB",
+            "identities": 14
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D10 4 GB",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D10 64 GB",
+            "identities": 7
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D10 8 GB",
+            "identities": 13
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D20 16 GB",
+            "identities": 11
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D20 32 GB",
+            "identities": 8
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D20 64 GB",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D20 8 GB",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D30 16 GB",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D30 32 GB",
+            "identities": 4
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D45 16 GB",
+            "identities": 8
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D45 32 GB",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA XPG GAMMIX D45 64 GB",
+            "identities": 2
+          }
+        ],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {
+          "color": 694
+        },
+        "collisions": [
+          {
+            "identity": "G.Skill TridentZ RGB 16 GB [speed=[4, 4000]; modules=[2, 8]; color=Black; cas_latency=16; first_word_latency=8]",
+            "catalog_names": [
+              "G.Skill Trident Z RGB 16 GB",
+              "G.Skill TridentZ RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "G.Skill TridentZ RGB 16 GB [speed=[4, 4400]; modules=[2, 8]; color=Black; cas_latency=18; first_word_latency=8.182]",
+            "catalog_names": [
+              "G.Skill Trident Z RGB 16 GB",
+              "G.Skill TridentZ RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "G.Skill TridentZ RGB 32 GB [speed=[4, 3600]; modules=[2, 16]; color=Black; cas_latency=14; first_word_latency=7.778]",
+            "catalog_names": [
+              "G.Skill Trident Z RGB 32 GB",
+              "G.Skill TridentZ RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "G.Skill TridentZ RGB 32 GB [speed=[4, 4000]; modules=[2, 16]; color=Black; cas_latency=16; first_word_latency=8]",
+            "catalog_names": [
+              "G.Skill Trident Z RGB 32 GB",
+              "G.Skill TridentZ RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "G.Skill TridentZ RGB 64 GB [speed=[4, 3600]; modules=[4, 16]; color=Black; cas_latency=14; first_word_latency=7.778]",
+            "catalog_names": [
+              "G.Skill Trident Z RGB 64 GB",
+              "G.Skill TridentZ RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "G.Skill TridentZ RGB 64 GB [speed=[4, 3600]; modules=[8, 8]; color=Black; cas_latency=14; first_word_latency=7.778]",
+            "catalog_names": [
+              "G.Skill Trident Z RGB 64 GB",
+              "G.Skill TridentZ RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[1, 16]; color=White; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[2, 8]; color=White; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=White; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=White; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=White; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=White; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[2, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[2, 8]; color=White; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6400]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6400]; modules=[2, 8]; color=White; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 16 GB",
+              "TEAMGROUP T-Force Delta RGB 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[1, 32]; color=White; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[2, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[2, 16]; color=White; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=White; cas_latency=36; first_word_latency=12.857]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=White; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=White; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=White; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=White; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[1, 32]; color=White; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=White; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=White; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 32 GB",
+              "TEAMGROUP T-Force Delta RGB 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5200]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=36; first_word_latency=12.857]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=White; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 6000]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 6000]; modules=[2, 32]; color=White; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 64 GB",
+              "TEAMGROUP T-Force Delta RGB 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6000]; modules=[1, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 8 GB",
+              "TEAMGROUP T-Force Delta RGB 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6000]; modules=[1, 8]; color=White; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 8 GB",
+              "TEAMGROUP T-Force Delta RGB 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6400]; modules=[1, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 8 GB",
+              "TEAMGROUP T-Force Delta RGB 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6400]; modules=[1, 8]; color=White; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force DELTAα RGB 8 GB",
+              "TEAMGROUP T-Force Delta RGB 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[1, 16]; color=Red; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[2, 8]; color=Red; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Red; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Red; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Red; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Red; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[2, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[2, 8]; color=Red; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6400]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6400]; modules=[2, 8]; color=Red; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 16 GB",
+              "TEAMGROUP T-Force Vulcanα 16 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[1, 32]; color=Red; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[2, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[2, 16]; color=Red; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=36; first_word_latency=12.857]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Red; cas_latency=36; first_word_latency=12.857]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Red; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Red; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Red; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Red; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[1, 32]; color=Red; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Red; cas_latency=30; first_word_latency=10]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Red; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 32 GB",
+              "TEAMGROUP T-Force Vulcanα 32 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5200]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5200]; modules=[2, 32]; color=Red; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=36; first_word_latency=12.857]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Red; cas_latency=36; first_word_latency=12.857]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Red; cas_latency=38; first_word_latency=13.571]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Red; cas_latency=40; first_word_latency=14.286]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 6000]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 6000]; modules=[2, 32]; color=Red; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 64 GB",
+              "TEAMGROUP T-Force Vulcanα 64 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 5200]; modules=[1, 8]; color=Black; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 8 GB",
+              "TEAMGROUP T-Force Vulcanα 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 5200]; modules=[1, 8]; color=Red; cas_latency=40; first_word_latency=15.385]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 8 GB",
+              "TEAMGROUP T-Force Vulcanα 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6000]; modules=[1, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 8 GB",
+              "TEAMGROUP T-Force Vulcanα 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6000]; modules=[1, 8]; color=Red; cas_latency=38; first_word_latency=12.667]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 8 GB",
+              "TEAMGROUP T-Force Vulcanα 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6400]; modules=[1, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 8 GB",
+              "TEAMGROUP T-Force Vulcanα 8 GB"
+            ]
+          },
+          {
+            "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6400]; modules=[1, 8]; color=Red; cas_latency=40; first_word_latency=12.5]",
+            "catalog_names": [
+              "TEAMGROUP T-Force Vulcan 8 GB",
+              "TEAMGROUP T-Force Vulcanα 8 GB"
+            ]
+          }
+        ],
+        "collisions_count": 103
+      },
+      {
+        "id": "case",
+        "kind": "case",
+        "label": "Gabinete",
+        "source": "pcpart",
+        "source_file": "case.json",
+        "role": "reference",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "type",
+          "color",
+          "psu",
+          "side_panel",
+          "external_volume",
+          "internal_35_bays"
+        ],
+        "notes": "Tipo, color, panel lateral, volumen y bahías diferencian variantes.",
+        "rows_total": 6626,
+        "records_total": 6626,
+        "distinct_names": 4213,
+        "distinct_variants": 6428,
+        "identities": 6428,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 1392,
+        "variant_examples": [
+          {
+            "base_name": "1STPLAYER T3",
+            "identities": 2
+          },
+          {
+            "base_name": "1STPLAYER T3-G",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG Battlecruiser",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG Battlecruiser II",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG DEFENDER",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG DEFENDER PRO",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG INVADER",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG INVADER X",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG STARKER",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG STARKER AIR",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA XPG VALOR AIR",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG VALOR MESH",
+            "identities": 2
+          },
+          {
+            "base_name": "APNX C1-R",
+            "identities": 3
+          },
+          {
+            "base_name": "APNX Creator C1",
+            "identities": 2
+          },
+          {
+            "base_name": "APNX V1",
+            "identities": 6
+          },
+          {
+            "base_name": "Aerocool Aero One Eclipse",
+            "identities": 2
+          },
+          {
+            "base_name": "Aerocool Aero One Mini Eclipse",
+            "identities": 2
+          },
+          {
+            "base_name": "Aerocool Aero-1000",
+            "identities": 2
+          },
+          {
+            "base_name": "Aerocool Aero-500",
+            "identities": 4
+          },
+          {
+            "base_name": "Aerocool Aero-500 - B",
+            "identities": 2
+          }
+        ],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {
+          "color": 58,
+          "external_volume": 1361,
+          "psu": 6105,
+          "side_panel": 1997
+        },
+        "collisions": [],
+        "collisions_count": 0
+      },
+      {
+        "id": "power_supply",
+        "kind": "power_supply",
+        "label": "Fuente",
+        "source": "pcpart",
+        "source_file": "power-supply.json",
+        "role": "reference",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "type",
+          "efficiency",
+          "wattage",
+          "modular",
+          "color"
+        ],
+        "notes": "Vatios, eficiencia, modularidad y color diferencian variantes.",
+        "rows_total": 3438,
+        "records_total": 3438,
+        "distinct_names": 2130,
+        "distinct_variants": 3364,
+        "identities": 3364,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 476,
+        "variant_examples": [
+          {
+            "base_name": "1STPLAYER NGDP",
+            "identities": 4
+          },
+          {
+            "base_name": "1STPLAYER NGDP ATX 3.0",
+            "identities": 4
+          },
+          {
+            "base_name": "ADATA XPG CYBERCORE",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG CYBERCORE II",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA XPG Core Reactor II",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA XPG Core Reactor II VE",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA XPG KYBER",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA XPG PYLON",
+            "identities": 4
+          },
+          {
+            "base_name": "ARESGAME AGS",
+            "identities": 2
+          },
+          {
+            "base_name": "ARESGAME AGV",
+            "identities": 3
+          },
+          {
+            "base_name": "Aerocool Integrator",
+            "identities": 4
+          },
+          {
+            "base_name": "Aerocool Integrator Gold",
+            "identities": 3
+          },
+          {
+            "base_name": "Antec Basiq",
+            "identities": 4
+          },
+          {
+            "base_name": "Antec CSK",
+            "identities": 4
+          },
+          {
+            "base_name": "Antec EDGE",
+            "identities": 3
+          },
+          {
+            "base_name": "Antec EarthWatts Platinum",
+            "identities": 2
+          },
+          {
+            "base_name": "Antec Earthwatts",
+            "identities": 5
+          },
+          {
+            "base_name": "Antec Earthwatts Green",
+            "identities": 7
+          },
+          {
+            "base_name": "Antec GSK ATX3.1",
+            "identities": 2
+          },
+          {
+            "base_name": "Antec High Current Gamer",
+            "identities": 10
+          }
+        ],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {
+          "color": 1579,
+          "efficiency": 410
+        },
+        "collisions": [],
+        "collisions_count": 0
+      },
+      {
+        "id": "cpu_cooler",
+        "kind": "cpu_cooler",
+        "label": "Cooler",
+        "source": "pcpart",
+        "source_file": "cpu-cooler.json",
+        "role": "reference",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "size",
+          "rpm",
+          "noise_level",
+          "color"
+        ],
+        "notes": "Radiador, RPM, ruido y color diferencian variantes.",
+        "rows_total": 2851,
+        "records_total": 2851,
+        "distinct_names": 2326,
+        "distinct_variants": 2827,
+        "identities": 2824,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 373,
+        "variant_examples": [
+          {
+            "base_name": "ADATA XPG LEVANTE II 360",
+            "identities": 2
+          },
+          {
+            "base_name": "APNX AP1-V",
+            "identities": 2
+          },
+          {
+            "base_name": "AQIRYS Hydra ARGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Alpine 11 GT Rev 2",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Freezer 34 eSports",
+            "identities": 4
+          },
+          {
+            "base_name": "ARCTIC Freezer 34 eSports DUO",
+            "identities": 6
+          },
+          {
+            "base_name": "ARCTIC Freezer 36",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Freezer 36 A-RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer II 240 RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer II 360 RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III 240 A-RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III 280 A-RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III 360 A-RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III 420 A-RGB",
+            "identities": 2
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III Pro",
+            "identities": 3
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III Pro A-RGB",
+            "identities": 4
+          },
+          {
+            "base_name": "ARCTIC Liquid Freezer III Pro A-RGB 360",
+            "identities": 2
+          },
+          {
+            "base_name": "Akasa Nero 3",
+            "identities": 2
+          },
+          {
+            "base_name": "Alpenföhn Brocken 3",
+            "identities": 2
+          },
+          {
+            "base_name": "Alphacool Core Ocean T38",
+            "identities": 5
+          }
+        ],
+        "unknown_attribute_variants": 26,
+        "missing_attribute_rows": {
+          "color": 928,
+          "noise_level": 286,
+          "rpm": 149,
+          "size": 1558
+        },
+        "collisions": [
+          {
+            "identity": "Cooler Master GeminII S524",
+            "catalog_names": [
+              "Cooler Master Gemin II S524",
+              "Cooler Master GeminII S524"
+            ]
+          },
+          {
+            "identity": "Cooler Master i70",
+            "catalog_names": [
+              "Cooler Master I70",
+              "Cooler Master i70"
+            ]
+          },
+          {
+            "identity": "Cooler Master i70C",
+            "catalog_names": [
+              "Cooler Master I70C",
+              "Cooler Master i70C"
+            ]
+          }
+        ],
+        "collisions_count": 3
+      },
+      {
+        "id": "storage",
+        "kind": "storage",
+        "label": "Almacenamiento",
+        "source": "pcpart",
+        "source_file": "internal-hard-drive.json",
+        "role": "reference",
+        "identity_strategy": "name_attrs",
+        "identity_fields": [
+          "capacity",
+          "type",
+          "cache",
+          "form_factor",
+          "interface"
+        ],
+        "notes": "Capacidad, tipo, caché, formato e interfaz diferencian variantes.",
+        "rows_total": 6461,
+        "records_total": 6461,
+        "distinct_names": 1877,
+        "distinct_variants": 5663,
+        "identities": 5660,
+        "identity_coverage_pct": 100.0,
+        "manual_review_variants": 0,
+        "manual_review_records": 0,
+        "failures": [],
+        "variant_names_split": 1202,
+        "variant_examples": [
+          {
+            "base_name": "ADATA ATOM 30",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA ATOM 40",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA ATOM 50",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA Falcon",
+            "identities": 4
+          },
+          {
+            "base_name": "ADATA LEGEND 700",
+            "identities": 6
+          },
+          {
+            "base_name": "ADATA LEGEND 700 GOLD",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 800 GOLD",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 820",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 840",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 850 LITE",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 860",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 900",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 900 PRO",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA LEGEND 960 MAX",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA LEGEND 970",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA Legend 710",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA Legend 740",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA Legend 750",
+            "identities": 2
+          },
+          {
+            "base_name": "ADATA Legend 800",
+            "identities": 3
+          },
+          {
+            "base_name": "ADATA Legend 850",
+            "identities": 3
+          }
+        ],
+        "unknown_attribute_variants": 0,
+        "missing_attribute_rows": {
+          "cache": 4494,
+          "type": 30
+        },
+        "collisions": [
+          {
+            "identity": "Samsung 840 Evo [capacity=250; type=SSD; form_factor=2.5; interface=SATA 6.0 Gb/s]",
+            "catalog_names": [
+              "Samsung 840 EVO",
+              "Samsung 840 Evo"
+            ]
+          },
+          {
+            "identity": "VisionTek GoDrive [capacity=240; type=SSD; form_factor=2.5; interface=SATA 6.0 Gb/s]",
+            "catalog_names": [
+              "VisionTek Go Drive",
+              "VisionTek GoDrive"
+            ]
+          },
+          {
+            "identity": "VisionTek GoDrive [capacity=480; type=SSD; form_factor=2.5; interface=SATA 6.0 Gb/s]",
+            "catalog_names": [
+              "VisionTek Go Drive",
+              "VisionTek GoDrive"
+            ]
+          }
+        ],
+        "collisions_count": 3
+      }
+    ],
+    "totals": {
+      "categories": 8,
+      "rows": 45951,
+      "identities": 36636,
+      "manual_review_variants": 0,
+      "manual_review_records": 0
+    },
     "gpu_identities": 374,
     "cpu_identities": 960,
     "gpu_failures": [],
     "cpu_failures": [],
     "collisions": {
-      "gpu": [],
       "cpu": [
         {
           "identity": "Intel Core i7-10700K",
@@ -319,9 +2147,939 @@
             "Intel Core i7-10700K Avengers Collector's Edition"
           ]
         }
+      ],
+      "gpu": [],
+      "motherboard": [
+        {
+          "identity": "Asus SABERTOOTH Z97 MARK1",
+          "catalog_names": [
+            "Asus SABERTOOTH Z97 MARK 1",
+            "Asus SABERTOOTH Z97 MARK1"
+          ]
+        }
+      ],
+      "memory": [
+        {
+          "identity": "G.Skill TridentZ RGB 16 GB [speed=[4, 4000]; modules=[2, 8]; color=Black; cas_latency=16; first_word_latency=8]",
+          "catalog_names": [
+            "G.Skill Trident Z RGB 16 GB",
+            "G.Skill TridentZ RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "G.Skill TridentZ RGB 16 GB [speed=[4, 4400]; modules=[2, 8]; color=Black; cas_latency=18; first_word_latency=8.182]",
+          "catalog_names": [
+            "G.Skill Trident Z RGB 16 GB",
+            "G.Skill TridentZ RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "G.Skill TridentZ RGB 32 GB [speed=[4, 3600]; modules=[2, 16]; color=Black; cas_latency=14; first_word_latency=7.778]",
+          "catalog_names": [
+            "G.Skill Trident Z RGB 32 GB",
+            "G.Skill TridentZ RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "G.Skill TridentZ RGB 32 GB [speed=[4, 4000]; modules=[2, 16]; color=Black; cas_latency=16; first_word_latency=8]",
+          "catalog_names": [
+            "G.Skill Trident Z RGB 32 GB",
+            "G.Skill TridentZ RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "G.Skill TridentZ RGB 64 GB [speed=[4, 3600]; modules=[4, 16]; color=Black; cas_latency=14; first_word_latency=7.778]",
+          "catalog_names": [
+            "G.Skill Trident Z RGB 64 GB",
+            "G.Skill TridentZ RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "G.Skill TridentZ RGB 64 GB [speed=[4, 3600]; modules=[8, 8]; color=Black; cas_latency=14; first_word_latency=7.778]",
+          "catalog_names": [
+            "G.Skill Trident Z RGB 64 GB",
+            "G.Skill TridentZ RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[1, 16]; color=White; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5200]; modules=[2, 8]; color=White; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=White; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 5600]; modules=[1, 16]; color=White; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=White; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[1, 16]; color=White; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[2, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6000]; modules=[2, 8]; color=White; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6400]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 16 GB [speed=[5, 6400]; modules=[2, 8]; color=White; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 16 GB",
+            "TEAMGROUP T-Force Delta RGB 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[1, 32]; color=White; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[2, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5200]; modules=[2, 16]; color=White; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=White; cas_latency=36; first_word_latency=12.857]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=White; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[1, 32]; color=White; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=White; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 5600]; modules=[2, 16]; color=White; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[1, 32]; color=White; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=White; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 32 GB [speed=[5, 6000]; modules=[2, 16]; color=White; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 32 GB",
+            "TEAMGROUP T-Force Delta RGB 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5200]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=36; first_word_latency=12.857]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 5600]; modules=[2, 32]; color=White; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 6000]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 64 GB [speed=[5, 6000]; modules=[2, 32]; color=White; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 64 GB",
+            "TEAMGROUP T-Force Delta RGB 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6000]; modules=[1, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 8 GB",
+            "TEAMGROUP T-Force Delta RGB 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6000]; modules=[1, 8]; color=White; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 8 GB",
+            "TEAMGROUP T-Force Delta RGB 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6400]; modules=[1, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 8 GB",
+            "TEAMGROUP T-Force Delta RGB 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Delta RGB 8 GB [speed=[5, 6400]; modules=[1, 8]; color=White; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force DELTAα RGB 8 GB",
+            "TEAMGROUP T-Force Delta RGB 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[1, 16]; color=Red; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5200]; modules=[2, 8]; color=Red; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Red; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 5600]; modules=[1, 16]; color=Red; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Red; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[1, 16]; color=Red; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[2, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6000]; modules=[2, 8]; color=Red; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6400]; modules=[2, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 16 GB [speed=[5, 6400]; modules=[2, 8]; color=Red; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 16 GB",
+            "TEAMGROUP T-Force Vulcanα 16 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[1, 32]; color=Red; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[2, 16]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5200]; modules=[2, 16]; color=Red; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=36; first_word_latency=12.857]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Red; cas_latency=36; first_word_latency=12.857]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Red; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[1, 32]; color=Red; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Red; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 5600]; modules=[2, 16]; color=Red; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[1, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[1, 32]; color=Red; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Red; cas_latency=30; first_word_latency=10]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 32 GB [speed=[5, 6000]; modules=[2, 16]; color=Red; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 32 GB",
+            "TEAMGROUP T-Force Vulcanα 32 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5200]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5200]; modules=[2, 32]; color=Red; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=36; first_word_latency=12.857]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Black; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Red; cas_latency=36; first_word_latency=12.857]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Red; cas_latency=38; first_word_latency=13.571]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 5600]; modules=[2, 32]; color=Red; cas_latency=40; first_word_latency=14.286]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 6000]; modules=[2, 32]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 64 GB [speed=[5, 6000]; modules=[2, 32]; color=Red; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 64 GB",
+            "TEAMGROUP T-Force Vulcanα 64 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 5200]; modules=[1, 8]; color=Black; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 8 GB",
+            "TEAMGROUP T-Force Vulcanα 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 5200]; modules=[1, 8]; color=Red; cas_latency=40; first_word_latency=15.385]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 8 GB",
+            "TEAMGROUP T-Force Vulcanα 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6000]; modules=[1, 8]; color=Black; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 8 GB",
+            "TEAMGROUP T-Force Vulcanα 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6000]; modules=[1, 8]; color=Red; cas_latency=38; first_word_latency=12.667]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 8 GB",
+            "TEAMGROUP T-Force Vulcanα 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6400]; modules=[1, 8]; color=Black; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 8 GB",
+            "TEAMGROUP T-Force Vulcanα 8 GB"
+          ]
+        },
+        {
+          "identity": "TEAMGROUP T-Force Vulcanα 8 GB [speed=[5, 6400]; modules=[1, 8]; color=Red; cas_latency=40; first_word_latency=12.5]",
+          "catalog_names": [
+            "TEAMGROUP T-Force Vulcan 8 GB",
+            "TEAMGROUP T-Force Vulcanα 8 GB"
+          ]
+        }
+      ],
+      "case": [],
+      "power_supply": [],
+      "cpu_cooler": [
+        {
+          "identity": "Cooler Master GeminII S524",
+          "catalog_names": [
+            "Cooler Master Gemin II S524",
+            "Cooler Master GeminII S524"
+          ]
+        },
+        {
+          "identity": "Cooler Master i70",
+          "catalog_names": [
+            "Cooler Master I70",
+            "Cooler Master i70"
+          ]
+        },
+        {
+          "identity": "Cooler Master i70C",
+          "catalog_names": [
+            "Cooler Master I70C",
+            "Cooler Master i70C"
+          ]
+        }
+      ],
+      "storage": [
+        {
+          "identity": "Samsung 840 Evo [capacity=250; type=SSD; form_factor=2.5; interface=SATA 6.0 Gb/s]",
+          "catalog_names": [
+            "Samsung 840 EVO",
+            "Samsung 840 Evo"
+          ]
+        },
+        {
+          "identity": "VisionTek GoDrive [capacity=240; type=SSD; form_factor=2.5; interface=SATA 6.0 Gb/s]",
+          "catalog_names": [
+            "VisionTek Go Drive",
+            "VisionTek GoDrive"
+          ]
+        },
+        {
+          "identity": "VisionTek GoDrive [capacity=480; type=SSD; form_factor=2.5; interface=SATA 6.0 Gb/s]",
+          "catalog_names": [
+            "VisionTek Go Drive",
+            "VisionTek GoDrive"
+          ]
+        }
       ]
     },
     "reference_failures": 0
+  },
+  "matching": {
+    "role": "measurement",
+    "measured_kinds": [
+      "gpu",
+      "cpu"
+    ],
+    "not_measured_kinds": [
+      "motherboard",
+      "memory",
+      "case",
+      "power_supply",
+      "cpu_cooler",
+      "storage"
+    ],
+    "sources": [
+      {
+        "id": "fps-openml",
+        "role": "measurement",
+        "kinds": [
+          "cpu",
+          "gpu"
+        ],
+        "records": 49248,
+        "matched_records": 43776,
+        "match_pct_records": 88.89
+      },
+      {
+        "id": "fps-gpucheck",
+        "role": "measurement",
+        "kinds": [
+          "gpu"
+        ],
+        "records": 188,
+        "matched_records": 112,
+        "match_pct_records": 59.57
+      },
+      {
+        "id": "perf-blender",
+        "role": "measurement",
+        "kinds": [
+          "cpu",
+          "gpu"
+        ],
+        "records": 558,
+        "matched_records": 227,
+        "match_pct_records": 40.68
+      }
+    ],
+    "note": "Solo fps-openml, fps-gpucheck y perf-blender aportan nombres para medir emparejamiento, y solo de GPU/CPU. Las otras seis categorías no tienen fuente externa en 1.3."
+  },
+  "out_of_scope": {
+    "categories": [
+      {
+        "id": "external-hard-drive",
+        "source_file": "external-hard-drive.json",
+        "reason": "Almacenamiento externo: no se monta dentro del gabinete (misma decisión que 1.2)."
+      },
+      {
+        "id": "case-accessory",
+        "source_file": "case-accessory.json",
+        "reason": "Accesorio de gabinete, no una de las ocho piezas del armado."
+      },
+      {
+        "id": "case-fan",
+        "source_file": "case-fan.json",
+        "reason": "Ventilador de gabinete; queda fuera de las ocho categorías del spec 1.3."
+      },
+      {
+        "id": "fan-controller",
+        "source_file": "fan-controller.json",
+        "reason": "Controlador de ventiladores; queda fuera de las ocho categorías."
+      },
+      {
+        "id": "thermal-paste",
+        "source_file": "thermal-paste.json",
+        "reason": "Pasta térmica; consumible, no una pieza del armado."
+      },
+      {
+        "id": "optical-drive",
+        "source_file": "optical-drive.json",
+        "reason": "Unidad óptica; fuera de las ocho categorías del spec 1.3."
+      },
+      {
+        "id": "sound-card",
+        "source_file": "sound-card.json",
+        "reason": "Tarjeta de sonido; fuera de las ocho categorías."
+      },
+      {
+        "id": "wired-network-card",
+        "source_file": "wired-network-card.json",
+        "reason": "Tarjeta de red cableada; fuera de las ocho categorías."
+      },
+      {
+        "id": "wireless-network-card",
+        "source_file": "wireless-network-card.json",
+        "reason": "Tarjeta de red inalámbrica; fuera de las ocho categorías."
+      },
+      {
+        "id": "headphones",
+        "source_file": "headphones.json",
+        "reason": "Periférico de audio; fuera del armado."
+      },
+      {
+        "id": "keyboard",
+        "source_file": "keyboard.json",
+        "reason": "Periférico; fuera del armado."
+      },
+      {
+        "id": "monitor",
+        "source_file": "monitor.json",
+        "reason": "Monitor; periférico, fuera del armado."
+      },
+      {
+        "id": "mouse",
+        "source_file": "mouse.json",
+        "reason": "Periférico; fuera del armado."
+      },
+      {
+        "id": "speakers",
+        "source_file": "speakers.json",
+        "reason": "Altavoces; periférico, fuera del armado."
+      },
+      {
+        "id": "ups",
+        "source_file": "ups.json",
+        "reason": "Sistema de alimentación ininterrumpida; fuera del armado."
+      },
+      {
+        "id": "webcam",
+        "source_file": "webcam.json",
+        "reason": "Cámara web; periférico, fuera del armado."
+      },
+      {
+        "id": "os",
+        "source_file": "os.json",
+        "reason": "Sistema operativo; software, no una pieza física."
+      }
+    ],
+    "sources": [
+      {
+        "id": "specs-tpu",
+        "reason": "Fuente bloqueada y no descargada; 1.3 solo usa pcpart como referencia. No aporta nombres a este spec."
+      },
+      {
+        "id": "steam-req",
+        "reason": "Se incorpora en 1.6; no forma parte de 1.3."
+      }
+    ]
   },
   "board_partners": {
     "rows": 6636,
@@ -383,8 +3141,14 @@
       "silicon"
     ],
     "identities": {
+      "cpu": 960,
       "gpu": 374,
-      "cpu": 960
+      "motherboard": 4971,
+      "memory": 12055,
+      "case": 6428,
+      "power_supply": 3364,
+      "cpu_cooler": 2824,
+      "storage": 5660
     },
     "examples": [
       {
@@ -632,15 +3396,20 @@
   },
   "summary": {
     "sources": 4,
-    "distinct_names": 2125,
-    "records": 58043,
-    "matched_records": 52164,
+    "reference_categories": 8,
+    "out_of_scope_categories": 17,
+    "distinct_names": 21118,
+    "distinct_variants": 37537,
+    "records": 95945,
+    "matched_records": 90066,
     "unmatched_records": 5879,
-    "match_pct_records": 89.87,
-    "matched_distinct": 1713,
+    "match_pct_records": 93.87,
+    "matched_distinct": 37125,
     "unmatched_distinct": 412,
-    "match_pct_distinct": 80.61,
+    "match_pct_distinct": 98.9,
+    "match_pct_variants": 98.9,
     "manual_review": 412,
+    "manual_review_records": 5879,
     "outputs": {
       "report": "informes/1.3-normalizacion.json",
       "alias_csv": "informes/1.3-alias.csv",

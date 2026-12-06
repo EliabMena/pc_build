@@ -5,10 +5,13 @@ import pytest
 
 from pc_builder_data.nombres import (
     NameRecord,
+    PCPART_CATEGORIES,
     analyze,
     build_index,
+    build_reference,
     load_alias_table,
     load_all_records,
+    load_pcpart_rows,
     match_name,
     normalize_cpu,
     normalize_gpu,
@@ -144,8 +147,9 @@ def test_porcentaje_por_fuente(analysis) -> None:
 def test_no_se_descarta_ningun_nombre(analysis) -> None:
     report = analysis.report
     assert len(analysis.mappings) == sum(
-        source["totals"]["distinct_names"] for source in report["sources"]
+        source["totals"]["distinct_variants"] for source in report["sources"]
     )
+    assert len(analysis.mappings) == report["summary"]["distinct_variants"]
     assert len(analysis.unmatched) == report["summary"]["manual_review"]
     assert all(match.record.raw.strip() for match in analysis.mappings)
     assert all(
@@ -153,6 +157,175 @@ def test_no_se_descarta_ningun_nombre(analysis) -> None:
     )
     assert report["reference"]["reference_failures"] == 0
     assert report["reference"]["gpu_failures"] == []
+
+
+def test_ocho_categorias_de_referencia(analysis) -> None:
+    rows = load_pcpart_rows(ROOT)
+    categories = {
+        category["id"]: category
+        for category in analysis.report["reference"]["categories"]
+    }
+    expected_ids = {
+        "cpu",
+        "video_card",
+        "motherboard",
+        "memory",
+        "case",
+        "power_supply",
+        "cpu_cooler",
+        "storage",
+    }
+    assert set(categories) == expected_ids
+    for spec in PCPART_CATEGORIES:
+        category = categories[spec.category_id]
+        assert category["rows_total"] == len(rows[spec.kind]), spec.kind
+        assert category["records_total"] == category["rows_total"]
+        assert category["identity_coverage_pct"] == 100.0
+        assert category["manual_review_records"] == 0
+        reference_rows = sum(
+            match.record.occurrences
+            for match in analysis.mappings
+            if match.record.source == "pcpart" and match.record.kind == spec.kind
+        )
+        assert reference_rows == category["rows_total"], spec.kind
+
+
+def test_variantes_de_categoria_no_se_fusionan(table) -> None:
+    records = [
+        NameRecord(
+            "pcpart",
+            "storage",
+            "Samsung 990 Pro",
+            1,
+            attributes=(("capacity", "1000"), ("type", "SSD")),
+        ),
+        NameRecord(
+            "pcpart",
+            "storage",
+            "Samsung 990 Pro",
+            1,
+            attributes=(("capacity", "2000"), ("type", "SSD")),
+        ),
+    ]
+    index, matches, stats = build_reference("storage", records, table)
+    assert len(index.by_key) == 2
+    assert len({match.identity for match in matches}) == 2
+    assert all("capacity=" in (match.identity or "") for match in matches)
+    assert stats["variant_names_split"] == 1
+    assert stats["rows_total"] == 2
+    assert stats["manual_review_records"] == 0
+
+
+def test_mismo_nombre_en_dos_categorias_no_se_mezcla(table) -> None:
+    memory = NameRecord(
+        "pcpart", "memory", "Corsair Vengeance 32 GB", 1,
+        attributes=(("speed", "[5, 6000]"),),
+    )
+    storage = NameRecord(
+        "pcpart", "storage", "Corsair Vengeance 32 GB", 1,
+        attributes=(("capacity", "2000"),),
+    )
+    memory_index, memory_matches, _ = build_reference("memory", [memory], table)
+    storage_index, storage_matches, _ = build_reference("storage", [storage], table)
+    assert memory_index.kind == "memory"
+    assert storage_index.kind == "storage"
+    assert memory_index.keys != storage_index.keys
+    assert memory_matches[0].normalized_key != storage_matches[0].normalized_key
+    assert memory_matches[0].record.kind == "memory"
+    assert storage_matches[0].record.kind == "storage"
+
+
+def test_nombre_sin_identidad_va_a_revision_manual(table) -> None:
+    record = NameRecord("pcpart", "storage", "", 1)
+    _, matches, stats = build_reference("storage", [record], table)
+    assert len(matches) == 1
+    assert matches[0].identity is None
+    assert matches[0].reason == "missing_name"
+    assert stats["manual_review_records"] == 1
+    assert stats["failures"] == [{"name": "", "reason": "missing_name"}]
+
+
+def test_referencia_y_medicion_separadas(analysis) -> None:
+    sources = {source["id"]: source for source in analysis.report["sources"]}
+    assert sources["pcpart"]["role"] == "reference"
+    for source_id in ("fps-openml", "fps-gpucheck", "perf-blender"):
+        assert sources[source_id]["role"] == "measurement"
+
+    matching = analysis.report["matching"]
+    assert matching["role"] == "measurement"
+    assert matching["measured_kinds"] == ["gpu", "cpu"]
+    assert set(matching["not_measured_kinds"]) == {
+        "motherboard",
+        "memory",
+        "case",
+        "power_supply",
+        "cpu_cooler",
+        "storage",
+    }
+    assert {source["id"] for source in matching["sources"]} == {
+        "fps-openml",
+        "fps-gpucheck",
+        "perf-blender",
+    }
+
+
+def test_categorias_fuera_de_alcance_explicitas(analysis) -> None:
+    out_of_scope = analysis.report["out_of_scope"]
+    categories = {category["id"] for category in out_of_scope["categories"]}
+    assert {
+        "external-hard-drive",
+        "case-fan",
+        "fan-controller",
+        "keyboard",
+        "monitor",
+        "os",
+    } <= categories
+    assert "internal-hard-drive" not in categories
+    assert {source["id"] for source in out_of_scope["sources"]} == {
+        "specs-tpu",
+        "steam-req",
+    }
+    reference_ids = {
+        category["id"] for category in analysis.report["reference"]["categories"]
+    }
+    assert reference_ids == {
+        "cpu",
+        "video_card",
+        "motherboard",
+        "memory",
+        "case",
+        "power_supply",
+        "cpu_cooler",
+        "storage",
+    }
+
+    all_pcpart_files = {
+        path.stem
+        for path in (ROOT / "congelado" / "pcpart" / "data" / "json").glob("*.json")
+    }
+    included_files = {
+        spec.source_file.removesuffix(".json") for spec in PCPART_CATEGORIES
+    }
+    assert categories == all_pcpart_files - included_files
+
+
+def test_categorias_nuevas_separan_variantes(analysis) -> None:
+    categories = {
+        category["id"]: category
+        for category in analysis.report["reference"]["categories"]
+    }
+    for category_id in (
+        "motherboard",
+        "memory",
+        "case",
+        "power_supply",
+        "cpu_cooler",
+        "storage",
+    ):
+        category = categories[category_id]
+        assert category["variant_names_split"] > 0, category_id
+        assert category["identities"] > 0, category_id
+        assert category["distinct_variants"] >= category["identities"]
 
 
 def test_lista_de_no_emparejados_disponible(analysis, tmp_path) -> None:
