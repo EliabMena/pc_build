@@ -31,6 +31,13 @@ DOWNLOAD_TIMEOUT = 120
 DOWNLOAD_ATTEMPTS = 3
 
 PCPART_COMMIT = "c52a04ca9465c83997ed335f7767b09a2005dd26"
+PCPART_APPROVED_HASH = (
+    "c511079ee1bf8bed322471dcb9254123bb151a316512f4e204313d598053ee55"
+)
+PCPART_AUTHORIZATION = "solo académico, no comercial"
+PCPART_CITATION = (
+    "Dataset público de GitHub (docyx/pc-part-dataset), extraído de PCPartPicker"
+)
 OPENML_METADATA_44992 = "https://www.openml.org/api/v1/json/data/44992"
 OPENML_METADATA_42737 = "https://www.openml.org/api/v1/json/data/42737"
 BLENDER_QUERY_URL = (
@@ -41,6 +48,21 @@ BLENDER_QUERY_URL = (
 KAGGLE_URL = "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games"
 SPECS_TPU_URL = "https://huggingface.co/datasets/Jr23xd23/gpu-database"
 DATE_DIR_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-\d{6})?$")
+
+
+@dataclass(frozen=True)
+class Approval:
+    """Autorización explícita del usuario para una huella concreta.
+
+    No verifica la licencia: solo autoriza la carga de esa copia exacta. Una
+    copia con otra huella no hereda esta autorización.
+    """
+
+    fingerprint: str
+    state: str
+    authorization: str
+    cita_informe: str | None = None
+    approved_for_load: bool = True
 
 
 @dataclass(frozen=True)
@@ -62,6 +84,7 @@ class SourceDef:
     notes: str | None = None
     approved_for_load: bool = False
     blocked_reason: str | None = None
+    approval: Approval | None = None
 
 
 SOURCES: tuple[SourceDef, ...] = (
@@ -74,24 +97,31 @@ SOURCES: tuple[SourceDef, ...] = (
         license_verification="partial",
         license_obligations=(
             "incluir el aviso de copyright y el permiso de la licencia MIT",
+            "uso solo académico, no comercial",
         ),
         mode="download",
         commit=PCPART_COMMIT,
         version="2025-07-23",
         license_detail=(
-            "El repositorio declara MIT para el código. El README indica que los "
-            "datos se obtuvieron de PCPartPicker; los términos de PCPartPicker no "
-            "están verificados."
+            "El scraper del repositorio declara MIT; los datos se obtuvieron de "
+            "PCPartPicker y quedan sujetos a sus términos propios, que restringen "
+            "la recolección. Aprobados solo para uso académico, no comercial."
         ),
         license_url=(
             "https://github.com/docyx/pc-part-dataset/blob/"
             f"{PCPART_COMMIT}/LICENSE"
         ),
         notes=(
-            "Se copia data/ y los documentos del repositorio. No se ejecuta el "
-            "scraper."
+            "Desactualizado desde mayo de 2024. Se copia data/ y los documentos "
+            "del repositorio. No se ejecuta el scraper."
         ),
         approved_for_load=False,
+        approval=Approval(
+            fingerprint=PCPART_APPROVED_HASH,
+            state="aprobada_academico",
+            authorization=PCPART_AUTHORIZATION,
+            cita_informe=PCPART_CITATION,
+        ),
     ),
     SourceDef(
         id="fps-openml",
@@ -194,6 +224,7 @@ STATE_LABELS = {
     "pendiente_manual": "pendiente de descarga manual",
     "pendiente": "pendiente",
     "bloqueada": "bloqueada",
+    "aprobada_academico": "aprobada (solo académico, no comercial)",
     "error": "error",
 }
 
@@ -565,6 +596,46 @@ def _base_record(
     }
 
 
+def _apply_approval(
+    record: dict,
+    source: SourceDef,
+    digest: str | None,
+    previous: dict | None,
+) -> dict:
+    """Autoriza solo la huella aprobada explícitamente por el usuario.
+
+    Una versión con otra huella queda sin aprobar y exige una nueva
+    autorización. La licencia no cambia: la autorización académica no convierte
+    los términos del origen en una licencia verificada.
+    """
+
+    if record.get("state") != "congelada":
+        return record
+
+    approval = source.approval
+    if approval is not None and digest == approval.fingerprint:
+        record["state"] = approval.state
+        record["approved_for_load"] = approval.approved_for_load
+        record["authorization"] = approval.authorization
+        if approval.cita_informe is not None:
+            record["cita_informe"] = approval.cita_informe
+        return record
+
+    if (
+        digest is not None
+        and previous is not None
+        and previous.get("hash") == digest
+        and previous.get("approved_for_load") is True
+        and previous.get("authorization")
+    ):
+        record["state"] = previous.get("state") or record["state"]
+        record["approved_for_load"] = True
+        record["authorization"] = previous["authorization"]
+        if previous.get("cita_informe") is not None:
+            record["cita_informe"] = previous["cita_informe"]
+    return record
+
+
 def describe_source(
     source: SourceDef | str,
     root: Path = DEFAULT_ROOT,
@@ -837,7 +908,7 @@ def acquire_source(
     if definition.mode == "blocked":
         return record
     if definition.mode == "manual":
-        return _acquire_manual(
+        result = _acquire_manual(
             definition,
             target,
             root_path,
@@ -847,6 +918,7 @@ def acquire_source(
             license_reader=license_reader,
             now=now,
         )
+        return _apply_approval(result, definition, result.get("hash"), previous)
 
     existing = find_existing_copy(definition, target, root_path, previous)
     if (
@@ -878,7 +950,7 @@ def acquire_source(
             path=existing.relative_to(root_path).as_posix(),
             reason=None,
         )
-        return record
+        return _apply_approval(record, definition, digest, previous)
 
     staging = Path(tempfile.mkdtemp(prefix=f".{definition.id}-", dir=congelado))
     try:
@@ -922,7 +994,7 @@ def acquire_source(
         path=destination.relative_to(root_path).as_posix(),
         reason=None,
     )
-    return record
+    return _apply_approval(record, definition, digest, previous)
 
 
 def acquire_all(
