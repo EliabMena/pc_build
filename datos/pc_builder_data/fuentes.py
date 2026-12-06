@@ -7,6 +7,7 @@ de descarga manual: este proceso nunca las descarga.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -350,6 +351,58 @@ def load_records(path: Path) -> dict[str, dict]:
     }
 
 
+def _preserved_error(previous: dict, reason: str) -> dict:
+    """Devuelve el registro previo intacto, solo con estado de error."""
+
+    record = copy.deepcopy(previous)
+    record["state"] = "error"
+    record["reason"] = reason
+    return record
+
+
+def _effective_records(
+    previous: dict[str, dict], records: Sequence[dict]
+) -> list[dict]:
+    """Sustituye errores de discrepancia por el registro previo intacto.
+
+    Un error de discrepancia no debe modificar `fuentes.json`: el registro
+    conserva el hash esperado y el resto de sus campos.
+    """
+
+    effective: list[dict] = []
+    for record in records:
+        prior = previous.get(record.get("id"))
+        if prior is not None and record.get("state") == "error":
+            if {
+                key: value
+                for key, value in record.items()
+                if key not in {"state", "reason"}
+            } == {
+                key: value
+                for key, value in prior.items()
+                if key not in {"state", "reason"}
+            }:
+                effective.append(prior)
+                continue
+        effective.append(record)
+    return effective
+
+
+def _records_need_write(
+    previous: dict[str, dict], records: Sequence[dict]
+) -> bool:
+    """Indica si hay cambios reales que justifiquen reescribir fuentes.json."""
+
+    if not previous:
+        return True
+    effective = _effective_records(previous, records)
+    if set(previous) != {record.get("id") for record in effective}:
+        return True
+    return any(
+        record != previous.get(record.get("id")) for record in effective
+    )
+
+
 def install_new(staging: Path, destination: Path) -> None:
     """Instala una copia nueva sin borrar ninguna copia anterior."""
 
@@ -579,8 +632,17 @@ def _acquire_manual(
         return record
 
     digest = sha256_tree(target)
+    previous_hash = previous.get("hash") if previous else None
+    if previous_hash and previous_hash != digest and not update:
+        return _preserved_error(
+            previous,
+            "El hash de la copia manual no coincide con fuentes.json; "
+            "no se modificó el archivo. Use --update para registrarlo.",
+        )
+
     observed = record.get("license_observed")
-    if source.id == "fps-gpucheck" and not observed:
+    same_copy = bool(previous_hash) and previous_hash == digest
+    if source.id == "fps-gpucheck" and not observed and not same_copy:
         observed = detect_kaggle_license(
             source.source_url, reader=license_reader
         )
@@ -595,15 +657,6 @@ def _acquire_manual(
         hash_scope="tree",
         reason=None,
     )
-    previous_hash = previous.get("hash") if previous else None
-    if previous_hash and previous_hash != digest and not update:
-        record.update(
-            state="error",
-            reason=(
-                "El hash de la copia manual no coincide con fuentes.json; "
-                "no se modificó el archivo. Use --update para registrarlo."
-            ),
-        )
     return record
 
 
@@ -662,16 +715,20 @@ def acquire_source(
         and previous
         and previous.get("hash")
     ):
-        record.update(
-            state="error",
-            reason=(
-                "La copia congelada de perf-blender es la única recuperable y "
-                "no está. Use --update para descargar una versión nueva."
-            ),
+        return _preserved_error(
+            previous,
+            "La copia congelada de perf-blender es la única recuperable y "
+            "no está. Use --update para descargar una versión nueva.",
         )
-        return record
     if existing is not None and not update:
         digest, scope = hash_copy(definition.id, existing)
+        previous_hash = previous.get("hash") if previous else None
+        if previous_hash and previous_hash != digest:
+            return _preserved_error(
+                previous,
+                "El hash de la copia congelada no coincide con fuentes.json; "
+                "no se descargó ni modificó. Use --update para reemplazarla.",
+            )
         record.update(
             state="congelada",
             downloaded_at=record.get("downloaded_at") or copy_timestamp(existing),
@@ -680,15 +737,6 @@ def acquire_source(
             path=existing.relative_to(root_path).as_posix(),
             reason=None,
         )
-        previous_hash = previous.get("hash") if previous else None
-        if previous_hash and previous_hash != digest:
-            record.update(
-                state="error",
-                reason=(
-                    "El hash de la copia congelada no coincide con fuentes.json; "
-                    "no se descargó ni modificó. Use --update para reemplazarla."
-                ),
-            )
         return record
 
     staging = Path(tempfile.mkdtemp(prefix=f".{definition.id}-", dir=congelado))
@@ -703,6 +751,15 @@ def acquire_source(
             raise RuntimeError(f"Fuente sin implementar: {definition.id}")
 
         digest, scope = hash_copy(definition.id, staging)
+        previous_hash = previous.get("hash") if previous else None
+        if previous_hash and digest != previous_hash and not update:
+            remove_tree(staging)
+            return _preserved_error(
+                previous,
+                "La descarga no coincide con el hash de fuentes.json; no se "
+                "instaló ni modificó ninguna copia. Use --update para "
+                "reemplazarla.",
+            )
         destination = (
             dated_destination(target, now()) if existing is not None else target
         )
@@ -756,8 +813,12 @@ def acquire_all(
                 )
             )
         except Exception as error:  # noqa: BLE001 - se registra por fuente
-            record = describe_source(source, root_path, now=now)
-            record.update(state="error", reason=str(error))
+            prior = previous_records.get(source.id)
+            if prior is not None:
+                record = _preserved_error(prior, str(error))
+            else:
+                record = describe_source(source, root_path, now=now)
+                record.update(state="error", reason=str(error))
             records.append(record)
     return records
 
@@ -812,10 +873,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if unknown:
         parser.error(f"Fuente no listada en el spec 1.1: {', '.join(unknown)}")
 
+    previous_records = load_records(root / FUENTES_NAME)
     records = acquire_all(
         root, updates=set(args.update), update_all=args.update_all
     )
-    write_fuentes_json(root / FUENTES_NAME, records)
+    if _records_need_write(previous_records, records):
+        write_fuentes_json(
+            root / FUENTES_NAME,
+            _effective_records(previous_records, records),
+        )
 
     for record in records:
         label = STATE_LABELS.get(record["state"], record["state"])

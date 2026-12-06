@@ -337,8 +337,27 @@ def test_copia_alterada_se_detecta_sin_descargar(tmp_path: Path) -> None:
     )
 
     assert segundo["state"] == "error"
-    assert segundo["hash"] == fuentes.sha256_file(target)
-    assert "no se descargó" in segundo["reason"]
+    assert segundo["hash"] == first["hash"]
+    assert segundo["downloaded_at"] == first["downloaded_at"]
+    assert segundo["path"] == first["path"]
+    assert segundo["reason"] == (
+        "El hash de la copia congelada no coincide con fuentes.json; "
+        "no se descargó ni modificó. Use --update para reemplazarla."
+    )
+    assert second_survives(first, segundo)
+    assert target.read_text(encoding="utf-8") == (
+        '{"columns": [], "rows": [], "alterado": true}'
+    )
+
+
+def second_survives(first: dict, second: dict) -> bool:
+    """True si el error conserva todo el registro salvo estado y motivo."""
+
+    return {
+        key: value for key, value in first.items() if key not in {"state", "reason"}
+    } == {
+        key: value for key, value in second.items() if key not in {"state", "reason"}
+    }
 
 
 def test_fps_gpucheck_relee_sin_red_y_conserva_licencia_observada(
@@ -372,3 +391,237 @@ def test_fps_gpucheck_relee_sin_red_y_conserva_licencia_observada(
     assert segundo["license"] == "sin_verificar"
     assert segundo["license_observed"] == "CC0: Public Domain"
     assert segundo["approved_for_load"] is False
+
+
+def snapshot_files(root: Path) -> dict[str, tuple[int, bytes]]:
+    """Instantánea de contenido y mtime de todos los archivos del árbol."""
+
+    return {
+        path.relative_to(root).as_posix(): (
+            path.stat().st_mtime_ns,
+            path.read_bytes(),
+        )
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+
+def preparar_todas_las_fuentes(tmp_path: Path) -> list[dict]:
+    """Deja copias válidas y fuentes.json para una reejecución sin cambios."""
+
+    congelado = tmp_path / "congelado"
+    (congelado / "pcpart" / "data").mkdir(parents=True)
+    (congelado / "pcpart" / "data" / "cpu.json").write_text("[]", encoding="utf-8")
+    (congelado / "fps-openml").mkdir(parents=True)
+    (congelado / "fps-openml" / "dataset_44992.pq").write_bytes(b"PAR1")
+    (congelado / "perf-blender").mkdir(parents=True)
+    (congelado / "perf-blender" / "benchmarks-query.json").write_text(
+        json.dumps({"columns": [], "rows": []}), encoding="utf-8"
+    )
+    (congelado / "fps-gpucheck").mkdir(parents=True)
+    (congelado / "fps-gpucheck" / "gpus.json").write_text(
+        '{"gpus": []}', encoding="utf-8"
+    )
+
+    def prohibido_fetch(url: str, destination: Path) -> None:
+        raise AssertionError(f"No debía descargar: {url}")
+
+    def prohibido_git(args, cwd) -> str:
+        raise AssertionError(f"No debía ejecutar git: {args}")
+
+    records = [
+        fuentes.acquire_source(
+            source,
+            tmp_path,
+            fetch=prohibido_fetch,
+            git_runner=prohibido_git,
+            license_reader=lambda url: (
+                '<script>{"license":{"@type":"CreativeWork",'
+                '"name":"CC0: Public Domain"}}</script>'
+            ),
+            now=now_fijo,
+        )
+        for source in fuentes.SOURCES
+    ]
+    registrar(records, tmp_path)
+    return records
+
+
+def acquire_all_sin_red(real):
+    """Envuelve acquire_all para fallar si intenta usar la red o git."""
+
+    def wrapper(*args, **kwargs):
+        def prohibido_fetch(url: str, destination: Path) -> None:
+            raise AssertionError(f"No debía descargar: {url}")
+
+        def prohibido_git(args, cwd) -> str:
+            raise AssertionError(f"No debía ejecutar git: {args}")
+
+        def prohibido_reader(url: str) -> str:
+            raise AssertionError(f"No debía leer la página: {url}")
+
+        kwargs["fetch"] = prohibido_fetch
+        kwargs["git_runner"] = prohibido_git
+        kwargs["license_reader"] = prohibido_reader
+        return real(*args, **kwargs)
+
+    return wrapper
+
+
+def test_fps_gpucheck_hash_alterado_conserva_registro_sin_red(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    (target / "gpus.json").write_text('{"gpus": []}', encoding="utf-8")
+
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: (
+            '<script>{"license":{"@type":"CreativeWork",'
+            '"name":"CC0: Public Domain"}}</script>'
+        ),
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+    (target / "gpus.json").write_text('{"gpus": ["alterado"]}', encoding="utf-8")
+    antes = snapshot_files(tmp_path)
+
+    def prohibido_fetch(url: str, destination: Path) -> None:
+        raise AssertionError(f"No debía descargar: {url}")
+
+    def prohibido_reader(url: str) -> str:
+        raise AssertionError(f"No debía leer la página: {url}")
+
+    segundo = fuentes.acquire_source(
+        source,
+        tmp_path,
+        fetch=prohibido_fetch,
+        license_reader=prohibido_reader,
+        now=now_fijo,
+    )
+
+    assert segundo["state"] == "error"
+    assert segundo["hash"] == first["hash"]
+    assert segundo["license_observed"] == "CC0: Public Domain"
+    assert second_survives(first, segundo)
+    assert "no se modificó el archivo" in segundo["reason"]
+    assert snapshot_files(tmp_path) == antes
+
+
+def test_main_no_reescribe_ni_hace_red_si_no_hay_cambios(
+    tmp_path: Path, monkeypatch
+) -> None:
+    preparar_todas_las_fuentes(tmp_path)
+    monkeypatch.setattr(
+        fuentes, "acquire_all", acquire_all_sin_red(fuentes.acquire_all)
+    )
+    antes = snapshot_files(tmp_path)
+
+    assert fuentes.main(["--root", str(tmp_path)]) == 0
+
+    assert snapshot_files(tmp_path) == antes
+
+
+def test_main_no_altera_fuentes_json_ni_copias_con_hash_discrepante(
+    tmp_path: Path, monkeypatch
+) -> None:
+    preparar_todas_las_fuentes(tmp_path)
+    alterado = (
+        tmp_path
+        / "congelado"
+        / "perf-blender"
+        / "benchmarks-query.json"
+    )
+    alterado.write_text('{"columns": [], "rows": [[9]]}', encoding="utf-8")
+    monkeypatch.setattr(
+        fuentes, "acquire_all", acquire_all_sin_red(fuentes.acquire_all)
+    )
+    antes = snapshot_files(tmp_path)
+
+    assert fuentes.main(["--root", str(tmp_path)]) == 1
+
+    assert snapshot_files(tmp_path) == antes
+
+
+def test_actualizacion_fps_openml_guarda_carpeta_fechada(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-openml")
+    base = openml_payloads()
+    fetch, _ = fake_fetch_for(base)
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+
+    target = tmp_path / "congelado" / "fps-openml"
+    anterior = target / "dataset_44992.pq"
+    contenido_anterior = anterior.read_bytes()
+
+    nuevos = dict(base)
+    nuevos[source.source_url] = b"PAR1-nueva-version"
+    fetch, _ = fake_fetch_for(nuevos)
+    second = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch, now=now_fijo, update=True
+    )
+
+    fechada = target / "2026-12-06" / "dataset_44992.pq"
+    assert fechada.is_file()
+    assert anterior.read_bytes() == contenido_anterior
+    assert second["path"] == "congelado/fps-openml/2026-12-06"
+    assert second["hash"] == fuentes.sha256_file(fechada)
+    assert second["hash"] != first["hash"]
+    assert second["state"] == "congelada"
+
+
+def test_descarga_distinta_conserva_hash_esperado_y_no_instala(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-openml")
+    base = openml_payloads()
+    fetch, _ = fake_fetch_for(base)
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+    fuentes.remove_tree(tmp_path / "congelado" / "fps-openml")
+
+    nuevos = dict(base)
+    nuevos[source.source_url] = b"PAR1-contenido-distinto"
+    fetch, _ = fake_fetch_for(nuevos)
+    segundo = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+
+    assert segundo["state"] == "error"
+    assert segundo["hash"] == first["hash"]
+    assert "no se instaló ni modificó ninguna copia" in segundo["reason"]
+    assert second_survives(first, segundo)
+    assert not (tmp_path / "congelado" / "fps-openml").exists()
+    assert not list((tmp_path / "congelado").glob(".fps-openml-*"))
+
+
+def test_fps_gpucheck_sin_licencia_observada_no_repite_la_red(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    (target / "gpus.json").write_text('{"gpus": []}', encoding="utf-8")
+
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin metadatos de licencia</html>",
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+    assert first["license_observed"] is None
+
+    def reader_prohibido(url: str) -> str:
+        raise AssertionError(f"No debía leer la página: {url}")
+
+    segundo = fuentes.acquire_source(
+        source, tmp_path, license_reader=reader_prohibido, now=now_fijo
+    )
+
+    assert segundo["state"] == "congelada"
+    assert segundo["hash"] == first["hash"]
+    assert segundo["license_observed"] is None
