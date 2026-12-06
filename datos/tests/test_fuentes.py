@@ -89,7 +89,7 @@ def test_pcpart_fija_commit_y_no_ejecuta_scraper(tmp_path: Path) -> None:
         source, tmp_path, git_runner=fake_git, now=now_fijo
     )
 
-    assert record["state"] == "frozen"
+    assert record["state"] == "congelada"
     assert record["commit"] == fuentes.PCPART_COMMIT
     assert record["hash_scope"] == "tree"
     assert (tmp_path / "congelado" / "pcpart" / "data" / "json" / "cpu.json").is_file()
@@ -104,7 +104,7 @@ def test_fps_openml_documenta_fuentes_internas(tmp_path: Path) -> None:
     record = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
 
     target = tmp_path / "congelado" / "fps-openml"
-    assert record["state"] == "frozen"
+    assert record["state"] == "congelada"
     assert record["hash"] == fuentes.sha256_file(target / "dataset_44992.pq")
     assert record["hash_scope"] == "dataset_44992.pq"
     assert (target / "fuentes_internas.json").is_file()
@@ -122,7 +122,7 @@ def test_perf_blender_descarga_search_data(tmp_path: Path) -> None:
     record = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
 
     target = tmp_path / "congelado" / "perf-blender"
-    assert record["state"] == "frozen"
+    assert record["state"] == "congelada"
     assert record["hash"] == fuentes.sha256_file(target / "benchmarks-query.json")
     assert record["license"] == "CC0"
     assert record["version"] == "Blender 5.3.0"
@@ -142,7 +142,7 @@ def test_fps_gpucheck_es_manual_y_no_se_descarga(tmp_path: Path) -> None:
 
     record = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
 
-    assert record["state"] == "manual_pending"
+    assert record["state"] == "pendiente_manual"
     assert record["hash"] is None
     assert record["license"] == "sin_verificar"
     assert record["approved_for_load"] is False
@@ -167,7 +167,7 @@ def test_fps_gpucheck_registra_archivo_manual(tmp_path: Path) -> None:
         now=now_fijo,
     )
 
-    assert record["state"] == "frozen"
+    assert record["state"] == "congelada"
     assert record["hash"] == fuentes.sha256_tree(target)
     assert record["hash_scope"] == "tree"
     assert record["license"] == "sin_verificar"
@@ -183,7 +183,7 @@ def test_specs_tpu_esta_bloqueada_y_no_se_toca(tmp_path: Path) -> None:
     record = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
 
     assert source.mode == "blocked"
-    assert record["state"] == "blocked"
+    assert record["state"] == "bloqueada"
     assert record["hash"] is None
     assert record["license"] == "sin_verificar"
     assert record["approved_for_load"] is False
@@ -236,6 +236,139 @@ def test_fuentes_json_lista_todas_las_fuentes(tmp_path: Path) -> None:
         } <= set(record)
 
     blocked = next(r for r in payload["sources"] if r["id"] == "specs-tpu")
-    assert blocked["state"] == "blocked"
+    assert blocked["state"] == "bloqueada"
     assert blocked["hash"] is None
     assert blocked["reason"]
+
+
+def registrar(records, tmp_path: Path) -> None:
+    fuentes.write_fuentes_json(
+        tmp_path / "fuentes.json", records, generated_at="2026-12-06T04:00:00Z"
+    )
+
+
+def test_reejecutar_solo_verifica_hashes_sin_red(tmp_path: Path) -> None:
+    source = fuentes.get_source("fps-openml")
+    fetch, _ = fake_fetch_for(openml_payloads())
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+
+    target = tmp_path / "congelado" / "fps-openml" / "dataset_44992.pq"
+    antes_hash = fuentes.sha256_file(target)
+    antes_mtime = target.stat().st_mtime_ns
+
+    def fetch_prohibido(url: str, destination: Path) -> None:
+        raise AssertionError(f"No debía descargar: {url}")
+
+    segundo = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch_prohibido, now=now_fijo
+    )
+
+    assert segundo["state"] == "congelada"
+    assert segundo["hash"] == first["hash"] == antes_hash
+    assert segundo["registered_at"] == first["registered_at"]
+    assert segundo["downloaded_at"] == first["downloaded_at"]
+    assert target.stat().st_mtime_ns == antes_mtime
+
+
+def test_actualizacion_explicita_conserva_la_copia_anterior(tmp_path: Path) -> None:
+    source = fuentes.get_source("perf-blender")
+    primero = json.dumps({"columns": ["a"], "rows": [[1]]}).encode("utf-8")
+    segundo_payload = json.dumps({"columns": ["a"], "rows": [[2]]}).encode("utf-8")
+    fetch, _ = fake_fetch_for({source.source_url: primero})
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+
+    target = tmp_path / "congelado" / "perf-blender"
+    anterior = target / "benchmarks-query.json"
+    contenido_anterior = anterior.read_bytes()
+
+    fetch, _ = fake_fetch_for({source.source_url: segundo_payload})
+    second = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch, now=now_fijo, update=True
+    )
+
+    fechada = target / "2026-12-06" / "benchmarks-query.json"
+    assert fechada.is_file()
+    assert anterior.is_file()
+    assert anterior.read_bytes() == contenido_anterior
+    assert second["path"] == "congelado/perf-blender/2026-12-06"
+    assert second["hash"] == fuentes.sha256_file(fechada)
+    assert second["hash"] != first["hash"]
+    assert second["state"] == "congelada"
+
+
+def test_perf_blender_no_se_redescarga_si_falta_la_copia(tmp_path: Path) -> None:
+    source = fuentes.get_source("perf-blender")
+    payload = json.dumps({"columns": [], "rows": []}).encode("utf-8")
+    fetch, _ = fake_fetch_for({source.source_url: payload})
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+
+    fuentes.remove_tree(tmp_path / "congelado" / "perf-blender")
+
+    def fetch_prohibido(url: str, destination: Path) -> None:
+        raise AssertionError(f"No debía descargar: {url}")
+
+    segundo = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch_prohibido, now=now_fijo
+    )
+
+    assert segundo["state"] == "error"
+    assert "única recuperable" in segundo["reason"]
+    assert not (tmp_path / "congelado" / "perf-blender").exists()
+
+
+def test_copia_alterada_se_detecta_sin_descargar(tmp_path: Path) -> None:
+    source = fuentes.get_source("perf-blender")
+    payload = json.dumps({"columns": [], "rows": []}).encode("utf-8")
+    fetch, _ = fake_fetch_for({source.source_url: payload})
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+
+    target = tmp_path / "congelado" / "perf-blender" / "benchmarks-query.json"
+    target.write_text('{"columns": [], "rows": [], "alterado": true}', encoding="utf-8")
+
+    def fetch_prohibido(url: str, destination: Path) -> None:
+        raise AssertionError(f"No debía descargar: {url}")
+
+    segundo = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch_prohibido, now=now_fijo
+    )
+
+    assert segundo["state"] == "error"
+    assert segundo["hash"] == fuentes.sha256_file(target)
+    assert "no se descargó" in segundo["reason"]
+
+
+def test_fps_gpucheck_relee_sin_red_y_conserva_licencia_observada(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    (target / "gpus.json").write_text('{"gpus": []}', encoding="utf-8")
+
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: (
+            '<script>{"license":{"@type":"CreativeWork",'
+            '"name":"CC0: Public Domain"}}</script>'
+        ),
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+
+    def reader_prohibido(url: str) -> str:
+        raise AssertionError(f"No debía leer la página: {url}")
+
+    segundo = fuentes.acquire_source(
+        source, tmp_path, license_reader=reader_prohibido, now=now_fijo
+    )
+
+    assert segundo["state"] == "congelada"
+    assert segundo["hash"] == first["hash"]
+    assert segundo["license"] == "sin_verificar"
+    assert segundo["license_observed"] == "CC0: Public Domain"
+    assert segundo["approved_for_load"] is False

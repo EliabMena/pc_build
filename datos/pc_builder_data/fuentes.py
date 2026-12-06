@@ -17,7 +17,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +39,7 @@ BLENDER_QUERY_URL = (
 )
 KAGGLE_URL = "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games"
 SPECS_TPU_URL = "https://huggingface.co/datasets/Jr23xd23/gpu-database"
+DATE_DIR_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-\d{6})?$")
 
 
 @dataclass(frozen=True)
@@ -188,10 +189,10 @@ Clock = Callable[[], datetime]
 TextReader = Callable[[str], str]
 
 STATE_LABELS = {
-    "frozen": "congelada",
-    "manual_pending": "pendiente de descarga manual",
-    "pending": "pendiente",
-    "blocked": "bloqueada",
+    "congelada": "congelada",
+    "pendiente_manual": "pendiente de descarga manual",
+    "pendiente": "pendiente",
+    "bloqueada": "bloqueada",
     "error": "error",
 }
 
@@ -247,6 +248,117 @@ def sha256_tree(root: Path) -> str:
         digest.update(bytes.fromhex(sha256_file(path)))
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def hash_copy(source_id: str, path: Path) -> tuple[str, str]:
+    """Calcula el hash de una copia congelada sin leer la fuente remota."""
+
+    if source_id == "pcpart":
+        return sha256_tree(path), "tree"
+    if source_id == "fps-openml":
+        return sha256_file(path / "dataset_44992.pq"), "dataset_44992.pq"
+    if source_id == "perf-blender":
+        return sha256_file(path / "benchmarks-query.json"), "benchmarks-query.json"
+    if source_id == "fps-gpucheck":
+        return sha256_tree(path), "tree"
+    raise RuntimeError(f"Fuente sin regla de hash: {source_id}")
+
+
+def copy_has_payload(source_id: str, path: Path) -> bool:
+    """Indica si una carpeta contiene la copia útil de una fuente."""
+
+    if not path.is_dir():
+        return False
+    if source_id == "pcpart":
+        return (path / "data").is_dir()
+    if source_id == "fps-openml":
+        return (path / "dataset_44992.pq").is_file()
+    if source_id == "perf-blender":
+        return (path / "benchmarks-query.json").is_file()
+    return any(item.is_file() for item in path.rglob("*"))
+
+
+def copy_timestamp(path: Path) -> str | None:
+    """Fecha del archivo más reciente de una copia congelada."""
+
+    files = [item for item in path.rglob("*") if item.is_file()]
+    if not files:
+        return None
+    newest = max(files, key=lambda item: item.stat().st_mtime)
+    modified = datetime.fromtimestamp(newest.stat().st_mtime, tz=timezone.utc)
+    return isoformat(modified.replace(microsecond=0))
+
+
+def find_existing_copy(
+    source: SourceDef, target: Path, root: Path, previous: dict | None
+) -> Path | None:
+    """Devuelve la copia ya congelada, si existe, sin tocar la red."""
+
+    if previous:
+        relative = previous.get("path")
+        if isinstance(relative, str):
+            candidate = root / relative
+            if copy_has_payload(source.id, candidate):
+                return candidate
+
+    if copy_has_payload(source.id, target):
+        return target
+
+    if target.is_dir():
+        dated = sorted(
+            (
+                item
+                for item in target.iterdir()
+                if item.is_dir() and DATE_DIR_PATTERN.match(item.name)
+            ),
+            key=lambda item: item.name,
+            reverse=True,
+        )
+        for candidate in dated:
+            if copy_has_payload(source.id, candidate):
+                return candidate
+    return None
+
+
+def dated_destination(target: Path, now: datetime) -> Path:
+    """Carpeta con fecha para una actualización explícita."""
+
+    stamp = now.astimezone(timezone.utc).strftime("%Y-%m-%d")
+    destination = target / stamp
+    if destination.exists():
+        destination = target / f"{stamp}-{now.astimezone(timezone.utc):%H%M%S}"
+    suffix = 2
+    while destination.exists():
+        destination = target / f"{stamp}-{suffix}"
+        suffix += 1
+    return destination
+
+
+def load_records(path: Path) -> dict[str, dict]:
+    """Lee los registros previos de fuentes.json para conservar su historia."""
+
+    if not path.is_file():
+        return {}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    sources = payload.get("sources", [])
+    if not isinstance(sources, list):
+        raise RuntimeError("fuentes.json no tiene una lista de sources.")
+    return {
+        record["id"]: record
+        for record in sources
+        if isinstance(record, dict) and isinstance(record.get("id"), str)
+    }
+
+
+def install_new(staging: Path, destination: Path) -> None:
+    """Instala una copia nueva sin borrar ninguna copia anterior."""
+
+    if destination.exists():
+        if any(destination.iterdir()):
+            raise RuntimeError(f"La copia congelada ya existe: {destination}")
+        destination.rmdir()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging.rename(destination)
 
 
 def fetch_url(url: str, destination: Path) -> None:
@@ -311,11 +423,11 @@ def _base_record(
     source: SourceDef, target: Path, root: Path, registered_at: str
 ) -> dict:
     if source.mode == "blocked":
-        state = "blocked"
+        state = "bloqueada"
     elif source.mode == "manual":
-        state = "manual_pending"
+        state = "pendiente_manual"
     else:
-        state = "pending"
+        state = "pendiente"
 
     return {
         "id": source.id,
@@ -446,32 +558,18 @@ def _acquire_perf_blender(
         )
 
 
-def _hash_staging(source_id: str, staging: Path) -> tuple[str, str]:
-    if source_id == "pcpart":
-        return sha256_tree(staging), "tree"
-    if source_id == "fps-openml":
-        return sha256_file(staging / "dataset_44992.pq"), "dataset_44992.pq"
-    if source_id == "perf-blender":
-        return sha256_file(staging / "benchmarks-query.json"), "benchmarks-query.json"
-    raise RuntimeError(f"Fuente sin regla de hash: {source_id}")
-
-
-def _install(staging: Path, target: Path) -> None:
-    if target.exists():
-        remove_tree(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staging.rename(target)
-
-
 def _acquire_manual(
     source: SourceDef,
     target: Path,
     root: Path,
     record: dict,
+    previous: dict | None,
     *,
+    update: bool,
     license_reader: TextReader,
 ) -> dict:
-    target.mkdir(parents=True, exist_ok=True)
+    if not target.is_dir():
+        target.mkdir(parents=True, exist_ok=True)
     files = [item for item in target.rglob("*") if item.is_file()]
     if not files:
         record["reason"] = (
@@ -480,7 +578,9 @@ def _acquire_manual(
         )
         return record
 
-    if source.id == "fps-gpucheck":
+    digest = sha256_tree(target)
+    observed = record.get("license_observed")
+    if source.id == "fps-gpucheck" and not observed:
         observed = detect_kaggle_license(
             source.source_url, reader=license_reader
         )
@@ -488,15 +588,22 @@ def _acquire_manual(
             record["license_observed"] = observed
             record["license_observed_url"] = source.source_url
 
-    newest = max(files, key=lambda item: item.stat().st_mtime)
-    modified = datetime.fromtimestamp(newest.stat().st_mtime, tz=timezone.utc)
     record.update(
-        state="frozen",
-        downloaded_at=isoformat(modified.replace(microsecond=0)),
-        hash=sha256_tree(target),
+        state="congelada",
+        downloaded_at=record.get("downloaded_at") or copy_timestamp(target),
+        hash=digest,
         hash_scope="tree",
         reason=None,
     )
+    previous_hash = previous.get("hash") if previous else None
+    if previous_hash and previous_hash != digest and not update:
+        record.update(
+            state="error",
+            reason=(
+                "El hash de la copia manual no coincide con fuentes.json; "
+                "no se modificó el archivo. Use --update para registrarlo."
+            ),
+        )
     return record
 
 
@@ -508,11 +615,14 @@ def acquire_source(
     git_runner: GitRunner = run_git,
     license_reader: TextReader = read_url_text,
     now: Clock = utc_now,
+    update: bool = False,
+    previous: dict | None = None,
 ) -> dict:
     """Congela una fuente y devuelve su registro.
 
-    Las fuentes bloqueadas no se tocan. Las manuales solo se registran si el
-    usuario ya dejó el archivo.
+    Si la copia ya existe, solo se verifica su hash: no se descarga ni se
+    modifica. Las fuentes bloqueadas no se tocan. Las manuales solo se
+    registran si el usuario ya dejó el archivo.
     """
 
     definition = get_source(source) if isinstance(source, str) else source
@@ -520,7 +630,17 @@ def acquire_source(
     congelado = root_path / CONGELADO_NAME
     congelado.mkdir(parents=True, exist_ok=True)
     target = congelado / definition.id
-    record = _base_record(definition, target, root_path, isoformat(now()))
+    run_at = isoformat(now())
+    record = _base_record(definition, target, root_path, run_at)
+
+    if previous is None:
+        previous = load_records(root_path / FUENTES_NAME).get(definition.id)
+    if previous:
+        record["registered_at"] = previous.get("registered_at") or run_at
+        record["downloaded_at"] = previous.get("downloaded_at")
+        for key in ("license_observed", "license_observed_url"):
+            if previous.get(key) is not None:
+                record[key] = previous[key]
 
     if definition.mode == "blocked":
         return record
@@ -530,8 +650,46 @@ def acquire_source(
             target,
             root_path,
             record,
+            previous,
+            update=update,
             license_reader=license_reader,
         )
+
+    existing = find_existing_copy(definition, target, root_path, previous)
+    if (
+        existing is None
+        and definition.id == "perf-blender"
+        and previous
+        and previous.get("hash")
+    ):
+        record.update(
+            state="error",
+            reason=(
+                "La copia congelada de perf-blender es la única recuperable y "
+                "no está. Use --update para descargar una versión nueva."
+            ),
+        )
+        return record
+    if existing is not None and not update:
+        digest, scope = hash_copy(definition.id, existing)
+        record.update(
+            state="congelada",
+            downloaded_at=record.get("downloaded_at") or copy_timestamp(existing),
+            hash=digest,
+            hash_scope=scope,
+            path=existing.relative_to(root_path).as_posix(),
+            reason=None,
+        )
+        previous_hash = previous.get("hash") if previous else None
+        if previous_hash and previous_hash != digest:
+            record.update(
+                state="error",
+                reason=(
+                    "El hash de la copia congelada no coincide con fuentes.json; "
+                    "no se descargó ni modificó. Use --update para reemplazarla."
+                ),
+            )
+        return record
 
     staging = Path(tempfile.mkdtemp(prefix=f".{definition.id}-", dir=congelado))
     try:
@@ -544,8 +702,11 @@ def acquire_source(
         else:
             raise RuntimeError(f"Fuente sin implementar: {definition.id}")
 
-        digest, scope = _hash_staging(definition.id, staging)
-        _install(staging, target)
+        digest, scope = hash_copy(definition.id, staging)
+        destination = (
+            dated_destination(target, now()) if existing is not None else target
+        )
+        install_new(staging, destination)
     except Exception:
         try:
             remove_tree(staging)
@@ -554,10 +715,11 @@ def acquire_source(
         raise
 
     record.update(
-        state="frozen",
-        downloaded_at=record["registered_at"],
+        state="congelada",
+        downloaded_at=run_at,
         hash=digest,
         hash_scope=scope,
+        path=destination.relative_to(root_path).as_posix(),
         reason=None,
     )
     return record
@@ -571,24 +733,30 @@ def acquire_all(
     license_reader: TextReader = read_url_text,
     now: Clock = utc_now,
     sources: Sequence[SourceDef] = SOURCES,
+    updates: Collection[str] = (),
+    update_all: bool = False,
 ) -> list[dict]:
     """Congela todas las fuentes de la lista cerrada, sin abortar por una."""
 
+    root_path = Path(root)
+    previous_records = load_records(root_path / FUENTES_NAME)
     records: list[dict] = []
     for source in sources:
         try:
             records.append(
                 acquire_source(
                     source,
-                    root,
+                    root_path,
                     fetch=fetch,
                     git_runner=git_runner,
                     license_reader=license_reader,
                     now=now,
+                    update=update_all or source.id in updates,
+                    previous=previous_records.get(source.id),
                 )
             )
         except Exception as error:  # noqa: BLE001 - se registra por fuente
-            record = describe_source(source, root, now=now)
+            record = describe_source(source, root_path, now=now)
             record.update(state="error", reason=str(error))
             records.append(record)
     return records
@@ -621,10 +789,32 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_ROOT,
         help="Carpeta datos/ del proyecto (por defecto, la del paquete).",
     )
+    parser.add_argument(
+        "--update",
+        action="append",
+        default=[],
+        metavar="ID",
+        help=(
+            "Actualiza una fuente y conserva la copia anterior en una carpeta "
+            "con fecha. Repetir la opción para varias fuentes."
+        ),
+    )
+    parser.add_argument(
+        "--update-all",
+        action="store_true",
+        help="Actualiza todas las fuentes descargables (no las manuales ni las bloqueadas).",
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
 
-    records = acquire_all(root)
+    known = {source.id for source in SOURCES}
+    unknown = sorted(set(args.update) - known)
+    if unknown:
+        parser.error(f"Fuente no listada en el spec 1.1: {', '.join(unknown)}")
+
+    records = acquire_all(
+        root, updates=set(args.update), update_all=args.update_all
+    )
     write_fuentes_json(root / FUENTES_NAME, records)
 
     for record in records:
