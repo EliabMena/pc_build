@@ -96,7 +96,7 @@ mod tests {
         };
 
         for required in [
-            "ADD COLUMN integrated_graphics TEXT",
+            "ALTER COLUMN integrated_graphics TYPE TEXT",
             "RENAME COLUMN chip_brand TO chip_manufacturer",
             "RENAME COLUMN tdp_w TO power_consumption_w",
             "RENAME COLUMN rgb TO lighting",
@@ -188,7 +188,7 @@ mod tests {
             "RENAME COLUMN chip_manufacturer TO chip_brand",
             "RENAME COLUMN power_consumption_w TO tdp_w",
             "RENAME COLUMN lighting TO rgb",
-            "ADD COLUMN integrated_graphics BOOLEAN",
+            "ALTER COLUMN integrated_graphics TYPE BOOLEAN",
             "RENAME COLUMN source_url TO origin_url",
         ] {
             assert!(
@@ -196,5 +196,16 @@ mod tests {
                 "la reversión debe restaurar: {required}"
             );
         }
+
+        assert!(
+            sql.contains("no se puede revertir 0005"),
+            "la reversión debe rechazar datos incompatibles con un error explícito"
+        );
+        assert!(
+            !sql.contains("SET form_factor = NULL")
+                && !sql.contains("SET memory_type = NULL")
+                && !sql.contains("SET interface = NULL"),
+            "la reversión no puede convertir dominios válidos en NULL"
+        );
     }
 }

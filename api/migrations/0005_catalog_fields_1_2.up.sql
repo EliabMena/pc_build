@@ -69,9 +69,16 @@ ALTER TABLE data_sources
     );
 
 -- 2. CPU: el modelo de gráficos integrados es texto; vacío = desconocido.
-ALTER TABLE cpu_specs DROP COLUMN integrated_graphics;
+-- No se descarta el booleano: `true`/`false` se conservan como texto y NULL
+-- sigue NULL. Así los datos previos sobreviven la subida y la bajada.
 ALTER TABLE cpu_specs
-    ADD COLUMN integrated_graphics TEXT,
+    ALTER COLUMN integrated_graphics TYPE TEXT
+        USING CASE
+            WHEN integrated_graphics IS NULL THEN NULL
+            WHEN integrated_graphics THEN 'true'
+            ELSE 'false'
+        END;
+ALTER TABLE cpu_specs
     ADD CONSTRAINT cpu_specs_integrated_graphics_check
         CHECK (integrated_graphics IS NULL OR btrim(integrated_graphics) <> ''),
     ADD CONSTRAINT cpu_specs_socket_not_blank_check
@@ -84,18 +91,10 @@ ALTER TABLE motherboard_specs
         CHECK (memory_type IS NULL OR memory_type IN ('ddr3', 'ddr4', 'ddr5'));
 
 ALTER TABLE motherboard_specs DROP CONSTRAINT motherboard_specs_form_factor_check;
--- Normaliza lo que pudo quedar de una versión anterior del esquema.
-UPDATE motherboard_specs SET form_factor = CASE
-        WHEN form_factor = 'matx' THEN 'micro_atx'
-        WHEN form_factor = 'itx' THEN 'mini_itx'
-        WHEN form_factor IN (
-            'atx', 'micro_atx', 'mini_itx', 'eatx', 'xl_atx',
-            'ssi_eeb', 'thin_mini_itx', 'ssi_ceb', 'hptx',
-            'mini_dtx', 'flex_atx'
-        ) THEN form_factor
-        ELSE NULL
-    END
-    WHERE form_factor IS NOT NULL;
+-- Normaliza los valores de la versión anterior. No hay ELSE NULL: un valor
+-- inesperado hace fallar la migración (transacción completa) en vez de perderse.
+UPDATE motherboard_specs SET form_factor = 'micro_atx' WHERE form_factor = 'matx';
+UPDATE motherboard_specs SET form_factor = 'mini_itx' WHERE form_factor = 'itx';
 ALTER TABLE motherboard_specs
     ADD CONSTRAINT motherboard_specs_form_factor_check
         CHECK (form_factor IS NULL OR form_factor IN (

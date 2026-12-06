@@ -1,28 +1,102 @@
 -- Revierte 0005: vuelve al modelo anterior a los ajustes del informe 1.2.
--- Los datos que no caben en los dominios anteriores pasan a NULL (desconocido).
+--
+-- Antes de alterar nada comprueba que los datos actuales quepan en el esquema
+-- anterior. Si algún valor no es representable, aborta la transacción completa
+-- con un error explícito: nunca convierte datos válidos en NULL ni descarta
+-- valores en silencio. Los NULL (faltante no verificable) se conservan.
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM cpu_specs
+        WHERE integrated_graphics IS NOT NULL
+          AND lower(integrated_graphics) NOT IN ('true', 'false')
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: cpu_specs.integrated_graphics contiene modelos de texto no representables como BOOLEAN'
+            USING HINT = 'Corrija o vacíe esos valores antes de revertir.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM motherboard_specs
+        WHERE form_factor IS NOT NULL
+          AND form_factor NOT IN ('atx', 'micro_atx', 'mini_itx')
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: motherboard_specs.form_factor contiene valores fuera del dominio anterior'
+            USING HINT = 'Los únicos valores reversibles son atx, micro_atx y mini_itx.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM motherboard_specs
+        WHERE memory_type IS NOT NULL
+          AND memory_type NOT IN ('ddr4', 'ddr5')
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: motherboard_specs.memory_type contiene valores fuera del dominio anterior'
+            USING HINT = 'El dominio anterior solo admite ddr4 y ddr5.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM memory_specs
+        WHERE memory_type IS NOT NULL
+          AND memory_type NOT IN ('ddr4', 'ddr5')
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: memory_specs.memory_type contiene valores fuera del dominio anterior'
+            USING HINT = 'El dominio anterior solo admite ddr4 y ddr5.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM storage_specs
+        WHERE interface IS NOT NULL
+          AND interface NOT IN ('sata', 'nvme')
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: storage_specs.interface contiene valores fuera del dominio anterior'
+            USING HINT = 'El dominio anterior solo admite sata y nvme.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM storage_specs
+        WHERE form_factor IS NOT NULL
+          AND form_factor NOT IN ('m2', '2.5')
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: storage_specs.form_factor contiene valores fuera del dominio anterior'
+            USING HINT = 'El dominio anterior solo admite m2 y 2.5.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM data_sources
+        WHERE license_verification = 'partial'
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: data_sources.license_verification contiene partial, ausente en el dominio anterior'
+            USING HINT = 'El dominio anterior solo admite verified y unverified.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM data_sources
+        WHERE license_obligations IS NOT NULL
+          AND cardinality(license_obligations) <> 1
+    ) THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: data_sources.license_obligations no es un único valor'
+            USING HINT = 'El esquema anterior guarda una sola obligación de licencia.';
+    END IF;
+END
+$$;
 
 -- 10. Conectores.
 ALTER TABLE component_power_connectors
     DROP CONSTRAINT component_power_connectors_type_not_blank_check;
 
--- 9. Almacenamiento.
+-- 9. Almacenamiento: los valores ya se validaron como reversibles.
 ALTER TABLE storage_specs DROP CONSTRAINT storage_specs_form_factor_check;
-UPDATE storage_specs SET form_factor = NULL
-    WHERE form_factor IS NOT NULL
-      AND form_factor NOT IN ('m2', '2.5');
 ALTER TABLE storage_specs
     ADD CONSTRAINT storage_specs_form_factor_check
         CHECK (form_factor IS NULL OR form_factor IN ('m2', '2.5'));
 
 ALTER TABLE storage_specs DROP CONSTRAINT storage_specs_interface_check;
-UPDATE storage_specs SET interface = NULL
-    WHERE interface IS NOT NULL
-      AND interface NOT IN ('sata', 'nvme');
 ALTER TABLE storage_specs
     ADD CONSTRAINT storage_specs_interface_check
         CHECK (interface IS NULL OR interface IN ('sata', 'nvme'));
 
--- 8. Cooler: vuelve la lista no nula con valor por defecto vacío.
+-- 8. Cooler: vuelve la lista no nula. NULL (desconocido) usa el valor neutro
+-- que el esquema anterior exigía; al subir de nuevo vuelve a NULL.
 ALTER TABLE cooler_specs DROP CONSTRAINT cooler_specs_supported_sockets_check;
 UPDATE cooler_specs SET supported_sockets = '{}'::TEXT[]
     WHERE supported_sockets IS NULL;
@@ -34,7 +108,7 @@ ALTER TABLE cooler_specs RENAME COLUMN air_height_mm TO height_mm;
 -- 7. Fuente.
 ALTER TABLE psu_specs DROP CONSTRAINT psu_specs_efficiency_not_blank_check;
 
--- 6. Gabinete.
+-- 6. Gabinete: NULL (desconocido) usa '{}', el neutro del esquema anterior.
 ALTER TABLE case_specs DROP CONSTRAINT case_specs_supported_radiators_check;
 ALTER TABLE case_specs DROP CONSTRAINT case_specs_supported_form_factors_check;
 UPDATE case_specs SET supported_radiators_mm = '{}'::INTEGER[]
@@ -60,54 +134,42 @@ ALTER TABLE gpu_specs DROP CONSTRAINT gpu_specs_chip_manufacturer_check;
 ALTER TABLE gpu_specs RENAME COLUMN power_consumption_w TO tdp_w;
 ALTER TABLE gpu_specs RENAME COLUMN chip_manufacturer TO chip_brand;
 
--- 4. RAM.
+-- 4. RAM: los valores ya se validaron como reversibles.
 ALTER TABLE memory_specs RENAME COLUMN lighting TO rgb;
 ALTER TABLE memory_specs DROP CONSTRAINT memory_specs_memory_type_check;
-UPDATE memory_specs SET memory_type = NULL
-    WHERE memory_type IS NOT NULL
-      AND memory_type NOT IN ('ddr4', 'ddr5');
 ALTER TABLE memory_specs
     ADD CONSTRAINT memory_specs_memory_type_check
         CHECK (memory_type IS NULL OR memory_type IN ('ddr4', 'ddr5'));
 
--- 3. Placa madre.
+-- 3. Placa madre: solo se traducen los formatos equivalentes; el resto ya se
+-- rechazó arriba.
 ALTER TABLE motherboard_specs
     DROP CONSTRAINT motherboard_specs_socket_not_blank_check;
 
 ALTER TABLE motherboard_specs DROP CONSTRAINT motherboard_specs_form_factor_check;
-UPDATE motherboard_specs SET form_factor = CASE
-        WHEN form_factor = 'micro_atx' THEN 'matx'
-        WHEN form_factor = 'mini_itx' THEN 'itx'
-        WHEN form_factor = 'atx' THEN 'atx'
-        ELSE NULL
-    END
-    WHERE form_factor IS NOT NULL
-      AND form_factor NOT IN ('atx', 'matx', 'itx');
+UPDATE motherboard_specs SET form_factor = 'matx' WHERE form_factor = 'micro_atx';
+UPDATE motherboard_specs SET form_factor = 'itx' WHERE form_factor = 'mini_itx';
 ALTER TABLE motherboard_specs
     ADD CONSTRAINT motherboard_specs_form_factor_check
         CHECK (form_factor IS NULL OR form_factor IN ('atx', 'matx', 'itx'));
 
 ALTER TABLE motherboard_specs
     DROP CONSTRAINT motherboard_specs_memory_type_check;
-UPDATE motherboard_specs SET memory_type = NULL
-    WHERE memory_type IS NOT NULL
-      AND memory_type NOT IN ('ddr4', 'ddr5');
 ALTER TABLE motherboard_specs
     ADD CONSTRAINT motherboard_specs_memory_type_check
         CHECK (memory_type IS NULL OR memory_type IN ('ddr4', 'ddr5'));
 
--- 2. CPU: vuelve el booleano original.
+-- 2. CPU: vuelve el booleano original conservando true/false/NULL.
 ALTER TABLE cpu_specs DROP CONSTRAINT cpu_specs_socket_not_blank_check;
 ALTER TABLE cpu_specs DROP CONSTRAINT cpu_specs_integrated_graphics_check;
-ALTER TABLE cpu_specs DROP COLUMN integrated_graphics;
-ALTER TABLE cpu_specs ADD COLUMN integrated_graphics BOOLEAN;
+ALTER TABLE cpu_specs
+    ALTER COLUMN integrated_graphics TYPE BOOLEAN
+        USING integrated_graphics::BOOLEAN;
 
 -- 1. Fuente de datos.
 ALTER TABLE data_sources DROP CONSTRAINT data_sources_text_not_blank_check;
 ALTER TABLE data_sources
     DROP CONSTRAINT data_sources_license_verification_check;
-UPDATE data_sources SET license_verification = 'unverified'
-    WHERE license_verification = 'partial';
 
 ALTER TABLE data_sources
     DROP COLUMN reason,
@@ -127,11 +189,7 @@ ALTER TABLE data_sources
 
 ALTER TABLE data_sources
     ALTER COLUMN license_obligations TYPE TEXT
-        USING CASE
-            WHEN license_obligations IS NULL
-                 OR cardinality(license_obligations) = 0 THEN NULL
-            ELSE license_obligations[1]
-        END;
+        USING license_obligations[1];
 
 ALTER TABLE data_sources RENAME COLUMN version TO source_version;
 ALTER TABLE data_sources RENAME COLUMN hash TO content_hash;
