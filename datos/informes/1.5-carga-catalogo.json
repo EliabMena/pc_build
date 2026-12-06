@@ -24,9 +24,16 @@
     ]
   },
   "data_cutoff": {
-    "date": "2024-05",
+    "stale_since": "2024-05",
     "covers_pieces_after": false,
+    "per_category_dates": false,
     "note": "Desactualizado desde mayo de 2024. Se copia data/ y los documentos del repositorio. No se ejecuta el scraper."
+  },
+  "brands": {
+    "vocabulary": "normalizacion/marcas.json",
+    "version": 1,
+    "resolved": 45951,
+    "unknown": 0
   },
   "categories": [
     {
@@ -36,12 +43,14 @@
       "source_rows": 1413,
       "loaded": 1413,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 547,
       "complete_compatibility": 0,
       "missing_fields": [
         "socket"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "motherboard",
@@ -50,6 +59,7 @@
       "source_rows": 4973,
       "loaded": 4973,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 951,
       "complete_compatibility": 0,
       "missing_fields": [
@@ -57,7 +67,8 @@
         "m2_slots",
         "sata_ports"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "memory",
@@ -66,12 +77,14 @@
       "source_rows": 13553,
       "loaded": 13553,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 2907,
       "complete_compatibility": 0,
       "missing_fields": [
         "lighting"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "gpu",
@@ -80,13 +93,15 @@
       "source_rows": 6636,
       "loaded": 6636,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 1275,
       "complete_compatibility": 0,
       "missing_fields": [
         "power_consumption_w",
         "power_connectors"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "case",
@@ -95,6 +110,7 @@
       "source_rows": 6626,
       "loaded": 6626,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 1053,
       "complete_compatibility": 0,
       "missing_fields": [
@@ -103,7 +119,8 @@
         "max_cooler_height_mm",
         "supported_radiators"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "psu",
@@ -112,12 +129,14 @@
       "source_rows": 3438,
       "loaded": 3438,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 567,
       "complete_compatibility": 0,
       "missing_fields": [
         "connectors"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "cooler",
@@ -126,13 +145,15 @@
       "source_rows": 2851,
       "loaded": 2851,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 946,
       "complete_compatibility": 0,
       "missing_fields": [
         "air_height_mm",
         "supported_sockets"
       ],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     },
     {
       "category": "storage",
@@ -141,10 +162,12 @@
       "source_rows": 6461,
       "loaded": 6461,
       "discarded": 0,
+      "brand_unknown": 0,
       "with_price": 2103,
       "complete_compatibility": 6461,
       "missing_fields": [],
-      "latest_data_date": "2024-05"
+      "latest_data_date": null,
+      "latest_data_date_status": "unknown"
     }
   ],
   "totals": {
@@ -156,7 +179,8 @@
   },
   "notes": [
     "Conteos por categoría comparados con la copia congelada; cualquier descarte queda documentado.",
-    "La fuente no publica una fecha por pieza: latest_data_date es el corte declarado en sus notas.",
+    "Marca resuelta solo con el vocabulario versionado normalizacion/marcas.json; un token sin evidencia no se inventa. Como components.brand es TEXT NOT NULL, una marca desconocida detiene la carga (datos/ no altera el esquema).",
+    "La fuente no publica fecha por pieza ni por categoría: latest_data_date queda desconocida (null). El corte general «desactualizado desde» va separado en data_cutoff.stale_since.",
     "Precio faltante = NULL; nunca cero.",
     "Un campo sin dato queda NULL (no verificable): no se infiere ni se completa con otras fuentes.",
     "specs-tpu no se descargó ni se usó en esta carga.",

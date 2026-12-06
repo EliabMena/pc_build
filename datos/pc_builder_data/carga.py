@@ -9,6 +9,10 @@ Reglas:
 - El precio faltante queda NULL, nunca cero.
 - Un dato ausente en la fuente queda NULL: no se infiere ni se completa.
 - Los campos con decisión «no verificable» del informe 1.2 no se inventan.
+- La marca solo se asigna con evidencia del vocabulario
+  `normalizacion/marcas.json`; si no hay evidencia, la marca queda
+  desconocida y, como `components.brand` es NOT NULL, la carga se detiene
+  sin inventar un valor (datos/ no altera el esquema).
 
 Uso:
     uv run python -m pc_builder_data.carga --database-url "$DATABASE_URL"
@@ -21,8 +25,9 @@ import json
 import math
 import os
 import re
+import sys
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -37,6 +42,7 @@ from pc_builder_data.nombres import clean_raw
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 JSON_DIR = Path("congelado") / "pcpart" / "data" / "json"
 REPORT_PATH = Path("informes") / "1.5-carga-catalogo.json"
+BRANDS_PATH = Path("normalizacion") / "marcas.json"
 SOURCE_ID = "pcpart"
 CHUNK_SIZE = 500
 
@@ -266,6 +272,48 @@ class ComponentRecord:
     specs: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class BrandVocabulary:
+    """Evidencia versionada de marcas para ``components.brand``."""
+
+    version: int
+    single: frozenset[str]
+    compound: Mapping[str, str]
+    max_tokens: int
+
+
+@dataclass(frozen=True)
+class BrandUnknown:
+    """Pieza cuya marca no tiene evidencia en el vocabulario."""
+
+    category: str
+    record_id: str
+    name: str
+
+
+class UnknownBrandError(RuntimeError):
+    """Bloqueo: ``components.brand`` es NOT NULL y no admite desconocido."""
+
+    def __init__(self, unknown: Sequence[BrandUnknown]) -> None:
+        self.unknown = tuple(unknown)
+        sample = "\n".join(
+            f"  - {item.category} {item.record_id}: {item.name!r}"
+            for item in self.unknown[:20]
+        )
+        extra = (
+            f"\n  ... y {len(self.unknown) - 20} más"
+            if len(self.unknown) > 20
+            else ""
+        )
+        super().__init__(
+            f"{len(self.unknown)} piezas sin marca con evidencia en "
+            f"{BRANDS_PATH.as_posix()}. `components.brand` es TEXT NOT NULL "
+            "y `datos/` no altera el esquema: no se puede representar la "
+            "marca desconocida ni inventar un valor. Se detiene la carga.\n"
+            f"{sample}{extra}"
+        )
+
+
 def parse_price(value: Any) -> Decimal | None:
     """Precio de referencia; ausente o inválido queda NULL, nunca cero."""
 
@@ -280,12 +328,31 @@ def parse_price(value: Any) -> Decimal | None:
     return amount.quantize(Decimal("0.01"))
 
 
-def component_brand(name: str) -> str | None:
-    """Primer token del nombre limpio; no se infieren marcas compuestas."""
+def component_brand(
+    name: str, vocabulary: BrandVocabulary
+) -> str | None:
+    """Marca con evidencia en el vocabulario; sin evidencia no se inventa.
+
+    Se prueba primero el prefijo compuesto más largo (p. ej. «Cooler
+    Master», «Western Digital») y luego un token suelto. Si nada del
+    vocabulario coincide, devuelve ``None``: la marca queda desconocida y la
+    carga se detiene (ver :class:`UnknownBrandError`).
+    """
 
     cleaned = clean_raw(name) if name else ""
     tokens = cleaned.split()
-    return tokens[0] if tokens else None
+    if not tokens:
+        return None
+    lowered = [token.lower() for token in tokens]
+    for size in range(vocabulary.max_tokens, 1, -1):
+        if len(lowered) < size:
+            continue
+        brand = vocabulary.compound.get(" ".join(lowered[:size]))
+        if brand is not None:
+            return brand
+    if lowered[0] in vocabulary.single:
+        return tokens[0]
+    return None
 
 
 def source_record_id(file_name: str, index: int) -> str:
@@ -294,8 +361,12 @@ def source_record_id(file_name: str, index: int) -> str:
     return f"{Path(file_name).stem}#{index}"
 
 
-def data_cutoff(source: dict[str, Any]) -> str:
-    """Fecha de corte declarada por la fuente, en formato YYYY-MM."""
+def source_stale_since(source: dict[str, Any]) -> str:
+    """Corte general declarado por la fuente, en formato YYYY-MM.
+
+    No es la fecha del dato más reciente por categoría: la fuente solo
+    declara que está «desactualizada desde» ese mes.
+    """
 
     notes = str(source.get("notes") or "")
     match = SOURCE_DATE.search(notes)
@@ -493,6 +564,33 @@ def map_storage_specs(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def load_brand_vocabulary(root: Path = DEFAULT_ROOT) -> BrandVocabulary:
+    """Carga el vocabulario de marcas; sin él no se puede asignar marca."""
+
+    payload = json.loads((Path(root) / BRANDS_PATH).read_text(encoding="utf-8"))
+    single = frozenset(
+        str(token).strip().lower()
+        for token in payload.get("single", [])
+        if str(token).strip()
+    )
+    compound = {
+        str(prefix).strip().lower(): str(brand).strip()
+        for prefix, brand in payload.get("compound", {}).items()
+        if str(prefix).strip() and str(brand).strip()
+    }
+    if not single and not compound:
+        raise RuntimeError(f"el vocabulario de marcas está vacío: {BRANDS_PATH}")
+    max_tokens = max(
+        (len(prefix.split()) for prefix in compound), default=1
+    )
+    return BrandVocabulary(
+        version=int(payload.get("version", 0)),
+        single=single,
+        compound=compound,
+        max_tokens=max_tokens,
+    )
+
+
 def _load_source(root: Path) -> dict[str, Any]:
     payload = json.loads((root / "fuentes.json").read_text(encoding="utf-8"))
     source = next(
@@ -596,10 +694,17 @@ def _chunks(items: Sequence[Any], size: int) -> Iterable[Sequence[Any]]:
 
 def _build_records(
     root: Path,
-) -> tuple[list[ComponentRecord], dict[str, int], Counter[str]]:
+    vocabulary: BrandVocabulary,
+) -> tuple[
+    list[ComponentRecord],
+    dict[str, int],
+    Counter[str],
+    list[BrandUnknown],
+]:
     records: list[ComponentRecord] = []
     source_rows: dict[str, int] = {}
     discarded: Counter[str] = Counter()
+    unknown: list[BrandUnknown] = []
     for spec in CATEGORY_SPECS:
         path = root / JSON_DIR / spec.file
         rows = json.loads(path.read_text(encoding="utf-8"))
@@ -609,9 +714,18 @@ def _build_records(
         mapper = MAPPERS[spec.category]
         for index, row in enumerate(rows):
             name = clean_raw(row.get("name")) if row.get("name") else ""
-            brand = component_brand(name)
-            if not name or brand is None:
+            if not name:
                 discarded[spec.category] += 1
+                continue
+            brand = component_brand(name, vocabulary)
+            if brand is None:
+                unknown.append(
+                    BrandUnknown(
+                        category=spec.category,
+                        record_id=source_record_id(spec.file, index),
+                        name=name,
+                    )
+                )
                 continue
             records.append(
                 ComponentRecord(
@@ -623,7 +737,7 @@ def _build_records(
                     specs=mapper(row),
                 )
             )
-    return records, source_rows, discarded
+    return records, source_rows, discarded, unknown
 
 
 def _insert_components(
@@ -769,11 +883,13 @@ def build_report(
     source: dict[str, Any],
     source_rows: dict[str, int],
     discarded: Counter[str],
+    unknown: Sequence[BrandUnknown],
+    vocabulary: BrandVocabulary,
     source_id: int,
 ) -> dict[str, Any]:
     """Resumen de la carga, calculado desde la base y la fuente congelada."""
 
-    cutoff = data_cutoff(source)
+    cutoff = source_stale_since(source)
     categories: list[dict[str, Any]] = []
     for spec in CATEGORY_SPECS:
         counts = _category_counts(conn, source_id, spec)
@@ -785,10 +901,14 @@ def build_report(
                 "source_rows": source_rows[spec.category],
                 "loaded": counts["loaded"],
                 "discarded": discarded[spec.category],
+                "brand_unknown": sum(
+                    1 for item in unknown if item.category == spec.category
+                ),
                 "with_price": counts["with_price"],
                 "complete_compatibility": counts["complete_compatibility"],
                 "missing_fields": counts["missing_fields"],
-                "latest_data_date": cutoff,
+                "latest_data_date": None,
+                "latest_data_date_status": "unknown",
             }
         )
 
@@ -823,17 +943,29 @@ def build_report(
             "excluded": ["specs-tpu"],
         },
         "data_cutoff": {
-            "date": cutoff,
+            "stale_since": cutoff,
             "covers_pieces_after": False,
+            "per_category_dates": False,
             "note": source.get("notes"),
+        },
+        "brands": {
+            "vocabulary": BRANDS_PATH.as_posix(),
+            "version": vocabulary.version,
+            "resolved": sum(item["loaded"] for item in categories),
+            "unknown": len(unknown),
         },
         "categories": categories,
         "totals": totals,
         "notes": [
             "Conteos por categoría comparados con la copia congelada; "
             "cualquier descarte queda documentado.",
-            "La fuente no publica una fecha por pieza: latest_data_date es el "
-            "corte declarado en sus notas.",
+            "Marca resuelta solo con el vocabulario versionado "
+            f"{BRANDS_PATH.as_posix()}; un token sin evidencia no se "
+            "inventa. Como components.brand es TEXT NOT NULL, una marca "
+            "desconocida detiene la carga (datos/ no altera el esquema).",
+            "La fuente no publica fecha por pieza ni por categoría: "
+            "latest_data_date queda desconocida (null). El corte general "
+            "«desactualizado desde» va separado en data_cutoff.stale_since.",
             "Precio faltante = NULL; nunca cero.",
             "Un campo sin dato queda NULL (no verificable): no se infiere ni "
             "se completa con otras fuentes.",
@@ -852,12 +984,24 @@ def load_catalog(
 
     root = Path(root)
     source = _load_source(root)
+    vocabulary = load_brand_vocabulary(root)
+    records, source_rows, discarded, unknown = _build_records(
+        root, vocabulary
+    )
+    if unknown:
+        raise UnknownBrandError(unknown)
     source_id = _upsert_source(conn, source)
-    records, source_rows, discarded = _build_records(root)
     ids = _insert_components(conn, source_id, records)
     _insert_specs(conn, records, ids)
     return build_report(
-        conn, root, source, source_rows, discarded, source_id
+        conn,
+        root,
+        source,
+        source_rows,
+        discarded,
+        unknown,
+        vocabulary,
+        source_id,
     )
 
 
@@ -895,8 +1039,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("falta --database-url o la variable DATABASE_URL")
 
     root = args.root.resolve()
-    with psycopg.connect(args.database_url) as conn:
-        report = load_catalog(conn, root)
+    try:
+        with psycopg.connect(args.database_url) as conn:
+            report = load_catalog(conn, root)
+    except UnknownBrandError as error:
+        print(f"Bloqueo de carga: {error}", file=sys.stderr)
+        return 2
 
     output = args.report or root / REPORT_PATH
     _write_report(report, output)
@@ -913,8 +1061,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{item['complete_compatibility']} con compatibilidad completa"
         )
     print(
-        "Corte de datos de la fuente: "
-        f"{report['data_cutoff']['date']} "
+        "Fecha del dato más reciente por categoría: desconocida "
+        "(la fuente no publica fecha por pieza ni por categoría)"
+    )
+    print(
+        "Corte general de la fuente: desactualizado desde "
+        f"{report['data_cutoff']['stale_since']} "
         "(las piezas posteriores no están en el catálogo)"
     )
     return 0

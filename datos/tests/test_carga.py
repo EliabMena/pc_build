@@ -12,8 +12,12 @@ import pytest
 
 from pc_builder_data.carga import (
     REPORT_PATH,
+    BrandUnknown,
+    BrandVocabulary,
+    UnknownBrandError,
+    _build_records,
     component_brand,
-    data_cutoff,
+    load_brand_vocabulary,
     load_catalog,
     map_case_specs,
     map_cooler_specs,
@@ -25,6 +29,7 @@ from pc_builder_data.carga import (
     map_storage_specs,
     parse_price,
     source_record_id,
+    source_stale_since,
     validate_source,
 )
 
@@ -53,10 +58,122 @@ def test_identificador_de_registro_estable_por_archivo_y_posicion() -> None:
     assert source_record_id("video-card.json", 12) == "video-card#12"
 
 
-def test_marca_es_el_primer_token_del_nombre_limpio() -> None:
-    assert component_brand("MSI GeForce RTX 3060") == "MSI"
-    assert component_brand("  Corsair Vengeance  ") == "Corsair"
-    assert component_brand("") is None
+def test_marca_compuesta_se_resuelve_completa() -> None:
+    vocabulary = load_brand_vocabulary(ROOT)
+    assert component_brand("Lian Li Lancool 207", vocabulary) == "Lian Li"
+    assert (
+        component_brand("Cooler Master MasterBox Q300L", vocabulary)
+        == "Cooler Master"
+    )
+    assert (
+        component_brand("Fractal Design North", vocabulary)
+        == "Fractal Design"
+    )
+    assert component_brand("In Win CE685", vocabulary) == "In Win"
+    assert (
+        component_brand("be quiet! Pure Base 500DX", vocabulary)
+        == "be quiet!"
+    )
+    assert (
+        component_brand("Western Digital WD_Black SN850X", vocabulary)
+        == "Western Digital"
+    )
+    assert component_brand("SK Hynix Platinum P41", vocabulary) == "SK Hynix"
+    assert component_brand("Club 3D royalQueen", vocabulary) == "Club 3D"
+    assert (
+        component_brand("PC Power & Cooling Silencer", vocabulary)
+        == "PC Power & Cooling"
+    )
+    assert component_brand("MSI GeForce RTX 3060", vocabulary) == "MSI"
+
+
+def test_vocabulario_prioriza_el_prefijo_compuesto_mas_largo() -> None:
+    vocabulary = BrandVocabulary(
+        version=1,
+        single=frozenset({"pc", "cooler", "master"}),
+        compound={"pc cooler": "PC Cooler", "cooler master": "Cooler Master"},
+        max_tokens=2,
+    )
+    assert component_brand("PC Cooler RZ400", vocabulary) == "PC Cooler"
+    assert component_brand("Cooler Master Hyper", vocabulary) == "Cooler Master"
+    assert component_brand("Master Thing", vocabulary) == "Master"
+    assert component_brand("Desconocida 1", vocabulary) is None
+
+
+def test_marca_sin_evidencia_queda_desconocida() -> None:
+    vocabulary = load_brand_vocabulary(ROOT)
+    # Fragmento de marca compuesta: no se acepta el token suelto.
+    assert component_brand("Lian Foo 9000", vocabulary) is None
+    assert component_brand("Cooler Foo", vocabulary) is None
+    # Un nombre que no empieza por una marca conocida no se inventa.
+    assert component_brand("16 GB DDR4 3200", vocabulary) is None
+    assert component_brand("The Ultimate Case", vocabulary) is None
+    assert component_brand("", vocabulary) is None
+
+
+def test_vocabulario_cubre_todas_las_piezas_del_catalogo() -> None:
+    vocabulary = load_brand_vocabulary(ROOT)
+    records, source_rows, _discarded, unknown = _build_records(
+        ROOT, vocabulary
+    )
+    assert unknown == []
+    assert len(records) == sum(source_rows.values()) == 45951
+
+
+def test_marca_desconocida_bloquea_por_esquema_not_null() -> None:
+    unknown = [
+        BrandUnknown(category="cpu", record_id="cpu#7", name="Mystery X"),
+        BrandUnknown(category="gpu", record_id="video-card#9", name="Raro Y"),
+    ]
+    with pytest.raises(UnknownBrandError) as error:
+        raise UnknownBrandError(unknown)
+    message = str(error.value)
+    assert "2 piezas sin marca" in message
+    assert "components.brand" in message
+    assert "NOT NULL" in message
+    assert "cpu#7" in message
+    assert "video-card#9" in message
+
+
+def test_registra_marcas_desconocidas_para_revision(
+    tmp_path: Path,
+) -> None:
+    vocabulary = BrandVocabulary(
+        version=1,
+        single=frozenset({"acme"}),
+        compound={},
+        max_tokens=1,
+    )
+    files = {
+        "cpu": "cpu.json",
+        "motherboard": "motherboard.json",
+        "memory": "memory.json",
+        "gpu": "video-card.json",
+        "case": "case.json",
+        "psu": "power-supply.json",
+        "cooler": "cpu-cooler.json",
+        "storage": "internal-hard-drive.json",
+    }
+    directory = tmp_path / "congelado" / "pcpart" / "data" / "json"
+    directory.mkdir(parents=True)
+    for category, file_name in files.items():
+        name = "Mystery 9000" if category == "gpu" else "Acme Thing"
+        (directory / file_name).write_text(
+            json.dumps([{"name": name}]), encoding="utf-8"
+        )
+    records, source_rows, discarded, unknown = _build_records(
+        tmp_path, vocabulary
+    )
+    assert source_rows["gpu"] == 1
+    assert len(records) == 7
+    assert not discarded
+    assert unknown == [
+        BrandUnknown(
+            category="gpu",
+            record_id="video-card#0",
+            name="Mystery 9000",
+        )
+    ]
 
 
 def test_cpu_no_infiere_socket_ni_ausencia_de_graficos() -> None:
@@ -189,10 +306,13 @@ def test_almacenamiento_mapea_interfaz_y_formato() -> None:
         map_storage_specs({"interface": "FireWire", "form_factor": "M.2-2280"})
 
 
-def test_corte_de_datos_sale_de_la_fuente() -> None:
-    assert data_cutoff({"notes": "Desactualizado desde mayo de 2024."}) == "2024-05"
+def test_corte_general_sale_de_la_fuente() -> None:
+    assert (
+        source_stale_since({"notes": "Desactualizado desde mayo de 2024."})
+        == "2024-05"
+    )
     with pytest.raises(RuntimeError, match="fecha de corte"):
-        data_cutoff({"notes": "sin fecha"})
+        source_stale_since({"notes": "sin fecha"})
 
 
 def test_fuente_debe_estar_aprobada_y_coincidir_con_la_huella() -> None:
@@ -463,8 +583,9 @@ def test_campos_no_verificables_quedan_nulos(catalog: dict[str, Any]) -> None:
 def test_resumen_de_completitud_y_corte(catalog: dict[str, Any]) -> None:
     report = catalog["first"]
     assert report["data_cutoff"] == {
-        "date": "2024-05",
+        "stale_since": "2024-05",
         "covers_pieces_after": False,
+        "per_category_dates": False,
         "note": pcpart_source()["notes"],
     }
     categories = {item["category"]: item for item in report["categories"]}
@@ -480,7 +601,13 @@ def test_resumen_de_completitud_y_corte(catalog: dict[str, Any]) -> None:
     ):
         assert categories[category]["complete_compatibility"] == 0, category
     for item in report["categories"]:
-        assert item["latest_data_date"] == "2024-05"
+        # La fuente no publica fecha por pieza ni por categoría: no se
+        # afirma 2024-05 por categoría. El corte general va separado.
+        assert item["latest_data_date"] is None, item["category"]
+        assert item["latest_data_date_status"] == "unknown"
+        assert item["brand_unknown"] == 0
+    assert report["brands"]["unknown"] == 0
+    assert report["brands"]["resolved"] == 45951
     assert categories["storage"]["missing_fields"] == []
     for category in (
         "cpu",
