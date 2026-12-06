@@ -82,10 +82,10 @@
     "bfg": "BFG",
     "leadtek": "Leadtek"
   },
+  "ambiguous_names": [
+    ["titan x", ["gtx", "pascal", "maxwell"]]
+  ],
   "phrase_aliases": [
-    ["geforce gtx titan", "Titan"],
-    ["geforce titan", "Titan"],
-    ["gtx titan", "Titan"],
     ["ryzen threadripper", "Threadripper"],
     ["with max-q design", "Max-Q"],
     ["max-q design", "Max-Q"],
@@ -95,13 +95,6 @@
     ["collector's edition", ""]
   ],
   "drop_tokens": [
-    "gddr5x",
-    "gddr6",
-    "gddr6x",
-    "hbm",
-    "hbm2",
-    "11gbps",
-    "8gbps",
     "apu",
     "cpu",
     "processor",

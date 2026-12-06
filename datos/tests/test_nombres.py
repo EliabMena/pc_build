@@ -132,10 +132,10 @@ def test_porcentaje_por_fuente(analysis) -> None:
     sources = {source["id"]: source for source in analysis.report["sources"]}
     assert set(sources) == {"pcpart", "fps-openml", "fps-gpucheck", "perf-blender"}
     assert sources["pcpart"]["totals"]["match_pct_records"] == 100.0
-    assert sources["fps-openml"]["entities"]["gpu"]["match_pct_records"] == 88.89
+    assert sources["fps-openml"]["entities"]["gpu"]["match_pct_records"] == 77.78
     assert sources["fps-openml"]["entities"]["cpu"]["match_pct_records"] == 100.0
     assert sources["fps-gpucheck"]["totals"]["matched_records"] == 112
-    assert sources["perf-blender"]["entities"]["cpu"]["match_pct_records"] == 40.16
+    assert sources["perf-blender"]["entities"]["cpu"]["match_pct_records"] == 39.07
     for source in sources.values():
         assert source["totals"]["records"] >= source["totals"]["matched_records"]
         assert 0.0 <= source["totals"]["match_pct_distinct"] <= 100.0
@@ -206,9 +206,65 @@ def test_marcas_ensambladoras_y_colisiones(analysis) -> None:
     )
 
 
-def test_ejemplo_gddr5x_se_une_a_su_identidad(analysis) -> None:
+def test_variantes_de_memoria_no_se_unen_al_modelo_base(analysis) -> None:
     mapping = by_name(analysis)
-    match = mapping[
-        ("fps-openml", "NVIDIA GeForce GTX 1060 6 GB GDDR5X")
+    for raw in (
+        "NVIDIA GeForce GTX 1060 6 GB GDDR5X",
+        "NVIDIA GeForce GTX 1070 GDDR5X",
+        "NVIDIA GeForce GTX 1080 11Gbps",
+    ):
+        match = mapping[("fps-openml", raw)]
+        assert match.identity is None, raw
+        assert match.reason == "model_mismatch", raw
+
+    assert mapping[("fps-gpucheck", "NVIDIA GeForce GTX 1070")].identity
+    assert mapping[("fps-gpucheck", "NVIDIA GeForce GTX 1080")].identity
+
+
+def test_configuracion_2x_no_se_une_a_una_cpu_unica(analysis, table) -> None:
+    mapping = by_name(analysis)
+    dual = mapping[
+        ("perf-blender", "2X Intel Xeon CPU E5-2620 v3 @ 2.40GHz")
     ]
-    assert match.identity == "NVIDIA GeForce GTX 1060 6GB"
+    assert dual.identity is None
+    assert dual.reason == "multi_socket"
+    assert "multi_socket" in dual.flags
+
+    normalized = normalize_cpu(
+        "2X Intel Xeon CPU E5-2620 v3 @ 2.40GHz", table
+    )
+    assert normalized.identity == "Intel Xeon E5-2620 v3"
+    assert "multi_socket" in normalized.flags
+
+    single = normalize_cpu("Intel Xeon CPU E5-2620 v3 @ 2.40GHz", table)
+    assert single.identity == "Intel Xeon E5-2620 v3"
+    assert "multi_socket" not in single.flags
+
+
+def test_titan_x_ambiguo_va_a_revision_manual(analysis, gpu_index, table) -> None:
+    mapping = by_name(analysis)
+    assert mapping[("fps-gpucheck", "NVIDIA GeForce GTX TITAN X")].identity == (
+        "NVIDIA GeForce GTX Titan X"
+    )
+    assert mapping[("fps-gpucheck", "NVIDIA TITAN Xp")].identity == (
+        "NVIDIA Titan Xp"
+    )
+
+    bare = match_name(
+        NameRecord("prueba", "gpu", "NVIDIA TITAN X", 1), gpu_index, table
+    )
+    assert bare.identity is None
+    assert bare.method == "ambiguous"
+    assert bare.reason == "ambiguous_variant"
+
+
+def test_coma_no_corta_variantes_discriminantes(table) -> None:
+    eight = normalize_gpu("NVIDIA GeForce RTX 3060, 8GB", table)
+    twelve = normalize_gpu("NVIDIA GeForce RTX 3060, 12GB", table)
+    assert eight.identity == "NVIDIA GeForce RTX 3060 8GB"
+    assert twelve.identity == "NVIDIA GeForce RTX 3060 12GB"
+
+    cores = normalize_cpu(
+        "AMD A9-9425 RADEON R5, 5 COMPUTE CORES 2C+3G", table
+    )
+    assert "COMPUTE" not in (cores.identity or "").upper()

@@ -118,19 +118,19 @@
         "gpu": {
           "distinct_names": 27,
           "records_total": 24624,
-          "matched_distinct": 24,
-          "unmatched_distinct": 3,
-          "matched_records": 21888,
-          "unmatched_records": 2736,
-          "match_pct_distinct": 88.89,
-          "match_pct_records": 88.89,
+          "matched_distinct": 21,
+          "unmatched_distinct": 6,
+          "matched_records": 19152,
+          "unmatched_records": 5472,
+          "match_pct_distinct": 77.78,
+          "match_pct_records": 77.78,
           "methods": {
-            "exact": 24,
-            "unmatched": 3
+            "exact": 21,
+            "unmatched": 6
           },
           "unmatched_reasons": {
             "low_score": 1,
-            "model_mismatch": 2
+            "model_mismatch": 5
           },
           "cleaned_names": 0,
           "flags": {
@@ -157,10 +157,10 @@
       "totals": {
         "distinct_names": 46,
         "records": 49248,
-        "matched_records": 46512,
-        "unmatched_records": 2736,
-        "match_pct_records": 94.44,
-        "match_pct_distinct": 93.48
+        "matched_records": 43776,
+        "unmatched_records": 5472,
+        "match_pct_records": 88.89,
+        "match_pct_distinct": 86.96
       }
     },
     {
@@ -270,33 +270,36 @@
         "cpu": {
           "distinct_names": 366,
           "records_total": 366,
-          "matched_distinct": 147,
-          "unmatched_distinct": 219,
-          "matched_records": 147,
-          "unmatched_records": 219,
-          "match_pct_distinct": 40.16,
-          "match_pct_records": 40.16,
+          "matched_distinct": 143,
+          "unmatched_distinct": 223,
+          "matched_records": 143,
+          "unmatched_records": 223,
+          "match_pct_distinct": 39.07,
+          "match_pct_records": 39.07,
           "methods": {
-            "exact": 147,
-            "unmatched": 219
+            "exact": 143,
+            "unmatched": 223
           },
           "unmatched_reasons": {
             "generic_name": 1,
-            "model_mismatch": 156,
-            "no_candidate": 57,
+            "model_mismatch": 154,
+            "multi_socket": 9,
+            "no_candidate": 54,
             "unknown_vendor": 5
           },
           "cleaned_names": 3,
-          "flags": {}
+          "flags": {
+            "multi_socket": 9
+          }
         }
       },
       "totals": {
         "distinct_names": 557,
         "records": 558,
-        "matched_records": 231,
-        "unmatched_records": 327,
-        "match_pct_records": 41.4,
-        "match_pct_distinct": 41.29
+        "matched_records": 227,
+        "unmatched_records": 331,
+        "match_pct_records": 40.68,
+        "match_pct_distinct": 40.57
       }
     }
   ],
@@ -334,24 +337,12 @@
     "board_partners": 38,
     "phrase_aliases": [
       {
-        "from": "geforce gtx titan",
-        "to": "Titan"
-      },
-      {
         "from": "with max-q design",
         "to": "Max-Q"
       },
       {
         "from": "avengers collector's edition",
         "to": ""
-      },
-      {
-        "from": "geforce titan",
-        "to": "Titan"
-      },
-      {
-        "from": "gtx titan",
-        "to": "Titan"
       },
       {
         "from": "ryzen threadripper",
@@ -374,17 +365,20 @@
         "to": "Mobile"
       }
     ],
+    "ambiguous_names": [
+      {
+        "phrase": "titan x",
+        "qualifiers": [
+          "gtx",
+          "pascal",
+          "maxwell"
+        ]
+      }
+    ],
     "drop_tokens": [
-      "11gbps",
-      "8gbps",
       "apu",
       "cpu",
-      "gddr5x",
-      "gddr6",
-      "gddr6x",
       "graphics",
-      "hbm",
-      "hbm2",
       "processor",
       "silicon"
     ],
@@ -404,51 +398,6 @@
           "Intel Core i7-10700K",
           "Intel Core i7-10700K Avengers Collector's Edition",
           "Intel Core i7-10700K CPU @ 3.80GHz"
-        ]
-      },
-      {
-        "identity": "NVIDIA GeForce GTX 1060 6GB",
-        "kind": "gpu",
-        "sources": [
-          "fps-gpucheck",
-          "fps-openml",
-          "pcpart",
-          "perf-blender"
-        ],
-        "variants": [
-          "GeForce GTX 1060 6GB",
-          "NVIDIA GeForce GTX 1060 6 GB GDDR5X",
-          "NVIDIA GeForce GTX 1060 6GB"
-        ]
-      },
-      {
-        "identity": "NVIDIA GeForce GTX 1070",
-        "kind": "gpu",
-        "sources": [
-          "fps-gpucheck",
-          "fps-openml",
-          "pcpart",
-          "perf-blender"
-        ],
-        "variants": [
-          "GeForce GTX 1070",
-          "NVIDIA GeForce GTX 1070",
-          "NVIDIA GeForce GTX 1070 GDDR5X"
-        ]
-      },
-      {
-        "identity": "NVIDIA GeForce GTX 1080",
-        "kind": "gpu",
-        "sources": [
-          "fps-gpucheck",
-          "fps-openml",
-          "pcpart",
-          "perf-blender"
-        ],
-        "variants": [
-          "GeForce GTX 1080",
-          "NVIDIA GeForce GTX 1080",
-          "NVIDIA GeForce GTX 1080 11Gbps"
         ]
       },
       {
@@ -642,6 +591,42 @@
           "AMD Radeon R7 250",
           "Radeon R7 250"
         ]
+      },
+      {
+        "identity": "AMD Radeon R7 265",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon R7 265",
+          "Radeon R7 265"
+        ]
+      },
+      {
+        "identity": "AMD Radeon R7 370",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon R7 370",
+          "Radeon R7 370"
+        ]
+      },
+      {
+        "identity": "AMD Radeon R9 270",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon R9 270",
+          "Radeon R9 270"
+        ]
       }
     ]
   },
@@ -649,13 +634,13 @@
     "sources": 4,
     "distinct_names": 2125,
     "records": 58043,
-    "matched_records": 54904,
-    "unmatched_records": 3139,
-    "match_pct_records": 94.59,
-    "matched_distinct": 1720,
-    "unmatched_distinct": 405,
-    "match_pct_distinct": 80.94,
-    "manual_review": 405,
+    "matched_records": 52164,
+    "unmatched_records": 5879,
+    "match_pct_records": 89.87,
+    "matched_distinct": 1713,
+    "unmatched_distinct": 412,
+    "match_pct_distinct": 80.61,
+    "manual_review": 412,
     "outputs": {
       "report": "informes/1.3-normalizacion.json",
       "alias_csv": "informes/1.3-alias.csv",

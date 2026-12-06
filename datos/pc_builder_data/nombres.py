@@ -77,7 +77,14 @@ NOISE_PATTERNS = (
     (re.compile(r"\(\s*tm\s*\)|\(\s*r\s*\)|\(\s*c\s*\)", re.IGNORECASE), ""),
     (re.compile(r"\bwith\s+Max-Q\s+Design\b", re.IGNORECASE), "Max-Q"),
     (re.compile(r"\(\s*GPU\s*-\s*(\d+)\s*cores?\s*\)", re.IGNORECASE), r" \1-Core GPU"),
-    (re.compile(r",.*$"), ""),
+    (
+        re.compile(
+            r",\s*(?:\d+\s*(?:-?\s*(?:cores?|threads?)|compute\s+cores?)\b.*"
+            r"|(?:cpu\s*)?@?\s*[\d.]+\s*GHz\b.*)$",
+            re.IGNORECASE,
+        ),
+        "",
+    ),
 )
 
 FUSED_GPU_LINE = re.compile(
@@ -99,6 +106,7 @@ class AliasTable:
     amd_non_radeon_lines: frozenset[str]
     board_partners: Mapping[str, str]
     phrase_aliases: tuple[tuple[str, str], ...]
+    ambiguous_names: tuple[tuple[str, tuple[str, ...]], ...]
     drop_tokens: frozenset[str]
 
 
@@ -177,6 +185,14 @@ def load_alias_table(root: Path = DEFAULT_ROOT) -> AliasTable:
         for source, target in payload.get("phrase_aliases", [])
         if str(source).strip()
     )
+    ambiguous = tuple(
+        (
+            str(phrase).lower(),
+            tuple(str(item).lower() for item in qualifiers),
+        )
+        for phrase, qualifiers in payload.get("ambiguous_names", [])
+        if str(phrase).strip()
+    )
     return AliasTable(
         version=int(payload.get("version", 0)),
         vendors={str(k).lower(): str(v) for k, v in payload["vendors"].items()},
@@ -201,6 +217,7 @@ def load_alias_table(root: Path = DEFAULT_ROOT) -> AliasTable:
         phrase_aliases=tuple(
             sorted(phrases, key=lambda item: len(item[0].split()), reverse=True)
         ),
+        ambiguous_names=ambiguous,
         drop_tokens=frozenset(
             str(item).lower() for item in payload["drop_tokens"]
         ),
@@ -261,6 +278,7 @@ def _split_fused_gpu(text: str) -> str:
 def _apply_patterns(text: str) -> str:
     for pattern, replacement in NOISE_PATTERNS:
         text = pattern.sub(replacement, text)
+    text = text.replace(",", " ")
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -316,6 +334,10 @@ def _flags(tokens: Sequence[str], kind: str, raw: str) -> tuple[str, ...]:
         "pro",
     }:
         flags.append("workstation")
+    if kind == "cpu":
+        sockets = re.match(r"^\s*(\d+)\s*[xX]\s+", raw)
+        if sockets and int(sockets.group(1)) in {2, 4, 8}:
+            flags.append("multi_socket")
     return tuple(flags)
 
 
@@ -405,6 +427,22 @@ def _cpu_tokens(
     return tokens, brand, None
 
 
+def _is_ambiguous(raw: str, table: AliasTable) -> bool:
+    """Marca nombres que el catálogo distingue por un calificador ausente."""
+
+    lowered = raw.lower()
+    for phrase, qualifiers in table.ambiguous_names:
+        if not re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", lowered):
+            continue
+        qualified = any(
+            re.search(rf"(?<!\w){re.escape(item)}(?!\w)", lowered)
+            for item in qualifiers
+        )
+        if not qualified:
+            return True
+    return False
+
+
 def normalize_gpu(raw: str, table: AliasTable) -> NormalizedName:
     """Normaliza un nombre de GPU y separa marca ensambladora y chip."""
 
@@ -445,6 +483,9 @@ def normalize_gpu(raw: str, table: AliasTable) -> NormalizedName:
             flags=_flags(remainder, "gpu", cleaned),
         )
     identity = " ".join(tokens)
+    flags = _flags(tokens, "gpu", cleaned)
+    if _is_ambiguous(cleaned, table):
+        flags = (*flags, "ambiguous")
     return NormalizedName(
         raw=str(raw),
         cleaned=cleaned,
@@ -454,7 +495,7 @@ def normalize_gpu(raw: str, table: AliasTable) -> NormalizedName:
         key=name_key(identity),
         vendor=vendor,
         board_partner=partner,
-        flags=_flags(tokens, "gpu", cleaned),
+        flags=flags,
     )
 
 
@@ -695,6 +736,21 @@ def match_name(
             identity=None,
             method="unmatched",
             reason=normalized.reason or "no_identity",
+            **base,
+        )
+
+    if "multi_socket" in normalized.flags:
+        return MatchResult(
+            identity=None,
+            method="unmatched",
+            reason="multi_socket",
+            **base,
+        )
+    if "ambiguous" in normalized.flags:
+        return MatchResult(
+            identity=None,
+            method="ambiguous",
+            reason="ambiguous_variant",
             **base,
         )
 
@@ -1066,6 +1122,10 @@ def analyze(root: Path = DEFAULT_ROOT) -> Analysis:
             "phrase_aliases": [
                 {"from": source, "to": target}
                 for source, target in table.phrase_aliases
+            ],
+            "ambiguous_names": [
+                {"phrase": phrase, "qualifiers": list(qualifiers)}
+                for phrase, qualifiers in table.ambiguous_names
             ],
             "drop_tokens": sorted(table.drop_tokens),
             "identities": {
