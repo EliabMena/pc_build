@@ -97,7 +97,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
 
 - [ ] **Fase 1 — Datos**
   - [x] 1.1 Adquisición y congelado de fuentes
-  - [ ] 1.2 Auditoría de campos de compatibilidad
+  - [x] 1.2 Auditoría de campos de compatibilidad
   - [ ] 1.3 Normalización de nombres
   - [ ] 1.4 Modelo de datos y migraciones
   - [ ] 1.5 Carga del catálogo
