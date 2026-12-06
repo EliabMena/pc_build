@@ -34,4 +34,49 @@ mod tests {
         assert!(!up.is_empty(), "no hay migraciones de subida");
         assert_eq!(up, down, "cada subida debe tener su bajada");
     }
+
+    fn up_sql(version: i64) -> Option<&'static str> {
+        MIGRATOR
+            .iter()
+            .find(|migration| {
+                migration.version == version && migration.migration_type.is_up_migration()
+            })
+            .map(|migration| migration.sql.as_ref())
+    }
+
+    #[test]
+    fn fps_benchmarks_exigen_rango_minimo_y_maximo() {
+        let Some(sql) = up_sql(2) else {
+            panic!("falta la migración 2 de subida");
+        };
+
+        assert!(
+            sql.contains("fps_min NUMERIC(7, 2) NOT NULL"),
+            "fps_min debe ser obligatorio"
+        );
+        assert!(
+            sql.contains("fps_max NUMERIC(7, 2) NOT NULL"),
+            "fps_max debe ser obligatorio"
+        );
+        assert!(
+            sql.contains("CHECK (fps_min <= fps_max)"),
+            "el rango debe estar ordenado"
+        );
+        assert!(
+            !sql.contains("fps_min IS NULL") && !sql.contains("fps_max IS NULL"),
+            "ningún extremo del rango puede quedar vacío"
+        );
+    }
+
+    #[test]
+    fn fps_benchmarks_no_inventan_promedio() {
+        let Some(sql) = up_sql(2) else {
+            panic!("falta la migración 2 de subida");
+        };
+
+        assert!(
+            !sql.contains("fps_avg"),
+            "el FPS se guarda como rango; un punto usa extremos iguales"
+        );
+    }
 }

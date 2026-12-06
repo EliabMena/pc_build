@@ -20,9 +20,10 @@ CREATE TABLE fps_benchmarks (
     game_id BIGINT NOT NULL REFERENCES games (id) ON DELETE CASCADE,
     resolution TEXT NOT NULL,
     quality TEXT NOT NULL,
-    fps_avg NUMERIC(7, 2) NOT NULL CHECK (fps_avg > 0),
-    fps_min NUMERIC(7, 2) CHECK (fps_min IS NULL OR fps_min > 0),
-    fps_max NUMERIC(7, 2) CHECK (fps_max IS NULL OR fps_max > 0),
+    -- Rango obligatorio (spec 1.4). Un punto se guarda con mínimo = máximo;
+    -- nunca se inventa un promedio ni se omite un extremo.
+    fps_min NUMERIC(7, 2) NOT NULL CHECK (fps_min > 0),
+    fps_max NUMERIC(7, 2) NOT NULL CHECK (fps_max > 0),
     source_id BIGINT NOT NULL REFERENCES data_sources (id) ON DELETE RESTRICT,
     measurement_type TEXT NOT NULL
         CHECK (measurement_type IN ('measured', 'estimated')),
@@ -30,7 +31,7 @@ CREATE TABLE fps_benchmarks (
     is_suspicious BOOLEAN NOT NULL DEFAULT FALSE,
     issue_note TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CHECK (fps_min IS NULL OR fps_max IS NULL OR fps_min <= fps_max)
+    CHECK (fps_min <= fps_max)
 );
 
 CREATE INDEX fps_benchmarks_lookup_idx
