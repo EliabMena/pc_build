@@ -1,0 +1,13 @@
+DROP TABLE model_key_rules;
+DROP TABLE component_aliases;
+DROP TABLE component_power_connectors;
+DROP TABLE storage_specs;
+DROP TABLE cooler_specs;
+DROP TABLE psu_specs;
+DROP TABLE case_specs;
+DROP TABLE gpu_specs;
+DROP TABLE memory_specs;
+DROP TABLE motherboard_specs;
+DROP TABLE cpu_specs;
+DROP TABLE components;
+DROP TABLE data_sources;

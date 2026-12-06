@@ -1,8 +1,12 @@
 //! Núcleo de la API de PC Builder.
 //!
-//! Por ahora expone lo mínimo para el entorno local del spec 0.2:
-//! `GET /health` con el estado de PostgreSQL. El contrato OpenAPI, las
-//! migraciones y el resto de las rutas llegan en los specs 1.4 y 2.1.
+//! Incluye las migraciones del esquema (spec 1.4) y lo mínimo para el
+//! entorno local: `GET /health` con el estado de PostgreSQL. El contrato
+//! OpenAPI y el resto de las rutas llegan en el spec 2.1.
+
+pub mod migrations;
+
+pub use migrations::MIGRATOR;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde::Serialize;

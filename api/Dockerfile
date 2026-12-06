@@ -3,6 +3,7 @@ FROM rust:1.100.1-slim-trixie AS build
 WORKDIR /app
 
 COPY Cargo.toml Cargo.lock ./
+COPY migrations ./migrations
 COPY src ./src
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
