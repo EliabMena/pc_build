@@ -1,8 +1,10 @@
 //! Pruebas reales de PostgreSQL para la migración 0005 (spec 1.4).
 //!
 //! Cada prueba usa un esquema temporal aislado dentro de la base indicada por
-//! `TEST_DATABASE_URL` (o `DATABASE_URL`). Sin esa variable se omiten, para que
-//! `cargo test` funcione donde no hay PostgreSQL.
+//! `TEST_DATABASE_URL` (o `DATABASE_URL`). Sin esa variable se omiten para que
+//! `cargo test` funcione donde no hay PostgreSQL, salvo en CI: si `CI` o
+//! `REQUIRE_TEST_DATABASE` están activos, la falta de base hace fallar en vez
+//! de omitir.
 //!
 //! Comprueban que los datos previos sobreviven la subida y la bajada cuando son
 //! representables, y que una reversión incompatible aborta con un error
@@ -19,6 +21,20 @@ use sqlx::{Connection, PgConnection};
 
 static NEXT_SCHEMA: AtomicU64 = AtomicU64::new(0);
 
+/// En CI la base es obligatoria: omitir las pruebas no puede ocultar que
+/// PostgreSQL no arrancó. `CI` lo define GitHub Actions; `REQUIRE_TEST_DATABASE`
+/// permite reproducir el caso localmente.
+fn database_required() -> bool {
+    fn enabled(name: &str) -> bool {
+        env::var(name).is_ok_and(|value| {
+            let value = value.trim();
+            !value.is_empty() && !value.eq_ignore_ascii_case("false")
+        })
+    }
+
+    enabled("CI") || enabled("REQUIRE_TEST_DATABASE")
+}
+
 struct TestDatabase {
     conn: PgConnection,
     schema: String,
@@ -26,15 +42,19 @@ struct TestDatabase {
 
 impl TestDatabase {
     async fn open() -> Result<Option<Self>, Box<dyn Error>> {
-        let url = env::var("TEST_DATABASE_URL")
-            .or_else(|_| env::var("DATABASE_URL"))
-            .ok();
-
-        let Some(url) = url else {
-            eprintln!(
-                "sin TEST_DATABASE_URL ni DATABASE_URL: se omiten las pruebas PostgreSQL de 0005"
-            );
-            return Ok(None);
+        let url = match env::var("TEST_DATABASE_URL").or_else(|_| env::var("DATABASE_URL")) {
+            Ok(url) => url,
+            Err(_) if database_required() => {
+                panic!(
+                    "faltan TEST_DATABASE_URL y DATABASE_URL: en CI las pruebas PostgreSQL de 0005 no se omiten"
+                )
+            }
+            Err(_) => {
+                eprintln!(
+                    "sin TEST_DATABASE_URL ni DATABASE_URL: se omiten las pruebas PostgreSQL de 0005"
+                );
+                return Ok(None);
+            }
         };
 
         let mut conn = PgConnection::connect(&url).await?;
