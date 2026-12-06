@@ -1,0 +1,165 @@
+{
+  "schema": "1.5",
+  "title": "Carga del catálogo de pcpart",
+  "source": {
+    "id": "pcpart",
+    "name": "docyx/pc-part-dataset",
+    "citation": "Dataset público de GitHub (docyx/pc-part-dataset), extraído de PCPartPicker",
+    "license": "MIT (código); datos sin_verificar",
+    "license_verification": "partial",
+    "license_obligations": [
+      "incluir el aviso de copyright y el permiso de la licencia MIT",
+      "uso solo académico, no comercial"
+    ],
+    "authorization": "solo académico, no comercial",
+    "hash": "c511079ee1bf8bed322471dcb9254123bb151a316512f4e204313d598053ee55",
+    "hash_algorithm": "sha256",
+    "hash_scope": "tree",
+    "version": "2025-07-23",
+    "downloaded_at": "2026-12-06T04:22:55Z",
+    "state": "aprobada_academico",
+    "approved_for_load": true,
+    "excluded": [
+      "specs-tpu"
+    ]
+  },
+  "data_cutoff": {
+    "date": "2024-05",
+    "covers_pieces_after": false,
+    "note": "Desactualizado desde mayo de 2024. Se copia data/ y los documentos del repositorio. No se ejecuta el scraper."
+  },
+  "categories": [
+    {
+      "category": "cpu",
+      "label": "CPU",
+      "source_file": "cpu.json",
+      "source_rows": 1413,
+      "loaded": 1413,
+      "discarded": 0,
+      "with_price": 547,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "socket"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "motherboard",
+      "label": "Placa madre",
+      "source_file": "motherboard.json",
+      "source_rows": 4973,
+      "loaded": 4973,
+      "discarded": 0,
+      "with_price": 951,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "memory_type",
+        "m2_slots",
+        "sata_ports"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "memory",
+      "label": "RAM",
+      "source_file": "memory.json",
+      "source_rows": 13553,
+      "loaded": 13553,
+      "discarded": 0,
+      "with_price": 2907,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "lighting"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "gpu",
+      "label": "GPU",
+      "source_file": "video-card.json",
+      "source_rows": 6636,
+      "loaded": 6636,
+      "discarded": 0,
+      "with_price": 1275,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "power_consumption_w",
+        "power_connectors"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "case",
+      "label": "Gabinete",
+      "source_file": "case.json",
+      "source_rows": 6626,
+      "loaded": 6626,
+      "discarded": 0,
+      "with_price": 1053,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "supported_motherboard_form_factors",
+        "max_gpu_length_mm",
+        "max_cooler_height_mm",
+        "supported_radiators"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "psu",
+      "label": "Fuente",
+      "source_file": "power-supply.json",
+      "source_rows": 3438,
+      "loaded": 3438,
+      "discarded": 0,
+      "with_price": 567,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "connectors"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "cooler",
+      "label": "Cooler",
+      "source_file": "cpu-cooler.json",
+      "source_rows": 2851,
+      "loaded": 2851,
+      "discarded": 0,
+      "with_price": 946,
+      "complete_compatibility": 0,
+      "missing_fields": [
+        "air_height_mm",
+        "supported_sockets"
+      ],
+      "latest_data_date": "2024-05"
+    },
+    {
+      "category": "storage",
+      "label": "Almacenamiento",
+      "source_file": "internal-hard-drive.json",
+      "source_rows": 6461,
+      "loaded": 6461,
+      "discarded": 0,
+      "with_price": 2103,
+      "complete_compatibility": 6461,
+      "missing_fields": [],
+      "latest_data_date": "2024-05"
+    }
+  ],
+  "totals": {
+    "source_rows": 45951,
+    "loaded": 45951,
+    "discarded": 0,
+    "with_price": 10349,
+    "complete_compatibility": 6461
+  },
+  "notes": [
+    "Conteos por categoría comparados con la copia congelada; cualquier descarte queda documentado.",
+    "La fuente no publica una fecha por pieza: latest_data_date es el corte declarado en sus notas.",
+    "Precio faltante = NULL; nunca cero.",
+    "Un campo sin dato queda NULL (no verificable): no se infiere ni se completa con otras fuentes.",
+    "specs-tpu no se descargó ni se usó en esta carga.",
+    "No se puebla component_aliases: 1.3 ya publica la tabla de alias y su identidad de GPU es de chip, no de producto. Queda para el consumo de la API."
+  ]
+}
