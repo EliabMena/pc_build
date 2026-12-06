@@ -22,7 +22,7 @@ Anexo: `anexo-A-modelos-3d.md` (aplica a 1.7 y Fase 4).
 | 1.3 | `1.3-normalizacion-nombres.md` | Normalización de nombres | 1.1 |
 | 1.4 | `1.4-modelo-datos-migraciones.md` | Modelo de datos y migraciones | 0.2, 1.2 |
 | 1.5 | `1.5-carga-catalogo.md` | Carga del catálogo | 1.2, 1.3, 1.4 |
-| 1.6 | `1.6-carga-benchmarks-puntajes.md` | Carga de benchmarks y puntajes | 1.3, 1.4 |
+| 1.6 | `1.6-carga-benchmarks-puntajes.md` | Carga de benchmarks y puntajes | 1.3, 1.4, 1.5 |
 | 1.7 | `1.7-asignacion-model-key.md` | Asignación de modelo 3D (`model_key`) | 1.5 |
 | 2.1 | `2.1-esqueleto-api.md` | Esqueleto de la API | 0.2 |
 | 2.2 | `2.2-catalogo-api.md` | Catálogo (API) | 1.5, 1.7, 2.1 |
