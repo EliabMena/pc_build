@@ -1,0 +1,15 @@
+{
+  "dataset": "fps_benchmark",
+  "openml_id": 44992,
+  "version": "2",
+  "license": "CC BY",
+  "citation": "Peeters, Sven, Vitalik Melnikov, and Eyke H&#252;llermeier. Performance Prediction for Hardware&#8211;Software Configurations: A Case Study for Video Games. Advances in Intelligent Data Analysis XIX: 19th International Symposium on Intelligent Data Analysis, IDA 2021, Porto, Portugal, April 26&#8211;28, 2021, Proceedings. Springer Nature.",
+  "original_dataset": {
+    "openml_id": 42737,
+    "name": "fps-in-video-games",
+    "source": "userbenchmark.com, fpsbenchmark.com, techpowerup.com - June 2020",
+    "citation": "Peeters, Sven, Vitalik Melnikov, and Eyke H&#252;llermeier. Performance Prediction for Hardware&#8211;Software Configurations: A Case Study for Video Games. Advances in Intelligent Data Analysis XIX: 19th International Symposium on Intelligent Data Analysis, IDA 2021, Porto, Portugal, April 26&#8211;28, 2021, Proceedings. Springer Nature."
+  },
+  "filter": "La descripción de la versión 2 indica que solo conserva las filas con Dataset = 'fps-benchmark' y elimina la columna Dataset.",
+  "verification": "La columna Dataset no está en el Parquet congelado; el origen por fila no se puede verificar desde el archivo."
+}
