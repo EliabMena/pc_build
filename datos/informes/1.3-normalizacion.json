@@ -1,0 +1,665 @@
+{
+  "schema": "1.3",
+  "title": "Normalización de nombres",
+  "methodology": {
+    "unit": "nombre distinto por fuente; los porcentajes ponderados usan apariciones",
+    "identity": "Fabricante del chip + línea + modelo. Para GPU, pcpart declara `chipset`; para CPU, `name`. La marca ensambladora se separa del chip y no forma parte de la identidad.",
+    "reference_source": "pcpart es el catálogo de referencia (alimenta 1.5). Sus identidades son la lista canónica contra la que se emparejan las demás fuentes.",
+    "match_methods": {
+      "reference": "nombre del catálogo de referencia",
+      "exact": "clave idéntica tras limpiar y aplicar alias",
+      "fuzzy": "similitud rapidfuzz >= 95.0 y misma secuencia de números (evita confundir 4070 con 4070 Ti)",
+      "unmatched": "sin candidato seguro; va a revisión manual",
+      "ambiguous": "varios candidatos igual de buenos; va a revisión manual"
+    },
+    "no_silent_discard": "Todo nombre distinto aparece en 1.3-alias.csv; los no emparejados aparecen además en 1.3-no-emparejados.csv.",
+    "scope": "GPU y CPU: son las entidades que comparten catálogo (1.5) y benchmarks de FPS (1.6). Otras categorías de pcpart no se emparejan entre fuentes en este spec.",
+    "licenses": "Solo se leen copias congeladas. No se modifican archivos de las fuentes. Los créditos y obligaciones de cada licencia se registran por fuente.",
+    "rounding": "dos decimales; los conteos son exactos"
+  },
+  "sources": [
+    {
+      "id": "pcpart",
+      "name": "docyx/pc-part-dataset",
+      "source_url": "https://github.com/docyx/pc-part-dataset",
+      "license": "MIT (código); datos sin_verificar",
+      "license_verification": "partial",
+      "license_obligations": [
+        "incluir el aviso de copyright y el permiso de la licencia MIT"
+      ],
+      "license_detail": "El repositorio declara MIT para el código. El README indica que los datos se obtuvieron de PCPartPicker; los términos de PCPartPicker no están verificados.",
+      "license_observed": null,
+      "license_observed_url": null,
+      "approved_for_load": false,
+      "hash": "c511079ee1bf8bed322471dcb9254123bb151a316512f4e204313d598053ee55",
+      "hash_scope": "tree",
+      "path": "congelado/pcpart",
+      "commit": "c52a04ca9465c83997ed335f7767b09a2005dd26",
+      "version": "2025-07-23",
+      "attribution": "Código MIT (docyx/pc-part-dataset). Los datos provienen de PCPartPicker y sus términos no están verificados; pcpart no está aprobada para carga.",
+      "scope": "gpu: chipset (identidad de chip) y name (marca ensambladora); cpu: name.",
+      "reference": true,
+      "entities": {
+        "gpu": {
+          "distinct_names": 374,
+          "records_total": 6636,
+          "matched_distinct": 374,
+          "unmatched_distinct": 0,
+          "matched_records": 6636,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 374
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 1,
+          "flags": {
+            "workstation": 102
+          }
+        },
+        "cpu": {
+          "distinct_names": 961,
+          "records_total": 1413,
+          "matched_distinct": 961,
+          "unmatched_distinct": 0,
+          "matched_records": 1413,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "reference": 961
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 0,
+          "flags": {}
+        }
+      },
+      "totals": {
+        "distinct_names": 1335,
+        "records": 8049,
+        "matched_records": 8049,
+        "unmatched_records": 0,
+        "match_pct_records": 100.0,
+        "match_pct_distinct": 100.0
+      }
+    },
+    {
+      "id": "fps-openml",
+      "name": "fps_benchmark (Sven Peeters)",
+      "source_url": "https://data.openml.org/datasets/0004/44992/dataset_44992.pq",
+      "license": "CC BY",
+      "license_verification": "verified",
+      "license_obligations": [
+        "citar al autor",
+        "indicar la licencia CC BY",
+        "indicar cambios si se modifican los datos"
+      ],
+      "license_detail": "OpenML dataset 44992 (fps_benchmark), versión 2, declara CC BY.",
+      "license_observed": null,
+      "license_observed_url": null,
+      "approved_for_load": true,
+      "hash": "89b001f7f618e33b26b40ee1674521eb86fb0022820c1149ac24cada400fdd30",
+      "hash_scope": "dataset_44992.pq",
+      "path": "congelado/fps-openml",
+      "commit": null,
+      "version": "2",
+      "citation": "Peeters, Sven, Vitalik Melnikov, and Eyke H&#252;llermeier. Performance Prediction for Hardware&#8211;Software Configurations: A Case Study for Video Games. Advances in Intelligent Data Analysis XIX: 19th International Symposium on Intelligent Data Analysis, IDA 2021, Porto, Portugal, April 26&#8211;28, 2021, Proceedings. Springer Nature.",
+      "internal_sources": {
+        "openml_id": 42737,
+        "name": "fps-in-video-games",
+        "source": "userbenchmark.com, fpsbenchmark.com, techpowerup.com - June 2020",
+        "citation": "Peeters, Sven, Vitalik Melnikov, and Eyke H&#252;llermeier. Performance Prediction for Hardware&#8211;Software Configurations: A Case Study for Video Games. Advances in Intelligent Data Analysis XIX: 19th International Symposium on Intelligent Data Analysis, IDA 2021, Porto, Portugal, April 26&#8211;28, 2021, Proceedings. Springer Nature."
+      },
+      "attribution": "Datos de Sven Peeters et al., licencia CC BY. Este informe solo normaliza nombres; no modifica el Parquet congelado. Los cambios derivados se limitan a las identidades de este informe.",
+      "scope": "gpu: GpuName; cpu: CpuName.",
+      "reference": false,
+      "entities": {
+        "gpu": {
+          "distinct_names": 27,
+          "records_total": 24624,
+          "matched_distinct": 24,
+          "unmatched_distinct": 3,
+          "matched_records": 21888,
+          "unmatched_records": 2736,
+          "match_pct_distinct": 88.89,
+          "match_pct_records": 88.89,
+          "methods": {
+            "exact": 24,
+            "unmatched": 3
+          },
+          "unmatched_reasons": {
+            "low_score": 1,
+            "model_mismatch": 2
+          },
+          "cleaned_names": 0,
+          "flags": {
+            "workstation": 1
+          }
+        },
+        "cpu": {
+          "distinct_names": 19,
+          "records_total": 24624,
+          "matched_distinct": 19,
+          "unmatched_distinct": 0,
+          "matched_records": 24624,
+          "unmatched_records": 0,
+          "match_pct_distinct": 100.0,
+          "match_pct_records": 100.0,
+          "methods": {
+            "exact": 19
+          },
+          "unmatched_reasons": {},
+          "cleaned_names": 0,
+          "flags": {}
+        }
+      },
+      "totals": {
+        "distinct_names": 46,
+        "records": 49248,
+        "matched_records": 46512,
+        "unmatched_records": 2736,
+        "match_pct_records": 94.44,
+        "match_pct_distinct": 93.48
+      }
+    },
+    {
+      "id": "fps-gpucheck",
+      "name": "GPUs FPS Benchmarks",
+      "source_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
+      "license": "sin_verificar",
+      "license_verification": "unverified",
+      "license_obligations": [
+        "no cargar hasta que el usuario apruebe la licencia"
+      ],
+      "license_detail": "La tabla del spec 1.1 marca la licencia como sin verificar. El usuario debe descargar el archivo manualmente desde Kaggle.",
+      "license_observed": "CC0: Public Domain",
+      "license_observed_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
+      "approved_for_load": false,
+      "hash": "538b3f27bd81e5eb88709f124904fffc154a15b63b43cb4cc0887b6896908e8f",
+      "hash_scope": "tree",
+      "path": "congelado/fps-gpucheck",
+      "commit": null,
+      "version": null,
+      "attribution": "Licencia observada en Kaggle: CC0: Public Domain. Fuente no aprobada para carga (1.5/1.6); este informe solo la usa para medir emparejamiento en 1.3.",
+      "scope": "gpu: Name.",
+      "reference": false,
+      "entities": {
+        "gpu": {
+          "distinct_names": 187,
+          "records_total": 188,
+          "matched_distinct": 112,
+          "unmatched_distinct": 75,
+          "matched_records": 112,
+          "unmatched_records": 76,
+          "match_pct_distinct": 59.89,
+          "match_pct_records": 59.57,
+          "methods": {
+            "exact": 112,
+            "unmatched": 75
+          },
+          "unmatched_reasons": {
+            "model_mismatch": 67,
+            "no_candidate": 8
+          },
+          "cleaned_names": 0,
+          "flags": {
+            "max_q": 9,
+            "mobile": 27,
+            "workstation": 1
+          }
+        }
+      },
+      "totals": {
+        "distinct_names": 187,
+        "records": 188,
+        "matched_records": 112,
+        "unmatched_records": 76,
+        "match_pct_records": 59.57,
+        "match_pct_distinct": 59.89
+      }
+    },
+    {
+      "id": "perf-blender",
+      "name": "Blender Open Data",
+      "source_url": "https://opendata.blender.org/benchmarks/query/?group_by=device_name&group_by=compute_type&blender_version=5.3.0&response_type=datatables",
+      "license": "CC0",
+      "license_verification": "verified",
+      "license_obligations": [
+        "sin obligaciones de atribución"
+      ],
+      "license_detail": "La página de descarga de Blender Open Data declara CC0 - Creative Commons Zero.",
+      "license_observed": null,
+      "license_observed_url": null,
+      "approved_for_load": true,
+      "hash": "96302e74ff12b87aeb7b24a88982c35d8ced1e7922357fdd31b50cf2a989c919",
+      "hash_scope": "benchmarks-query.json",
+      "path": "congelado/perf-blender",
+      "commit": null,
+      "version": "Blender 5.3.0",
+      "attribution": "Blender Open Data, CC0: sin obligaciones de atribución.",
+      "scope": "gpu: device_name con compute_type distinto de CPU; cpu: device_name con compute_type CPU.",
+      "reference": false,
+      "entities": {
+        "gpu": {
+          "distinct_names": 191,
+          "records_total": 192,
+          "matched_distinct": 83,
+          "unmatched_distinct": 108,
+          "matched_records": 84,
+          "unmatched_records": 108,
+          "match_pct_distinct": 43.46,
+          "match_pct_records": 43.75,
+          "methods": {
+            "exact": 83,
+            "unmatched": 108
+          },
+          "unmatched_reasons": {
+            "generic_name": 3,
+            "low_score": 5,
+            "model_mismatch": 47,
+            "no_candidate": 53
+          },
+          "cleaned_names": 0,
+          "flags": {
+            "max_q": 3,
+            "mobile": 25,
+            "workstation": 36
+          }
+        },
+        "cpu": {
+          "distinct_names": 366,
+          "records_total": 366,
+          "matched_distinct": 147,
+          "unmatched_distinct": 219,
+          "matched_records": 147,
+          "unmatched_records": 219,
+          "match_pct_distinct": 40.16,
+          "match_pct_records": 40.16,
+          "methods": {
+            "exact": 147,
+            "unmatched": 219
+          },
+          "unmatched_reasons": {
+            "generic_name": 1,
+            "model_mismatch": 156,
+            "no_candidate": 57,
+            "unknown_vendor": 5
+          },
+          "cleaned_names": 3,
+          "flags": {}
+        }
+      },
+      "totals": {
+        "distinct_names": 557,
+        "records": 558,
+        "matched_records": 231,
+        "unmatched_records": 327,
+        "match_pct_records": 41.4,
+        "match_pct_distinct": 41.29
+      }
+    }
+  ],
+  "reference": {
+    "source": "pcpart",
+    "gpu_identities": 374,
+    "cpu_identities": 960,
+    "gpu_failures": [],
+    "cpu_failures": [],
+    "collisions": {
+      "gpu": [],
+      "cpu": [
+        {
+          "identity": "Intel Core i7-10700K",
+          "catalog_names": [
+            "Intel Core i7-10700K",
+            "Intel Core i7-10700K Avengers Collector's Edition"
+          ]
+        }
+      ]
+    },
+    "reference_failures": 0
+  },
+  "board_partners": {
+    "rows": 6636,
+    "detected": 6462,
+    "reference_card": 174,
+    "unknown": 0,
+    "unknown_examples": []
+  },
+  "alias_table": {
+    "path": "normalizacion/alias.json",
+    "version": 1,
+    "vendors": 30,
+    "board_partners": 38,
+    "phrase_aliases": [
+      {
+        "from": "geforce gtx titan",
+        "to": "Titan"
+      },
+      {
+        "from": "with max-q design",
+        "to": "Max-Q"
+      },
+      {
+        "from": "avengers collector's edition",
+        "to": ""
+      },
+      {
+        "from": "geforce titan",
+        "to": "Titan"
+      },
+      {
+        "from": "gtx titan",
+        "to": "Titan"
+      },
+      {
+        "from": "ryzen threadripper",
+        "to": "Threadripper"
+      },
+      {
+        "from": "max-q design",
+        "to": "Max-Q"
+      },
+      {
+        "from": "laptop gpu",
+        "to": "Mobile"
+      },
+      {
+        "from": "collector's edition",
+        "to": ""
+      },
+      {
+        "from": "laptop",
+        "to": "Mobile"
+      }
+    ],
+    "drop_tokens": [
+      "11gbps",
+      "8gbps",
+      "apu",
+      "cpu",
+      "gddr5x",
+      "gddr6",
+      "gddr6x",
+      "graphics",
+      "hbm",
+      "hbm2",
+      "processor",
+      "silicon"
+    ],
+    "identities": {
+      "gpu": 374,
+      "cpu": 960
+    },
+    "examples": [
+      {
+        "identity": "Intel Core i7-10700K",
+        "kind": "cpu",
+        "sources": [
+          "pcpart",
+          "perf-blender"
+        ],
+        "variants": [
+          "Intel Core i7-10700K",
+          "Intel Core i7-10700K Avengers Collector's Edition",
+          "Intel Core i7-10700K CPU @ 3.80GHz"
+        ]
+      },
+      {
+        "identity": "NVIDIA GeForce GTX 1060 6GB",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "fps-openml",
+          "pcpart",
+          "perf-blender"
+        ],
+        "variants": [
+          "GeForce GTX 1060 6GB",
+          "NVIDIA GeForce GTX 1060 6 GB GDDR5X",
+          "NVIDIA GeForce GTX 1060 6GB"
+        ]
+      },
+      {
+        "identity": "NVIDIA GeForce GTX 1070",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "fps-openml",
+          "pcpart",
+          "perf-blender"
+        ],
+        "variants": [
+          "GeForce GTX 1070",
+          "NVIDIA GeForce GTX 1070",
+          "NVIDIA GeForce GTX 1070 GDDR5X"
+        ]
+      },
+      {
+        "identity": "NVIDIA GeForce GTX 1080",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "fps-openml",
+          "pcpart",
+          "perf-blender"
+        ],
+        "variants": [
+          "GeForce GTX 1080",
+          "NVIDIA GeForce GTX 1080",
+          "NVIDIA GeForce GTX 1080 11Gbps"
+        ]
+      },
+      {
+        "identity": "AMD FX-8120",
+        "kind": "cpu",
+        "sources": [
+          "pcpart",
+          "perf-blender"
+        ],
+        "variants": [
+          "AMD FX(tm)-8120 Eight-Core Processor",
+          "AMD FX-8120"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 4870",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "ATI Radeon HD 4870",
+          "Radeon HD 4870"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 6850",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 6850",
+          "Radeon HD 6850"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 6870",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 6870",
+          "Radeon HD 6870"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 6950",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 6950",
+          "Radeon HD 6950"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 6970",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 6970",
+          "Radeon HD 6970"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 6990",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 6990",
+          "Radeon HD 6990"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7750",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7750",
+          "Radeon HD 7750"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7790",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7790",
+          "Radeon HD 7790"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7850",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7850",
+          "Radeon HD 7850"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7950",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7950",
+          "Radeon HD 7950"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7970",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7970",
+          "Radeon HD 7970"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7970 GHz Edition",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7970 GHz Edition",
+          "Radeon HD 7970 GHz Edition"
+        ]
+      },
+      {
+        "identity": "AMD Radeon HD 7990",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon HD 7990",
+          "Radeon HD 7990"
+        ]
+      },
+      {
+        "identity": "AMD Radeon PRO W7900",
+        "kind": "gpu",
+        "sources": [
+          "pcpart",
+          "perf-blender"
+        ],
+        "variants": [
+          "AMD Radeon PRO W7900",
+          "Radeon PRO W7900"
+        ]
+      },
+      {
+        "identity": "AMD Radeon R7 250",
+        "kind": "gpu",
+        "sources": [
+          "fps-gpucheck",
+          "pcpart"
+        ],
+        "variants": [
+          "AMD Radeon R7 250",
+          "Radeon R7 250"
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "sources": 4,
+    "distinct_names": 2125,
+    "records": 58043,
+    "matched_records": 54904,
+    "unmatched_records": 3139,
+    "match_pct_records": 94.59,
+    "matched_distinct": 1720,
+    "unmatched_distinct": 405,
+    "match_pct_distinct": 80.94,
+    "manual_review": 405,
+    "outputs": {
+      "report": "informes/1.3-normalizacion.json",
+      "alias_csv": "informes/1.3-alias.csv",
+      "unmatched_csv": "informes/1.3-no-emparejados.csv"
+    }
+  }
+}
