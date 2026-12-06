@@ -3,14 +3,23 @@
   "title": "Asignación de modelo 3D (model_key)",
   "rule_source": {
     "path": "model_key/reglas.json",
-    "version": 1,
-    "rules": 20
+    "version": 2,
+    "rules": 14
+  },
+  "rules": {
+    "total": 14,
+    "applied": 14,
+    "ignored_fallback": 0
   },
   "components": {
     "total": 45951,
-    "assigned": 45951,
-    "without_model_key": 0,
-    "fallback": 20025
+    "assigned": 25926,
+    "without_model_key": 20025
+  },
+  "unassigned": {
+    "total": 20025,
+    "missing_model": 4914,
+    "unknown_data": 15111
   },
   "categories": [
     {
@@ -18,10 +27,10 @@
       "label": "CPU",
       "components": 1413,
       "assigned": 1413,
-      "fallback": 0,
-      "missing_data": {
-        "brand": 0
-      },
+      "without_model_key": 0,
+      "missing_model": 0,
+      "unknown_data": 0,
+      "missing_data": {},
       "by_model_key": [
         {
           "model_key": "cpu_amd",
@@ -56,14 +65,6 @@
           },
           "matched": 958,
           "notes": "CPU Intel: modelo de su fabricante."
-        },
-        {
-          "priority": 1000,
-          "model_key": "cpu_amd",
-          "is_fallback": true,
-          "condition": {},
-          "matched": 0,
-          "notes": "Fabricante sin modelo propio: usa la CPU por defecto (AMD). Ninguna pieza actual cae aquí."
         }
       ]
     },
@@ -71,15 +72,15 @@
       "category": "motherboard",
       "label": "Placa madre",
       "components": 4973,
-      "assigned": 4973,
-      "fallback": 2842,
-      "missing_data": {
-        "brand": 0
-      },
+      "assigned": 2131,
+      "without_model_key": 2842,
+      "missing_model": 2842,
+      "unknown_data": 0,
+      "missing_data": {},
       "by_model_key": [
         {
           "model_key": "mobo_asus",
-          "count": 4071
+          "count": 1229
         },
         {
           "model_key": "mobo_msi",
@@ -110,14 +111,6 @@
           },
           "matched": 902,
           "notes": "Placa MSI: modelo de su marca."
-        },
-        {
-          "priority": 1000,
-          "model_key": "mobo_asus",
-          "is_fallback": true,
-          "condition": {},
-          "matched": 2842,
-          "notes": "Otra marca sin modelo propio (Gigabyte, ASRock, Biostar, ...): usa la placa base por defecto (ASUS). Es solo representación; no afirma compatibilidad ni la marca."
         }
       ]
     },
@@ -125,18 +118,14 @@
       "category": "memory",
       "label": "RAM",
       "components": 13553,
-      "assigned": 13553,
-      "fallback": 13553,
+      "assigned": 0,
+      "without_model_key": 13553,
+      "missing_model": 0,
+      "unknown_data": 13553,
       "missing_data": {
-        "lighting": 13553,
-        "memory_type": 4
+        "lighting": 13553
       },
-      "by_model_key": [
-        {
-          "model_key": "ram_norgb",
-          "count": 13553
-        }
-      ],
+      "by_model_key": [],
       "rules": [
         {
           "priority": 10,
@@ -156,15 +145,7 @@
             "lighting": false
           },
           "matched": 0,
-          "notes": "RAM sin iluminación declarada (false): modelo sin RGB."
-        },
-        {
-          "priority": 1000,
-          "model_key": "ram_norgb",
-          "is_fallback": true,
-          "condition": {},
-          "matched": 13553,
-          "notes": "Iluminación no declarada (NULL): usa el modelo base sin RGB. No afirma ausencia de RGB."
+          "notes": "RAM con iluminación declarada como ausente: modelo sin RGB."
         }
       ]
     },
@@ -172,8 +153,10 @@
       "category": "gpu",
       "label": "GPU",
       "components": 6636,
-      "assigned": 6636,
-      "fallback": 48,
+      "assigned": 6588,
+      "without_model_key": 48,
+      "missing_model": 48,
+      "unknown_data": 0,
       "missing_data": {
         "chip_manufacturer": 0
       },
@@ -184,7 +167,7 @@
         },
         {
           "model_key": "gpu_nvidia",
-          "count": 4237
+          "count": 4189
         }
       ],
       "rules": [
@@ -211,14 +194,6 @@
           },
           "matched": 2399,
           "notes": "GPU con chip AMD; la ensambladora no decide el modelo."
-        },
-        {
-          "priority": 1000,
-          "model_key": "gpu_nvidia",
-          "is_fallback": true,
-          "condition": {},
-          "matched": 48,
-          "notes": "Chip sin modelo propio (Intel Arc): usa la GPU por defecto (NVIDIA). Es solo representación; no afirma compatibilidad."
         }
       ]
     },
@@ -227,7 +202,9 @@
       "label": "Gabinete",
       "components": 6626,
       "assigned": 6626,
-      "fallback": 0,
+      "without_model_key": 0,
+      "missing_model": 0,
+      "unknown_data": 0,
       "missing_data": {},
       "by_model_key": [
         {
@@ -251,7 +228,9 @@
       "label": "Fuente",
       "components": 3438,
       "assigned": 3438,
-      "fallback": 0,
+      "without_model_key": 0,
+      "missing_model": 0,
+      "unknown_data": 0,
       "missing_data": {},
       "by_model_key": [
         {
@@ -274,16 +253,14 @@
       "category": "cooler",
       "label": "Cooler",
       "components": 2851,
-      "assigned": 2851,
-      "fallback": 1558,
+      "assigned": 1293,
+      "without_model_key": 1558,
+      "missing_model": 0,
+      "unknown_data": 1558,
       "missing_data": {
         "cooler_type": 1558
       },
       "by_model_key": [
-        {
-          "model_key": "cooler_air",
-          "count": 1558
-        },
         {
           "model_key": "cooler_liquid",
           "count": 1293
@@ -313,14 +290,6 @@
           },
           "matched": 0,
           "notes": "Cooler de aire declarado: modelo de aire."
-        },
-        {
-          "priority": 1000,
-          "model_key": "cooler_air",
-          "is_fallback": true,
-          "condition": {},
-          "matched": 1558,
-          "notes": "Tipo/radiador no declarado (NULL): usa el modelo base de aire. No afirma que sea de aire."
         }
       ]
     },
@@ -328,8 +297,10 @@
       "category": "storage",
       "label": "Almacenamiento",
       "components": 6461,
-      "assigned": 6461,
-      "fallback": 2024,
+      "assigned": 4437,
+      "without_model_key": 2024,
+      "missing_model": 2024,
+      "unknown_data": 0,
       "missing_data": {
         "interface": 0,
         "form_factor": 0
@@ -341,7 +312,7 @@
         },
         {
           "model_key": "ssd_sata_25",
-          "count": 4451
+          "count": 2427
         }
       ],
       "rules": [
@@ -358,7 +329,7 @@
             ]
           },
           "matched": 2010,
-          "notes": "M.2 NVMe: modelo M.2 del paquete. Solo coincidencia exacta; M.2 SATA cae en el respaldo."
+          "notes": "M.2 NVMe: modelo M.2 del paquete. Solo coincidencia exacta; M.2 SATA no tiene modelo equivalente."
         },
         {
           "priority": 20,
@@ -373,23 +344,16 @@
             ]
           },
           "matched": 2427,
-          "notes": "SATA 2.5\": modelo SATA 2.5\". HDD 3.5\" y otros SATA caen en el respaldo."
-        },
-        {
-          "priority": 1000,
-          "model_key": "ssd_sata_25",
-          "is_fallback": true,
-          "condition": {},
-          "matched": 2024,
-          "notes": "Combinación sin modelo propio (HDD 3.5\", M.2 SATA, mSATA, U.2, SAS, PCIe, PATA): usa el SSD SATA 2.5\" por defecto. Es solo representación."
+          "notes": "SATA 2.5\": modelo SATA 2.5\". HDD 3.5\" y otros formatos no tienen modelo equivalente."
         }
       ]
     }
   ],
-  "fallback_breakdown": [
+  "missing_models": [
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Gigabyte"
       },
@@ -397,7 +361,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "ASRock"
       },
@@ -405,7 +370,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Biostar"
       },
@@ -413,7 +379,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "ECS"
       },
@@ -421,7 +388,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Intel"
       },
@@ -429,7 +397,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "EVGA"
       },
@@ -437,7 +406,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Supermicro"
       },
@@ -445,7 +415,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Jetway"
       },
@@ -453,7 +424,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Foxconn"
       },
@@ -461,7 +433,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Zotac"
       },
@@ -469,7 +442,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "NZXT"
       },
@@ -477,7 +451,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Colorful"
       },
@@ -485,7 +460,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "MAXSUN"
       },
@@ -493,7 +469,8 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "Sapphire"
       },
@@ -501,76 +478,26 @@
     },
     {
       "category": "motherboard",
-      "model_key": "mobo_asus",
+      "model_key": null,
+      "reason": "marca sin modelo",
       "values": {
         "brand": "XFX"
       },
       "count": 1
     },
     {
-      "category": "memory",
-      "model_key": "ram_norgb",
-      "values": {
-        "lighting": null,
-        "memory_type": "ddr4"
-      },
-      "count": 6585
-    },
-    {
-      "category": "memory",
-      "model_key": "ram_norgb",
-      "values": {
-        "lighting": null,
-        "memory_type": "ddr3"
-      },
-      "count": 3722
-    },
-    {
-      "category": "memory",
-      "model_key": "ram_norgb",
-      "values": {
-        "lighting": null,
-        "memory_type": "ddr5"
-      },
-      "count": 3005
-    },
-    {
-      "category": "memory",
-      "model_key": "ram_norgb",
-      "values": {
-        "lighting": null,
-        "memory_type": "ddr2"
-      },
-      "count": 237
-    },
-    {
-      "category": "memory",
-      "model_key": "ram_norgb",
-      "values": {
-        "lighting": null,
-        "memory_type": null
-      },
-      "count": 4
-    },
-    {
       "category": "gpu",
-      "model_key": "gpu_nvidia",
+      "model_key": null,
+      "reason": "chip sin modelo",
       "values": {
         "chip_manufacturer": "intel"
       },
       "count": 48
     },
     {
-      "category": "cooler",
-      "model_key": "cooler_air",
-      "values": {
-        "cooler_type": null
-      },
-      "count": 1558
-    },
-    {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "sata",
         "form_factor": "3.5"
@@ -579,7 +506,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "sata",
         "form_factor": "m2"
@@ -588,7 +516,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "msata",
         "form_factor": "msata"
@@ -597,7 +526,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "sas",
         "form_factor": "3.5"
@@ -606,7 +536,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "pcie",
         "form_factor": "pcie"
@@ -615,7 +546,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "sas",
         "form_factor": "2.5"
@@ -624,7 +556,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "u2",
         "form_factor": "2.5"
@@ -633,7 +566,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "pata",
         "form_factor": "3.5"
@@ -642,7 +576,8 @@
     },
     {
       "category": "storage",
-      "model_key": "ssd_sata_25",
+      "model_key": null,
+      "reason": "combinación sin modelo",
       "values": {
         "interface": "pata",
         "form_factor": "2.5"
@@ -650,15 +585,38 @@
       "count": 9
     }
   ],
+  "unknown_data": [
+    {
+      "category": "memory",
+      "model_key": null,
+      "missing_fields": [
+        "lighting"
+      ],
+      "values": {
+        "lighting": null
+      },
+      "count": 13553
+    },
+    {
+      "category": "cooler",
+      "model_key": null,
+      "missing_fields": [
+        "cooler_type"
+      ],
+      "values": {
+        "cooler_type": null
+      },
+      "count": 1558
+    }
+  ],
+  "ignored_fallback_rules": [],
   "notes": [
     "Las reglas se leen de model_key_rules y se editan en PostgreSQL sin tocar código. model_key/reglas.json solo siembra reglas cuando la tabla está vacía o se pide con --seed-rules.",
     "model_key es solo representación visual: no afirma compatibilidad, consumo ni FPS. Esos datos salen del catálogo y los calcula el backend.",
-    "Respaldo: 20025 piezas usaron una regla is_fallback. El respaldo usa el modelo base/genérico de la categoría; no inventa una variante ni afirma el dato faltante.",
-    "RAM: 13553 piezas sin iluminación declarada (memory_specs.lighting NULL) usan ram_norgb; no se afirma ausencia de RGB.",
-    "Cooler: 1558 piezas sin tipo/radiador declarado usan cooler_air; no se afirma que sean de aire.",
-    "GPU: 48 piezas sin modelo propio (Intel Arc) usan gpu_nvidia. Placas de marca distinta a ASUS/MSI: 2842 usan mobo_asus. Son aproximaciones visuales.",
-    "Almacenamiento: 2024 piezas sin combinación exacta (HDD 3.5\", M.2 SATA, mSATA, U.2, SAS, PCIe, PATA) usan ssd_sata_25; no hay modelo propio y queda registrado para futuras versiones.",
-    "CPU: 0 en respaldo (no hay CPU de fabricante desconocido). Fuente y gabinete: 0 en respaldo; son siempre genéricos por regla, no por falta de dato.",
-    "Piezas sin model_key: 0. Criterio de aceptación verificado contra la base."
+    "Solo se asignan claves respaldadas por datos y reglas inequívocas. Las reglas is_fallback se conservan en la base pero no se aplican: una pieza sin regla aplicable queda con model_key NULL.",
+    "Sin model_key: 20025 piezas. 4914 sin modelo propio y 15111 con datos desconocidos. Queda pendiente para 1.7.1: este informe no declara cerrado el spec 1.7.",
+    "Modelos faltantes: placas de marca distinta a ASUS/MSI (2842), GPU Intel Arc (48), almacenamiento fuera de M.2 NVMe o SATA 2.5\" (2024) y CPU de fabricante distinto a AMD/Intel (0). Fuente y gabinete son genéricos por regla, no por respaldo.",
+    "Datos desconocidos: RAM con iluminación no declarada (13553) y cooler con tipo no declarado (1558). No se afirma ausencia de RGB ni que el cooler sea de aire.",
+    "No se inventa ningún dato ni modelo: todos los conteos salen de la base y de las reglas aplicadas."
   ]
 }

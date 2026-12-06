@@ -1,6 +1,6 @@
 {
   "schema": "1.7",
-  "version": 1,
+  "version": 2,
   "rules": [
     {
       "category": "motherboard",
@@ -17,14 +17,6 @@
       "notes": "Placa MSI: modelo de su marca."
     },
     {
-      "category": "motherboard",
-      "priority": 1000,
-      "condition": {},
-      "model_key": "mobo_asus",
-      "is_fallback": true,
-      "notes": "Otra marca sin modelo propio (Gigabyte, ASRock, Biostar, ...): usa la placa base por defecto (ASUS). Es solo representación; no afirma compatibilidad ni la marca."
-    },
-    {
       "category": "cpu",
       "priority": 10,
       "condition": { "brand": ["amd"] },
@@ -37,14 +29,6 @@
       "condition": { "brand": ["intel"] },
       "model_key": "cpu_intel",
       "notes": "CPU Intel: modelo de su fabricante."
-    },
-    {
-      "category": "cpu",
-      "priority": 1000,
-      "condition": {},
-      "model_key": "cpu_amd",
-      "is_fallback": true,
-      "notes": "Fabricante sin modelo propio: usa la CPU por defecto (AMD). Ninguna pieza actual cae aquí."
     },
     {
       "category": "gpu",
@@ -61,14 +45,6 @@
       "notes": "GPU con chip AMD; la ensambladora no decide el modelo."
     },
     {
-      "category": "gpu",
-      "priority": 1000,
-      "condition": {},
-      "model_key": "gpu_nvidia",
-      "is_fallback": true,
-      "notes": "Chip sin modelo propio (Intel Arc): usa la GPU por defecto (NVIDIA). Es solo representación; no afirma compatibilidad."
-    },
-    {
       "category": "memory",
       "priority": 10,
       "condition": { "lighting": true },
@@ -80,15 +56,7 @@
       "priority": 20,
       "condition": { "lighting": false },
       "model_key": "ram_norgb",
-      "notes": "RAM sin iluminación declarada (false): modelo sin RGB."
-    },
-    {
-      "category": "memory",
-      "priority": 1000,
-      "condition": {},
-      "model_key": "ram_norgb",
-      "is_fallback": true,
-      "notes": "Iluminación no declarada (NULL): usa el modelo base sin RGB. No afirma ausencia de RGB."
+      "notes": "RAM con iluminación declarada como ausente: modelo sin RGB."
     },
     {
       "category": "cooler",
@@ -103,14 +71,6 @@
       "condition": { "cooler_type": ["air"] },
       "model_key": "cooler_air",
       "notes": "Cooler de aire declarado: modelo de aire."
-    },
-    {
-      "category": "cooler",
-      "priority": 1000,
-      "condition": {},
-      "model_key": "cooler_air",
-      "is_fallback": true,
-      "notes": "Tipo/radiador no declarado (NULL): usa el modelo base de aire. No afirma que sea de aire."
     },
     {
       "category": "psu",
@@ -131,22 +91,14 @@
       "priority": 10,
       "condition": { "interface": ["nvme"], "form_factor": ["m2"] },
       "model_key": "ssd_m2_nvme",
-      "notes": "M.2 NVMe: modelo M.2 del paquete. Solo coincidencia exacta; M.2 SATA cae en el respaldo."
+      "notes": "M.2 NVMe: modelo M.2 del paquete. Solo coincidencia exacta; M.2 SATA no tiene modelo equivalente."
     },
     {
       "category": "storage",
       "priority": 20,
       "condition": { "interface": ["sata"], "form_factor": ["2.5"] },
       "model_key": "ssd_sata_25",
-      "notes": "SATA 2.5\": modelo SATA 2.5\". HDD 3.5\" y otros SATA caen en el respaldo."
-    },
-    {
-      "category": "storage",
-      "priority": 1000,
-      "condition": {},
-      "model_key": "ssd_sata_25",
-      "is_fallback": true,
-      "notes": "Combinación sin modelo propio (HDD 3.5\", M.2 SATA, mSATA, U.2, SAS, PCIe, PATA): usa el SSD SATA 2.5\" por defecto. Es solo representación."
+      "notes": "SATA 2.5\": modelo SATA 2.5\". HDD 3.5\" y otros formatos no tienen modelo equivalente."
     }
   ]
 }
