@@ -47,14 +47,7 @@ def _value(key: str) -> Extractor:
     return extract
 
 
-def _integrated_graphics(row: Row) -> Any:
-    value = row.get("graphics")
-    if _filled(value):
-        return value
-    return "sin gráficos integrados"
-
-
-def _graphics_present(row: Row) -> Any:
+def _graphics_model(row: Row) -> Any:
     value = row.get("graphics")
     return value if _filled(value) else None
 
@@ -118,28 +111,16 @@ def _gpu_chip_manufacturer(row: Row) -> Any:
     return GPU_VENDOR_PREFIXES.get(chipset.split()[0].lower())
 
 
-def _case_supported_formats(row: Row) -> Any:
-    case_type = row.get("type")
-    if not isinstance(case_type, str):
-        return None
-    case_type = case_type.strip()
-    if case_type == "HTPC":
-        return None
-    if case_type.startswith("ATX "):
-        return ["ATX", "Micro ATX", "Mini ITX"]
-    if case_type.startswith("MicroATX "):
-        return ["Micro ATX", "Mini ITX"]
-    if case_type.startswith("Mini ITX "):
-        return ["Mini ITX"]
-    return None
-
-
 def _cooler_type(row: Row) -> Any:
+    """Solo el tamaño de radiador declara de forma positiva refrigeración líquida.
+
+    Un `size` ausente no demuestra que el cooler sea de aire: la fuente no
+    declara el tipo. En ese caso el tipo queda desconocido.
+    """
+
     size = row.get("size")
     if isinstance(size, (int, float)) and size > 0:
         return "liquid"
-    if not _filled(size):
-        return "air"
     return None
 
 
@@ -198,19 +179,13 @@ CPU_FIELDS = (
     FieldSpec(
         id="integrated_graphics",
         label="Gráficos integrados",
-        description="Modelo de gráficos integrados o ausencia de ellos.",
+        description="Modelo de gráficos integrados declarado por la fuente.",
         source_field="graphics",
-        extract=_integrated_graphics,
-        direct=_graphics_present,
-        rule=(
-            "Si `graphics` está vacío, la CPU no tiene gráficos integrados; si "
-            "tiene valor, ese valor es el modelo. Se comprobó que las CPU Intel "
-            "con sufijo F/KF y las AMD sin gráficos aparecen vacías."
-        ),
-        confidence="media",
+        extract=_graphics_model,
         notes=(
-            "La lectura de vacío como «sin gráficos» es una convención del "
-            "catálogo, no un campo explícito. Debe validarse en 1.4/1.5."
+            "Solo un valor no vacío de `graphics` confirma el modelo. Un valor "
+            "vacío no demuestra que la CPU carezca de gráficos integrados: la "
+            "fuente no trae un campo de ausencia, así que queda sin verificar."
         ),
     ),
 )
@@ -382,16 +357,11 @@ CASE_FIELDS = (
         label="Formatos de placa admitidos",
         description="Formatos de placa madre que caben en el gabinete.",
         source_field=None,
-        extract=_case_supported_formats,
-        rule=(
-            "Clase de `type`: ATX *→{ATX, Micro ATX, Mini ITX}; MicroATX *→"
-            "{Micro ATX, Mini ITX}; Mini ITX *→{Mini ITX}. HTPC queda sin "
-            "verificar. No se afirma soporte de EATX/XL ATX/SSI EEB."
-        ),
-        confidence="media",
+        extract=_absent,
         notes=(
-            "Es una inferencia por clase de gabinete, no un listado del "
-            "fabricante. Los 142 gabinetes HTPC (2,14 %) quedan sin verificar."
+            "No existe campo. La clase de `type` (por ejemplo «ATX Mid Tower») "
+            "no lista los formatos admitidos: no permite afirmar compatibilidad "
+            "con ATX, Micro ATX o Mini ITX. Queda sin verificar."
         ),
     ),
     FieldSpec(
@@ -463,15 +433,17 @@ CPU_COOLER_FIELDS = (
         source_field=None,
         extract=_cooler_type,
         rule=(
-            "`size` con valor (120/140/240/280/360/420) = refrigeración líquida "
-            "(medida del radiador); `size` vacío = refrigeración por aire."
+            "`size` numérico (120/140/240/280/360/420) = refrigeración líquida "
+            "(medida del radiador). `size` vacío queda desconocido: no se asume "
+            "aire porque la fuente no declara el tipo."
         ),
         confidence="media",
         notes=(
-            "La lectura de vacío como aire es una inferencia: la fuente no "
-            "declara el tipo. Se comprobó que los modelos de aire conocidos no "
-            "traen `size` y los de líquida sí."
+            "Solo se identifica la refrigeración líquida que trae `size`. Un "
+            "`size` vacío no demuestra que el cooler sea de aire: queda sin "
+            "verificar. No se usa para afirmar compatibilidad de altura."
         ),
+        decision="not_verifiable",
     ),
     FieldSpec(
         id="air_height_mm",
@@ -665,19 +637,14 @@ def _rule_4_coverage(root: Path) -> tuple[float, dict[str, int]]:
     boards = load_rows(root, "motherboard.json")
     cases = load_rows(root, "case.json")
     supported = {"ATX", "Micro ATX", "Mini ITX"}
-    eligible_boards = sum(
+    boards_with_known_format = sum(
         1 for row in boards if row.get("form_factor") in supported
     )
-    eligible_cases = sum(
-        1 for row in cases if _case_supported_formats(row) is not None
-    )
-    total_pairs = len(boards) * len(cases)
-    coverage = _pct(eligible_boards * eligible_cases, total_pairs)
-    return coverage, {
+    return 0.0, {
         "boards_total": len(boards),
-        "boards_eligible": eligible_boards,
+        "boards_eligible": boards_with_known_format,
         "cases_total": len(cases),
-        "cases_eligible": eligible_cases,
+        "cases_eligible": 0,
     }
 
 
@@ -744,17 +711,16 @@ def _validator_rules(
             ],
             "coverage_pct": rule_4,
             "missing_data": [
-                "motherboard.form_factor distinto de ATX/Micro ATX/Mini ITX",
-                "case.type = HTPC",
+                "case.supported_motherboard_form_factors",
             ],
             "notes": (
-                "Cobertura de pares placa-gabinete con inferencia por clase de "
-                "gabinete. Quedan fuera las placas EATX/XL ATX/SSI EEB/SSI "
-                "CEB/HPTX/Mini DTX/Thin Mini ITX/Flex ATX y los gabinetes "
-                "HTPC. "
-                f"Placas elegibles: {rule_4_counts['boards_eligible']}/"
-                f"{rule_4_counts['boards_total']}; gabinetes elegibles: "
-                f"{rule_4_counts['cases_eligible']}/"
+                "La placa declara formato en el 100 % de las piezas, pero el "
+                "gabinete no lista los formatos de placa admitidos. La clase de "
+                "`type` no basta para afirmar compatibilidad. "
+                f"Placas con formato ATX/Micro ATX/Mini ITX: "
+                f"{rule_4_counts['boards_eligible']}/"
+                f"{rule_4_counts['boards_total']}; gabinetes con lista "
+                f"explícita: {rule_4_counts['cases_eligible']}/"
                 f"{rule_4_counts['cases_total']}."
             ),
         },
@@ -889,11 +855,12 @@ def _validator_rules(
             ),
             "fields": ["cpu.integrated_graphics"],
             "coverage_pct": _coverage(index, "cpu.integrated_graphics"),
-            "missing_data": [],
+            "missing_data": ["cpu.integrated_graphics (792 piezas sin dato)"],
             "notes": (
-                "Solo es verificable si se acepta la inferencia «graphics vacío "
-                "= sin gráficos integrados». Sin esa inferencia, el 43,95 % de "
-                "las CPU confirma gráficos y el 56,05 % queda sin verificar."
+                "El 43,95 % de las CPU declara un modelo de gráficos integrados; "
+                "el 56,05 % tiene `graphics` vacío y queda sin verificar. Un "
+                "vacío no demuestra ausencia de gráficos integrados, así que la "
+                "regla no es verificable para la mayoría."
             ),
         },
     ]
@@ -981,7 +948,7 @@ def build_report(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
             "rules_verifiable": [
                 rule["id"] for rule in rules if rule["status"] == "verifiable"
             ],
-            "rules_verifiable_with_inference": [11],
+            "rules_verifiable_with_inference": [],
             "rules_mostly_verifiable": [
                 rule["id"] for rule in rules if rule["status"] == "mostly_verifiable"
             ],

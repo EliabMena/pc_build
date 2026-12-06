@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from pc_builder_data.cobertura import REPORT_PATH, build_report
+from pc_builder_data.cobertura import (
+    REPORT_PATH,
+    _cooler_type,
+    _graphics_model,
+    build_report,
+    load_rows,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +64,7 @@ ABSENT_FIELDS = {
     "case.max_gpu_length_mm",
     "case.max_cooler_height_mm",
     "case.supported_radiators",
+    "case.supported_motherboard_form_factors",
     "power_supply.connectors",
     "cpu_cooler.air_height_mm",
     "cpu_cooler.supported_sockets",
@@ -131,10 +138,12 @@ def test_inferencias_documentadas(report: dict) -> None:
 
     graphics = index["cpu.integrated_graphics"]
     assert graphics["direct"] == 621
-    assert graphics["inferred"] == 792
-    assert graphics["coverage_pct"] == 100.0
-    assert graphics["decision"] == "infer"
-    assert graphics["rule"]
+    assert graphics["inferred"] == 0
+    assert graphics["missing"] == 792
+    assert graphics["coverage_pct"] == 43.95
+    assert graphics["decision"] == "not_verifiable"
+    assert graphics["low_coverage"] is True
+    assert graphics["rule"] is None
 
     memory_type = index["memory.type"]
     assert memory_type["usable"] == 13549
@@ -149,16 +158,12 @@ def test_inferencias_documentadas(report: dict) -> None:
     assert vendor["decision"] == "infer"
     assert vendor["rule"]
 
-    case_formats = index["case.supported_motherboard_form_factors"]
-    assert case_formats["usable"] == 6484
-    assert case_formats["coverage_pct"] == 97.86
-    assert case_formats["decision"] == "infer"
-    assert case_formats["rule"]
-
     cooler_type = index["cpu_cooler.type"]
-    assert cooler_type["usable"] == 2851
-    assert cooler_type["coverage_pct"] == 100.0
-    assert cooler_type["decision"] == "infer"
+    assert cooler_type["usable"] == 1293
+    assert cooler_type["inferred"] == 1293
+    assert cooler_type["missing"] == 1558
+    assert cooler_type["coverage_pct"] == 45.35
+    assert cooler_type["decision"] == "not_verifiable"
     assert cooler_type["rule"]
 
     radiator = index["cpu_cooler.radiator_size_mm"]
@@ -167,6 +172,32 @@ def test_inferencias_documentadas(report: dict) -> None:
     assert radiator["applicable_coverage_pct"] == 100.0
     assert radiator["decision"] == "direct"
     assert radiator["low_coverage"] is False
+
+
+def test_datos_faltantes_no_se_convierten_en_hechos() -> None:
+    cpus = load_rows(ROOT, "cpu.json")
+    assert sum(1 for row in cpus if _graphics_model(row) is None) == 792
+    assert all(
+        _graphics_model(row) is None
+        for row in cpus
+        if not row.get("graphics")
+    )
+    assert all(
+        _graphics_model(row) != "sin gráficos integrados" for row in cpus
+    )
+
+    coolers = load_rows(ROOT, "cpu-cooler.json")
+    assert sum(1 for row in coolers if _cooler_type(row) is None) == 1558
+    assert all(_cooler_type(row) != "air" for row in coolers)
+
+
+def test_tipo_de_gabinete_no_deduce_formatos(report: dict) -> None:
+    field = field_index(report)["case.supported_motherboard_form_factors"]
+    assert field["usable"] == 0
+    assert field["coverage_pct"] == 0.0
+    assert field["decision"] == "not_verifiable"
+    assert field["rule"] is None
+    assert field["notes"]
 
 
 def test_toda_cobertura_baja_tiene_decision_fundamentada(report: dict) -> None:
@@ -211,28 +242,31 @@ def test_reglas_del_validador_24(report: dict) -> None:
     assert rules[3]["coverage_pct"] == 100.0
     assert rules[3]["status"] == "verifiable"
 
-    assert rules[4]["coverage_pct"] == 93.33
-    assert rules[4]["status"] == "mostly_verifiable"
+    assert rules[4]["coverage_pct"] == 0.0
+    assert rules[4]["status"] == "not_verifiable"
 
-    assert rules[11]["coverage_pct"] == 100.0
-    assert rules[11]["status"] == "verifiable"
+    assert rules[11]["coverage_pct"] == 43.95
+    assert rules[11]["status"] == "not_verifiable"
 
-    for rule_id in (1, 2, 5, 6, 7, 8, 9, 10):
-        assert rules[rule_id]["coverage_pct"] == 0.0
+    for rule_id in (1, 2, 4, 5, 6, 7, 8, 9, 10, 11):
+        assert rules[rule_id]["coverage_pct"] < 50
         assert rules[rule_id]["status"] == "not_verifiable"
 
     assert report["summary"]["rules_not_verifiable_for_majority"] == [
         1,
         2,
+        4,
         5,
         6,
         7,
         8,
         9,
         10,
+        11,
     ]
-    assert report["summary"]["rules_verifiable_with_inference"] == [11]
-    assert report["summary"]["rules_mostly_verifiable"] == [4]
+    assert report["summary"]["rules_verifiable"] == [3]
+    assert report["summary"]["rules_verifiable_with_inference"] == []
+    assert report["summary"]["rules_mostly_verifiable"] == []
     for rule in rules.values():
         assert rule["notes"]
 

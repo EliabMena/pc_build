@@ -82,25 +82,25 @@
         {
           "id": "integrated_graphics",
           "label": "Gráficos integrados",
-          "description": "Modelo de gráficos integrados o ausencia de ellos.",
+          "description": "Modelo de gráficos integrados declarado por la fuente.",
           "source_field": "graphics",
           "total": 1413,
-          "usable": 1413,
+          "usable": 621,
           "direct": 621,
-          "inferred": 792,
-          "missing": 0,
-          "coverage_pct": 100.0,
+          "inferred": 0,
+          "missing": 792,
+          "coverage_pct": 43.95,
           "direct_pct": 43.95,
-          "inferred_pct": 56.05,
-          "missing_pct": 0.0,
-          "decision": "infer",
-          "rule": "Si `graphics` está vacío, la CPU no tiene gráficos integrados; si tiene valor, ese valor es el modelo. Se comprobó que las CPU Intel con sufijo F/KF y las AMD sin gráficos aparecen vacías.",
-          "confidence": "media",
+          "inferred_pct": 0.0,
+          "missing_pct": 56.05,
+          "decision": "not_verifiable",
+          "rule": null,
+          "confidence": null,
           "applicable_to": null,
           "applicable_total": null,
           "applicable_coverage_pct": null,
-          "low_coverage": false,
-          "notes": "La lectura de vacío como «sin gráficos» es una convención del catálogo, no un campo explícito. Debe validarse en 1.4/1.5."
+          "low_coverage": true,
+          "notes": "Solo un valor no vacío de `graphics` confirma el modelo. Un valor vacío no demuestra que la CPU carezca de gráficos integrados: la fuente no trae un campo de ausencia, así que queda sin verificar."
         }
       ],
       "notes": ""
@@ -512,22 +512,22 @@
           "description": "Formatos de placa madre que caben en el gabinete.",
           "source_field": null,
           "total": 6626,
-          "usable": 6484,
+          "usable": 0,
           "direct": 0,
-          "inferred": 6484,
-          "missing": 142,
-          "coverage_pct": 97.86,
+          "inferred": 0,
+          "missing": 6626,
+          "coverage_pct": 0.0,
           "direct_pct": 0.0,
-          "inferred_pct": 97.86,
-          "missing_pct": 2.14,
-          "decision": "infer",
-          "rule": "Clase de `type`: ATX *→{ATX, Micro ATX, Mini ITX}; MicroATX *→{Micro ATX, Mini ITX}; Mini ITX *→{Mini ITX}. HTPC queda sin verificar. No se afirma soporte de EATX/XL ATX/SSI EEB.",
-          "confidence": "media",
+          "inferred_pct": 0.0,
+          "missing_pct": 100.0,
+          "decision": "not_verifiable",
+          "rule": null,
+          "confidence": null,
           "applicable_to": null,
           "applicable_total": null,
           "applicable_coverage_pct": null,
-          "low_coverage": false,
-          "notes": "Es una inferencia por clase de gabinete, no un listado del fabricante. Los 142 gabinetes HTPC (2,14 %) quedan sin verificar."
+          "low_coverage": true,
+          "notes": "No existe campo. La clase de `type` (por ejemplo «ATX Mid Tower») no lista los formatos admitidos: no permite afirmar compatibilidad con ATX, Micro ATX o Mini ITX. Queda sin verificar."
         },
         {
           "id": "max_gpu_length_mm",
@@ -691,22 +691,22 @@
           "description": "Refrigeración por aire o líquida.",
           "source_field": null,
           "total": 2851,
-          "usable": 2851,
+          "usable": 1293,
           "direct": 0,
-          "inferred": 2851,
-          "missing": 0,
-          "coverage_pct": 100.0,
+          "inferred": 1293,
+          "missing": 1558,
+          "coverage_pct": 45.35,
           "direct_pct": 0.0,
-          "inferred_pct": 100.0,
-          "missing_pct": 0.0,
-          "decision": "infer",
-          "rule": "`size` con valor (120/140/240/280/360/420) = refrigeración líquida (medida del radiador); `size` vacío = refrigeración por aire.",
+          "inferred_pct": 45.35,
+          "missing_pct": 54.65,
+          "decision": "not_verifiable",
+          "rule": "`size` numérico (120/140/240/280/360/420) = refrigeración líquida (medida del radiador). `size` vacío queda desconocido: no se asume aire porque la fuente no declara el tipo.",
           "confidence": "media",
           "applicable_to": null,
           "applicable_total": null,
           "applicable_coverage_pct": null,
-          "low_coverage": false,
-          "notes": "La lectura de vacío como aire es una inferencia: la fuente no declara el tipo. Se comprobó que los modelos de aire conocidos no traen `size` y los de líquida sí."
+          "low_coverage": true,
+          "notes": "Solo se identifica la refrigeración líquida que trae `size`. Un `size` vacío no demuestra que el cooler sea de aire: queda sin verificar. No se usa para afirmar compatibilidad de altura."
         },
         {
           "id": "air_height_mm",
@@ -886,13 +886,12 @@
         "motherboard.form_factor",
         "case.supported_motherboard_form_factors"
       ],
-      "coverage_pct": 93.33,
+      "coverage_pct": 0.0,
       "missing_data": [
-        "motherboard.form_factor distinto de ATX/Micro ATX/Mini ITX",
-        "case.type = HTPC"
+        "case.supported_motherboard_form_factors"
       ],
-      "notes": "Cobertura de pares placa-gabinete con inferencia por clase de gabinete. Quedan fuera las placas EATX/XL ATX/SSI EEB/SSI CEB/HPTX/Mini DTX/Thin Mini ITX/Flex ATX y los gabinetes HTPC. Placas elegibles: 4743/4973; gabinetes elegibles: 6484/6626.",
-      "status": "mostly_verifiable"
+      "notes": "La placa declara formato en el 100 % de las piezas, pero el gabinete no lista los formatos de placa admitidos. La clase de `type` no basta para afirmar compatibilidad. Placas con formato ATX/Micro ATX/Mini ITX: 4743/4973; gabinetes con lista explícita: 0/6626.",
+      "status": "not_verifiable"
     },
     {
       "id": 5,
@@ -996,10 +995,12 @@
       "fields": [
         "cpu.integrated_graphics"
       ],
-      "coverage_pct": 100.0,
-      "missing_data": [],
-      "notes": "Solo es verificable si se acepta la inferencia «graphics vacío = sin gráficos integrados». Sin esa inferencia, el 43,95 % de las CPU confirma gráficos y el 56,05 % queda sin verificar.",
-      "status": "verifiable"
+      "coverage_pct": 43.95,
+      "missing_data": [
+        "cpu.integrated_graphics (792 piezas sin dato)"
+      ],
+      "notes": "El 43,95 % de las CPU declara un modelo de gráficos integrados; el 56,05 % tiene `graphics` vacío y queda sin verificar. Un vacío no demuestra ausencia de gráficos integrados, así que la regla no es verificable para la mayoría.",
+      "status": "not_verifiable"
     }
   ],
   "summary": {
@@ -1008,22 +1009,26 @@
     "low_coverage_threshold_pct": 90.0,
     "low_coverage_fields": [
       "cpu.socket",
+      "cpu.integrated_graphics",
       "motherboard.memory_type",
       "motherboard.m2_slots",
       "motherboard.sata_ports",
       "memory.lighting",
       "video_card.power_consumption_w",
       "video_card.power_connectors",
+      "case.supported_motherboard_form_factors",
       "case.max_gpu_length_mm",
       "case.max_cooler_height_mm",
       "case.supported_radiators",
       "power_supply.efficiency_certification",
       "power_supply.connectors",
+      "cpu_cooler.type",
       "cpu_cooler.air_height_mm",
       "cpu_cooler.supported_sockets"
     ],
     "fields_with_unverifiable_values": [
       "cpu.socket",
+      "cpu.integrated_graphics",
       "motherboard.memory_type",
       "motherboard.m2_slots",
       "motherboard.sata_ports",
@@ -1032,11 +1037,13 @@
       "video_card.length_mm",
       "video_card.power_consumption_w",
       "video_card.power_connectors",
+      "case.supported_motherboard_form_factors",
       "case.max_gpu_length_mm",
       "case.max_cooler_height_mm",
       "case.supported_radiators",
       "power_supply.efficiency_certification",
       "power_supply.connectors",
+      "cpu_cooler.type",
       "cpu_cooler.air_height_mm",
       "cpu_cooler.supported_sockets"
     ],
@@ -1048,6 +1055,7 @@
       "memory.lighting",
       "video_card.power_consumption_w",
       "video_card.power_connectors",
+      "case.supported_motherboard_form_factors",
       "case.max_gpu_length_mm",
       "case.max_cooler_height_mm",
       "case.supported_radiators",
@@ -1059,22 +1067,19 @@
     "rules_not_verifiable_for_majority": [
       1,
       2,
+      4,
       5,
       6,
       7,
       8,
       9,
-      10
+      10,
+      11
     ],
     "rules_verifiable": [
-      3,
-      11
+      3
     ],
-    "rules_verifiable_with_inference": [
-      11
-    ],
-    "rules_mostly_verifiable": [
-      4
-    ]
+    "rules_verifiable_with_inference": [],
+    "rules_mostly_verifiable": []
   }
 }
