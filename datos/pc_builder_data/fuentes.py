@@ -238,17 +238,73 @@ def remove_tree(path: Path) -> None:
     shutil.rmtree(path, onexc=handle_error)
 
 
-def sha256_tree(root: Path) -> str:
-    """SHA-256 determinista de un árbol de archivos."""
+def _sha256_entries(root: Path, files: Sequence[Path]) -> str:
+    """SHA-256 determinista de un conjunto de archivos bajo `root`."""
 
     digest = hashlib.sha256()
-    for path in sorted(item for item in root.rglob("*") if item.is_file()):
+    for path in sorted(files):
         relative = path.relative_to(root).as_posix()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         digest.update(bytes.fromhex(sha256_file(path)))
         digest.update(b"\0")
     return digest.hexdigest()
+
+
+def sha256_tree(root: Path) -> str:
+    """SHA-256 determinista de un árbol de archivos."""
+
+    return _sha256_entries(
+        root, [item for item in root.rglob("*") if item.is_file()]
+    )
+
+
+def _manual_root_files(target: Path) -> list[Path]:
+    """Archivos del área manual, sin contar las copias con fecha."""
+
+    files: list[Path] = []
+    for item in target.rglob("*"):
+        if not item.is_file():
+            continue
+        parts = item.relative_to(target).parts[:-1]
+        if any(DATE_DIR_PATTERN.match(part) for part in parts):
+            continue
+        files.append(item)
+    return files
+
+
+def _manual_root_hash(target: Path) -> str | None:
+    """Hash únicamente del contenido dejado por el usuario en la raíz."""
+
+    files = _manual_root_files(target)
+    if not files:
+        return None
+    return _sha256_entries(target, files)
+
+
+def _manual_dated_copies(source_id: str, target: Path) -> list[Path]:
+    """Copias fechadas presentes en la carpeta de una fuente manual."""
+
+    if not target.is_dir():
+        return []
+    copies = [
+        item
+        for item in target.iterdir()
+        if item.is_dir()
+        and DATE_DIR_PATTERN.match(item.name)
+        and copy_has_payload(source_id, item)
+    ]
+    return sorted(copies, key=lambda item: item.name, reverse=True)
+
+
+def _copy_digest(source_id: str, path: Path) -> str | None:
+    """Hash de una copia congelada, o None si no se puede leer."""
+
+    try:
+        digest, _ = hash_copy(source_id, path)
+    except (OSError, RuntimeError):
+        return None
+    return digest
 
 
 def hash_copy(source_id: str, path: Path) -> tuple[str, str]:
@@ -620,6 +676,7 @@ def _acquire_manual(
     *,
     update: bool,
     license_reader: TextReader,
+    now: Clock,
 ) -> dict:
     if not target.is_dir():
         target.mkdir(parents=True, exist_ok=True)
@@ -631,17 +688,98 @@ def _acquire_manual(
         )
         return record
 
-    digest = sha256_tree(target)
     previous_hash = previous.get("hash") if previous else None
-    if previous_hash and previous_hash != digest and not update:
-        return _preserved_error(
-            previous,
-            "El hash de la copia manual no coincide con fuentes.json; "
-            "no se modificó el archivo. Use --update para registrarlo.",
-        )
+    root_hash = _manual_root_hash(target)
+    dated_copies = _manual_dated_copies(source.id, target)
+    dated_hashes = {
+        candidate: _copy_digest(source.id, candidate)
+        for candidate in dated_copies
+    }
+
+    preserved: Path | None = None
+    if previous_hash:
+        if root_hash == previous_hash:
+            preserved = target
+        else:
+            preserved = next(
+                (
+                    candidate
+                    for candidate in dated_copies
+                    if dated_hashes[candidate] == previous_hash
+                ),
+                None,
+            )
+
+    same_copy = False
+    if previous_hash:
+        if preserved is None:
+            if update:
+                reason = (
+                    "La copia manual anterior ya fue modificada y no se "
+                    "conserva; no se aceptó el hash nuevo. Restaure la copia "
+                    "anterior y coloque la nueva versión en una carpeta con "
+                    "fecha."
+                )
+            else:
+                reason = (
+                    "El hash de la copia manual no coincide con fuentes.json; "
+                    "no se modificó el archivo. Para actualizar, restaure la "
+                    "copia anterior y coloque la nueva versión en una carpeta "
+                    "con fecha, luego use --update."
+                )
+            return _preserved_error(previous, reason)
+
+        if not update:
+            copy_path = preserved
+            digest = previous_hash
+            downloaded_at = (
+                record.get("downloaded_at") or copy_timestamp(copy_path)
+            )
+            same_copy = True
+        else:
+            newer_copies = (
+                dated_copies
+                if preserved == target
+                else dated_copies[: dated_copies.index(preserved)]
+            )
+            new_copies = [
+                candidate
+                for candidate in newer_copies
+                if dated_hashes[candidate] is not None
+                and dated_hashes[candidate] != previous_hash
+            ]
+            if len(new_copies) != 1:
+                reason = (
+                    "No hay una copia nueva fechada para actualizar; coloque "
+                    "la nueva versión en una sola carpeta con fecha."
+                    if not new_copies
+                    else "Hay más de una copia nueva fechada; deje una sola "
+                    "carpeta con fecha para actualizar."
+                )
+                return _preserved_error(previous, reason)
+            copy_path = new_copies[0]
+            digest = dated_hashes[copy_path] or sha256_tree(copy_path)
+            downloaded_at = copy_timestamp(copy_path) or isoformat(now())
+    else:
+        if root_hash is not None:
+            copy_path = target
+            digest = root_hash
+        elif dated_copies:
+            copy_path = next(
+                (
+                    candidate
+                    for candidate in dated_copies
+                    if dated_hashes[candidate] is not None
+                ),
+                dated_copies[0],
+            )
+            digest = dated_hashes[copy_path] or sha256_tree(copy_path)
+        else:
+            copy_path = target
+            digest = sha256_tree(target)
+        downloaded_at = copy_timestamp(copy_path) or isoformat(now())
 
     observed = record.get("license_observed")
-    same_copy = bool(previous_hash) and previous_hash == digest
     if source.id == "fps-gpucheck" and not observed and not same_copy:
         observed = detect_kaggle_license(
             source.source_url, reader=license_reader
@@ -652,9 +790,10 @@ def _acquire_manual(
 
     record.update(
         state="congelada",
-        downloaded_at=record.get("downloaded_at") or copy_timestamp(target),
+        downloaded_at=downloaded_at,
         hash=digest,
         hash_scope="tree",
+        path=copy_path.relative_to(root).as_posix(),
         reason=None,
     )
     return record
@@ -706,6 +845,7 @@ def acquire_source(
             previous,
             update=update,
             license_reader=license_reader,
+            now=now,
         )
 
     existing = find_existing_copy(definition, target, root_path, previous)
@@ -714,6 +854,7 @@ def acquire_source(
         and definition.id == "perf-blender"
         and previous
         and previous.get("hash")
+        and not update
     ):
         return _preserved_error(
             previous,
@@ -761,7 +902,9 @@ def acquire_source(
                 "reemplazarla.",
             )
         destination = (
-            dated_destination(target, now()) if existing is not None else target
+            dated_destination(target, now())
+            if update or existing is not None
+            else target
         )
         install_new(staging, destination)
     except Exception:

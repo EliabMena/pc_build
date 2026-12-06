@@ -319,6 +319,212 @@ def test_perf_blender_no_se_redescarga_si_falta_la_copia(tmp_path: Path) -> None
     assert not (tmp_path / "congelado" / "perf-blender").exists()
 
 
+def test_perf_blender_perdido_solo_se_actualiza_con_flag(tmp_path: Path) -> None:
+    source = fuentes.get_source("perf-blender")
+    primero = json.dumps({"columns": ["a"], "rows": [[1]]}).encode("utf-8")
+    fetch, _ = fake_fetch_for({source.source_url: primero})
+    first = fuentes.acquire_source(source, tmp_path, fetch=fetch, now=now_fijo)
+    registrar([first], tmp_path)
+    fuentes.remove_tree(tmp_path / "congelado" / "perf-blender")
+
+    def fetch_prohibido(url: str, destination: Path) -> None:
+        raise AssertionError(f"No debía descargar sin --update: {url}")
+
+    sin_flag = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch_prohibido, now=now_fijo
+    )
+    assert sin_flag["state"] == "error"
+    assert sin_flag["hash"] == first["hash"]
+    assert "única recuperable" in sin_flag["reason"]
+    assert second_survives(first, sin_flag)
+    assert not (tmp_path / "congelado" / "perf-blender").exists()
+
+    segundo = json.dumps({"columns": ["a"], "rows": [[2]]}).encode("utf-8")
+    fetch, _ = fake_fetch_for({source.source_url: segundo})
+    con_flag = fuentes.acquire_source(
+        source, tmp_path, fetch=fetch, now=now_fijo, update=True
+    )
+
+    fechada = tmp_path / "congelado" / "perf-blender" / "2026-12-06"
+    assert con_flag["state"] == "congelada"
+    assert con_flag["path"] == "congelado/perf-blender/2026-12-06"
+    assert fechada.is_dir()
+    assert con_flag["hash"] == fuentes.sha256_file(
+        fechada / "benchmarks-query.json"
+    )
+    assert con_flag["hash"] != first["hash"]
+
+
+def test_fps_gpucheck_update_sin_copia_previa_rechaza_el_hash(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    (target / "gpus.json").write_text('{"gpus": []}', encoding="utf-8")
+
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+    (target / "gpus.json").write_text('{"gpus": ["nuevo"]}', encoding="utf-8")
+    antes = snapshot_files(tmp_path)
+
+    def reader_prohibido(url: str) -> str:
+        raise AssertionError(f"No debía leer la página: {url}")
+
+    segundo = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=reader_prohibido,
+        now=now_fijo,
+        update=True,
+    )
+
+    assert segundo["state"] == "error"
+    assert segundo["hash"] == first["hash"]
+    assert second_survives(first, segundo)
+    assert "no se conserva" in segundo["reason"]
+    assert "no se aceptó el hash nuevo" in segundo["reason"]
+    assert snapshot_files(tmp_path) == antes
+    assert not list(target.glob("2026-*"))
+
+
+def test_fps_gpucheck_update_con_copia_previa_y_nueva_fechada(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    anterior = target / "gpus.json"
+    anterior.write_text('{"gpus": []}', encoding="utf-8")
+
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+    contenido_anterior = anterior.read_bytes()
+
+    nueva = target / "2026-12-05"
+    nueva.mkdir()
+    (nueva / "gpus.json").write_text('{"gpus": ["nuevo"]}', encoding="utf-8")
+
+    segundo = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+        update=True,
+    )
+
+    assert segundo["state"] == "congelada"
+    assert segundo["path"] == "congelado/fps-gpucheck/2026-12-05"
+    assert segundo["hash"] == fuentes.sha256_tree(nueva)
+    assert segundo["hash"] != first["hash"]
+    assert anterior.read_bytes() == contenido_anterior
+
+    registrar([segundo], tmp_path)
+    tercero = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+    )
+    assert tercero["state"] == "congelada"
+    assert tercero["hash"] == segundo["hash"]
+    assert tercero["path"] == segundo["path"]
+
+
+def test_fps_gpucheck_update_exige_una_sola_copia_nueva_fechada(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    (target / "gpus.json").write_text('{"gpus": []}', encoding="utf-8")
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+
+    for name in ("2026-12-05", "2026-12-06"):
+        dated = target / name
+        dated.mkdir()
+        (dated / "gpus.json").write_text(f'{{"gpus": ["{name}"]}}', encoding="utf-8")
+
+    segundo = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+        update=True,
+    )
+
+    assert segundo["state"] == "error"
+    assert segundo["hash"] == first["hash"]
+    assert second_survives(first, segundo)
+    assert "más de una copia nueva fechada" in segundo["reason"]
+
+
+def test_fps_gpucheck_segunda_actualizacion_ignora_copias_viejas(
+    tmp_path: Path,
+) -> None:
+    source = fuentes.get_source("fps-gpucheck")
+    target = tmp_path / "congelado" / "fps-gpucheck"
+    target.mkdir(parents=True)
+    (target / "gpus.json").write_text('{"gpus": []}', encoding="utf-8")
+    first = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+    )
+    registrar([first], tmp_path)
+
+    primera = target / "2026-12-05"
+    primera.mkdir()
+    (primera / "gpus.json").write_text('{"gpus": ["primera"]}', encoding="utf-8")
+    segundo = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+        update=True,
+    )
+    assert segundo["state"] == "congelada"
+    assert segundo["path"] == "congelado/fps-gpucheck/2026-12-05"
+    registrar([segundo], tmp_path)
+
+    vieja = target / "2026-12-04"
+    vieja.mkdir()
+    (vieja / "gpus.json").write_text('{"gpus": ["vieja"]}', encoding="utf-8")
+    tercera = target / "2026-12-07"
+    tercera.mkdir()
+    (tercera / "gpus.json").write_text('{"gpus": ["tercera"]}', encoding="utf-8")
+    tercero = fuentes.acquire_source(
+        source,
+        tmp_path,
+        license_reader=lambda url: "<html>sin licencia</html>",
+        now=now_fijo,
+        update=True,
+    )
+
+    assert tercero["state"] == "congelada"
+    assert tercero["path"] == "congelado/fps-gpucheck/2026-12-07"
+    assert (target / "2026-12-05" / "gpus.json").is_file()
+    assert (target / "2026-12-04" / "gpus.json").is_file()
+    assert (target / "gpus.json").is_file()
+
+
 def test_copia_alterada_se_detecta_sin_descargar(tmp_path: Path) -> None:
     source = fuentes.get_source("perf-blender")
     payload = json.dumps({"columns": [], "rows": []}).encode("utf-8")
