@@ -6,7 +6,57 @@
 -- valores en silencio. Los NULL (faltante no verificable) se conservan.
 
 DO $$
+DECLARE
+    columnas_con_datos TEXT;
 BEGIN
+    -- `data_sources` gana columnas con la subida. Si alguna conserva datos
+    -- (los valores por defecto FALSE/'sha256' no cuentan), la bajada las
+    -- eliminaría en silencio: se aborta la transacción completa y se dejan
+    -- intactos tanto el esquema como los metadatos.
+    SELECT string_agg(DISTINCT campo, ', ' ORDER BY campo)
+    INTO columnas_con_datos
+    FROM (
+        SELECT 'state' AS campo FROM data_sources WHERE state IS NOT NULL
+        UNION ALL
+        SELECT 'format' FROM data_sources WHERE format IS NOT NULL
+        UNION ALL
+        SELECT 'registered_at' FROM data_sources
+            WHERE registered_at IS NOT NULL
+        UNION ALL
+        SELECT 'license_detail' FROM data_sources
+            WHERE license_detail IS NOT NULL
+        UNION ALL
+        SELECT 'license_url' FROM data_sources
+            WHERE license_url IS NOT NULL
+        UNION ALL
+        SELECT 'license_observed' FROM data_sources
+            WHERE license_observed IS NOT NULL
+        UNION ALL
+        SELECT 'license_observed_url' FROM data_sources
+            WHERE license_observed_url IS NOT NULL
+        UNION ALL
+        SELECT 'approved_for_load' FROM data_sources
+            WHERE approved_for_load IS DISTINCT FROM FALSE
+        UNION ALL
+        SELECT 'hash_algorithm' FROM data_sources
+            WHERE hash_algorithm IS DISTINCT FROM 'sha256'
+        UNION ALL
+        SELECT 'hash_scope' FROM data_sources WHERE hash_scope IS NOT NULL
+        UNION ALL
+        SELECT 'path' FROM data_sources WHERE path IS NOT NULL
+        UNION ALL
+        SELECT 'commit_sha' FROM data_sources WHERE commit_sha IS NOT NULL
+        UNION ALL
+        SELECT 'notes' FROM data_sources WHERE notes IS NOT NULL
+        UNION ALL
+        SELECT 'reason' FROM data_sources WHERE reason IS NOT NULL
+    ) AS afectadas;
+
+    IF columnas_con_datos IS NOT NULL THEN
+        RAISE EXCEPTION 'no se puede revertir 0005: data_sources contiene datos en columnas que la reversión eliminaría: %', columnas_con_datos
+            USING HINT = 'Guarde o exporte esos metadatos antes de revertir; no se borran en silencio.';
+    END IF;
+
     IF EXISTS (
         SELECT 1 FROM cpu_specs
         WHERE integrated_graphics IS NOT NULL

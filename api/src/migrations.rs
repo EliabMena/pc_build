@@ -201,6 +201,16 @@ mod tests {
             sql.contains("no se puede revertir 0005"),
             "la reversión debe rechazar datos incompatibles con un error explícito"
         );
+        for required in [
+            "approved_for_load IS DISTINCT FROM FALSE",
+            "hash_algorithm IS DISTINCT FROM 'sha256'",
+            "columnas_con_datos",
+        ] {
+            assert!(
+                sql.contains(required),
+                "la reversión no puede borrar metadatos en silencio: {required}"
+            );
+        }
         assert!(
             !sql.contains("SET form_factor = NULL")
                 && !sql.contains("SET memory_type = NULL")

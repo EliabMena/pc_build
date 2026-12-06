@@ -289,7 +289,10 @@ async fn undo_5(conn: &mut PgConnection) -> Result<Result<(), String>, Box<dyn E
     }
 }
 
-async fn expect_rejected(conn: &mut PgConnection, fragment: &str) -> Result<(), Box<dyn Error>> {
+async fn expect_rejected(
+    conn: &mut PgConnection,
+    fragment: &str,
+) -> Result<String, Box<dyn Error>> {
     match undo_5(conn).await? {
         Ok(()) => Err(format!("la reversión debió fallar; faltaba el error: {fragment}").into()),
         Err(message) => {
@@ -305,9 +308,37 @@ async fn expect_rejected(conn: &mut PgConnection, fragment: &str) -> Result<(), 
                 migration_5_applied(conn).await?,
                 "el rollback debe dejar la migración 5 aplicada"
             );
-            Ok(())
+            Ok(message)
         }
     }
+}
+
+async fn data_source_snapshot(conn: &mut PgConnection, id: i64) -> Result<String, Box<dyn Error>> {
+    Ok(sqlx::query_scalar::<_, String>(
+        "SELECT to_jsonb(ds)::text FROM data_sources ds WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+async fn has_column(
+    conn: &mut PgConnection,
+    table: &str,
+    column: &str,
+) -> Result<bool, Box<dyn Error>> {
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*)
+         FROM information_schema.columns
+         WHERE table_schema = current_schema()
+           AND table_name = $1
+           AND column_name = $2",
+    )
+    .bind(table)
+    .bind(column)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(count == 1)
 }
 
 #[tokio::test]
@@ -758,6 +789,322 @@ async fn migracion_5_rechaza_dominios_fuera_del_anterior_sin_perder_datos()
         )
         .await?,
         Some(vec!["attribution".to_owned(), "share_alike".to_owned()])
+    );
+
+    db.close().await
+}
+
+/// Los campos nuevos de `data_sources` que la bajada elimina no pueden
+/// desaparecer en silencio. Con varios campos cargados, la reversión aborta
+/// completa y deja intactos esquema y metadatos.
+#[tokio::test]
+async fn migracion_5_rechaza_metadatos_nuevos_sin_perder_datos() -> Result<(), Box<dyn Error>> {
+    let Some(mut db) = TestDatabase::open().await? else {
+        return Ok(());
+    };
+
+    MIGRATOR.run_to(4, &mut db.conn).await?;
+    let seed = seed_pre_0005(&mut db.conn).await?;
+    MIGRATOR.run(&mut db.conn).await?;
+
+    sqlx::query(
+        "UPDATE data_sources SET
+             state = 'frozen',
+             format = 'json',
+             registered_at = TIMESTAMPTZ '2026-12-06 12:00:00+00',
+             license_detail = 'detalle de licencia',
+             license_url = 'https://example.test/licencia',
+             license_observed = 'CC0',
+             license_observed_url = 'https://example.test/observada',
+             approved_for_load = TRUE,
+             hash_algorithm = 'sha512',
+             hash_scope = 'archivo',
+             path = 'datos/fuentes.json',
+             commit_sha = 'c8bd7d3',
+             notes = 'nota interna',
+             reason = 'motivo'
+         WHERE id = $1",
+    )
+    .bind(seed.source_id)
+    .execute(&mut db.conn)
+    .await?;
+
+    let antes = data_source_snapshot(&mut db.conn, seed.source_id).await?;
+    let message = expect_rejected(&mut db.conn, "data_sources").await?;
+    for campo in [
+        "state",
+        "format",
+        "registered_at",
+        "license_detail",
+        "license_url",
+        "license_observed",
+        "license_observed_url",
+        "approved_for_load",
+        "hash_algorithm",
+        "hash_scope",
+        "path",
+        "commit_sha",
+        "notes",
+        "reason",
+    ] {
+        assert!(
+            message.contains(campo),
+            "el error debe señalar la columna {campo}: {message}"
+        );
+    }
+
+    let despues = data_source_snapshot(&mut db.conn, seed.source_id).await?;
+    assert_eq!(
+        antes, despues,
+        "un rollback rechazado no puede borrar ni cambiar metadatos"
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT state FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("frozen".to_owned())
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT notes FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("nota interna".to_owned())
+    );
+    assert_eq!(
+        boolean(
+            &mut db.conn,
+            "SELECT approved_for_load FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some(true)
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT hash_algorithm FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("sha512".to_owned())
+    );
+
+    for columna in [
+        "state",
+        "format",
+        "registered_at",
+        "license_detail",
+        "license_url",
+        "license_observed",
+        "license_observed_url",
+        "approved_for_load",
+        "hash_algorithm",
+        "hash_scope",
+        "path",
+        "commit_sha",
+        "notes",
+        "reason",
+    ] {
+        assert!(
+            has_column(&mut db.conn, "data_sources", columna).await?,
+            "el esquema nuevo debe conservar la columna {columna}"
+        );
+    }
+    for columna in [
+        "origin_url",
+        "license_status",
+        "content_hash",
+        "source_version",
+        "license_obligation",
+    ] {
+        assert!(
+            !has_column(&mut db.conn, "data_sources", columna).await?,
+            "el esquema nuevo no debe volver a {columna}"
+        );
+    }
+    assert!(
+        migration_5_applied(&mut db.conn).await?,
+        "la migración 5 debe seguir aplicada tras el rechazo"
+    );
+
+    db.close().await
+}
+
+/// `approved_for_load = TRUE` y un `hash_algorithm` distinto de `sha256` son
+/// datos significativos; los valores por defecto no bloquean la bajada.
+#[tokio::test]
+async fn migracion_5_rechaza_aprobacion_y_hash_no_predeterminados() -> Result<(), Box<dyn Error>> {
+    let Some(mut db) = TestDatabase::open().await? else {
+        return Ok(());
+    };
+
+    MIGRATOR.run_to(4, &mut db.conn).await?;
+    let seed = seed_pre_0005(&mut db.conn).await?;
+    MIGRATOR.run(&mut db.conn).await?;
+
+    sqlx::query("UPDATE data_sources SET approved_for_load = TRUE WHERE id = $1")
+        .bind(seed.source_id)
+        .execute(&mut db.conn)
+        .await?;
+    let message = expect_rejected(&mut db.conn, "approved_for_load").await?;
+    assert!(
+        message.contains("data_sources"),
+        "el error debe indicar la tabla: {message}"
+    );
+    assert_eq!(
+        boolean(
+            &mut db.conn,
+            "SELECT approved_for_load FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some(true)
+    );
+
+    sqlx::query("UPDATE data_sources SET approved_for_load = FALSE WHERE id = $1")
+        .bind(seed.source_id)
+        .execute(&mut db.conn)
+        .await?;
+    sqlx::query("UPDATE data_sources SET hash_algorithm = 'sha1' WHERE id = $1")
+        .bind(seed.source_id)
+        .execute(&mut db.conn)
+        .await?;
+    let message = expect_rejected(&mut db.conn, "hash_algorithm").await?;
+    assert!(
+        !message.contains("approved_for_load"),
+        "FALSE es el valor por defecto y no puede bloquear: {message}"
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT hash_algorithm FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("sha1".to_owned())
+    );
+
+    sqlx::query("UPDATE data_sources SET hash_algorithm = 'sha256' WHERE id = $1")
+        .bind(seed.source_id)
+        .execute(&mut db.conn)
+        .await?;
+    MIGRATOR.undo(&mut db.conn, 4).await?;
+    assert!(
+        !migration_5_applied(&mut db.conn).await?,
+        "con los valores por defecto la bajada debe completarse"
+    );
+
+    db.close().await
+}
+
+/// Sin datos adicionales en las columnas nuevas, la bajada completa y
+/// restaura los nombres anteriores de `data_sources`.
+#[tokio::test]
+async fn migracion_5_revierte_sin_datos_adicionales() -> Result<(), Box<dyn Error>> {
+    let Some(mut db) = TestDatabase::open().await? else {
+        return Ok(());
+    };
+
+    MIGRATOR.run_to(4, &mut db.conn).await?;
+    let seed = seed_pre_0005(&mut db.conn).await?;
+    MIGRATOR.run(&mut db.conn).await?;
+
+    assert_eq!(
+        boolean(
+            &mut db.conn,
+            "SELECT approved_for_load FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some(false)
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT hash_algorithm FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("sha256".to_owned())
+    );
+
+    MIGRATOR.undo(&mut db.conn, 4).await?;
+
+    for columna in [
+        "state",
+        "format",
+        "registered_at",
+        "license_detail",
+        "license_url",
+        "license_observed",
+        "license_observed_url",
+        "approved_for_load",
+        "hash_algorithm",
+        "hash_scope",
+        "path",
+        "commit_sha",
+        "notes",
+        "reason",
+        "source_url",
+        "license_verification",
+        "hash",
+        "version",
+        "license_obligations",
+    ] {
+        assert!(
+            !has_column(&mut db.conn, "data_sources", columna).await?,
+            "la bajada debe eliminar la columna nueva {columna}"
+        );
+    }
+    for columna in [
+        "origin_url",
+        "license_status",
+        "content_hash",
+        "source_version",
+        "license_obligation",
+    ] {
+        assert!(
+            has_column(&mut db.conn, "data_sources", columna).await?,
+            "la bajada debe restaurar la columna {columna}"
+        );
+    }
+
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT origin_url FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("https://example.test".to_owned())
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT license_status FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("verified".to_owned())
+    );
+    assert_eq!(
+        text(
+            &mut db.conn,
+            "SELECT license_obligation FROM data_sources WHERE id = $1",
+            seed.source_id,
+        )
+        .await?,
+        Some("attribution".to_owned())
+    );
+    assert!(
+        !migration_5_applied(&mut db.conn).await?,
+        "la migración 5 debe quedar revertida"
     );
 
     db.close().await
