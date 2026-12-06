@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -64,6 +65,20 @@ def test_lista_de_fuentes_es_cerrada_y_completa() -> None:
     assert "steam-req" not in fuentes.SOURCE_BY_ID
 
 
+def pcpart_aprobado_para(fingerprint: str) -> fuentes.SourceDef:
+    """Define pcpart con la autorización explícita ligada a una huella."""
+
+    return dataclasses.replace(
+        fuentes.get_source("pcpart"),
+        approval=fuentes.Approval(
+            fingerprint=fingerprint,
+            state="aprobada_academico",
+            authorization=fuentes.PCPART_AUTHORIZATION,
+            cita_informe=fuentes.PCPART_CITATION,
+        ),
+    )
+
+
 def test_pcpart_fija_commit_y_no_ejecuta_scraper(tmp_path: Path) -> None:
     source = fuentes.get_source("pcpart")
     assert source.commit == fuentes.PCPART_COMMIT
@@ -89,13 +104,15 @@ def test_pcpart_fija_commit_y_no_ejecuta_scraper(tmp_path: Path) -> None:
         source, tmp_path, git_runner=fake_git, now=now_fijo
     )
 
-    assert record["state"] == "aprobada_academico"
+    # Una copia con huella distinta a la aprobada no se autoriza sola.
+    assert record["state"] == "congelada"
+    assert record["approved_for_load"] is False
+    assert "authorization" not in record
+    assert "cita_informe" not in record
+    assert record["license_verification"] == "partial"
+    assert record["license"] == "MIT (código); datos sin_verificar"
     assert record["commit"] == fuentes.PCPART_COMMIT
     assert record["hash_scope"] == "tree"
-    assert record["cita_informe"] == (
-        "Dataset público de GitHub (docyx/pc-part-dataset), "
-        "extraído de PCPartPicker"
-    )
     assert "no comercial" in " ".join(record["license_obligations"])
     assert "PCPartPicker" in record["license_detail"]
     assert "mayo de 2024" in record["notes"]
@@ -109,28 +126,79 @@ def test_pcpart_reejecutado_conserva_aprobacion_y_cita(tmp_path: Path) -> None:
     target = tmp_path / "congelado" / "pcpart"
     (target / "data").mkdir(parents=True)
     (target / "data" / "cpu.json").write_text("[]", encoding="utf-8")
+    digest = fuentes.sha256_tree(target)
+    aprobado = pcpart_aprobado_para(digest)
 
     def prohibido_git(args, cwd) -> str:
         raise AssertionError(f"No debía ejecutar git: {args}")
 
     first = fuentes.acquire_source(
-        source, tmp_path, git_runner=prohibido_git, now=now_fijo
+        aprobado, tmp_path, git_runner=prohibido_git, now=now_fijo
     )
     assert first["state"] == "aprobada_academico"
+    assert first["approved_for_load"] is True
+    assert first["authorization"] == fuentes.PCPART_AUTHORIZATION
+    assert first["cita_informe"] == fuentes.PCPART_CITATION
+    # La autorización académica no convierte los términos en licencia verificada.
+    assert first["license_verification"] == "partial"
     registrar([first], tmp_path)
 
+    # Reejecutar con la definición sin huella aprobada conserva la decisión
+    # previa porque la copia verificada sigue siendo la misma.
     segundo = fuentes.acquire_source(
         source, tmp_path, git_runner=prohibido_git, now=now_fijo
     )
 
     assert segundo["state"] == "aprobada_academico"
-    assert segundo["cita_informe"] == (
-        "Dataset público de GitHub (docyx/pc-part-dataset), "
-        "extraído de PCPartPicker"
-    )
-    assert segundo["authorization"] == "solo académico, no comercial"
-    assert segundo["hash"] == first["hash"]
+    assert segundo["approved_for_load"] is True
+    assert segundo["cita_informe"] == fuentes.PCPART_CITATION
+    assert segundo["authorization"] == fuentes.PCPART_AUTHORIZATION
+    assert segundo["hash"] == first["hash"] == digest
     assert segundo["hash"] == fuentes.sha256_tree(target)
+    assert segundo["license_verification"] == "partial"
+
+
+def test_pcpart_actualizacion_distinta_no_hereda_aprobacion(tmp_path: Path) -> None:
+    target = tmp_path / "congelado" / "pcpart"
+    (target / "data").mkdir(parents=True)
+    (target / "data" / "cpu.json").write_text("[]", encoding="utf-8")
+    aprobado = pcpart_aprobado_para(fuentes.sha256_tree(target))
+
+    def prohibido_git(args, cwd) -> str:
+        raise AssertionError(f"No debía ejecutar git: {args}")
+
+    first = fuentes.acquire_source(
+        aprobado, tmp_path, git_runner=prohibido_git, now=now_fijo
+    )
+    assert first["approved_for_load"] is True
+    registrar([first], tmp_path)
+    contenido_anterior = (target / "data" / "cpu.json").read_bytes()
+
+    def fake_git(args, cwd):
+        repo = Path(cwd)
+        if args[0] == "fetch":
+            (repo / "data" / "json").mkdir(parents=True)
+            (repo / "data" / "json" / "cpu.json").write_text(
+                '[{"id": "nuevo"}]', encoding="utf-8"
+            )
+            return ""
+        if args[0] == "rev-parse":
+            return fuentes.PCPART_COMMIT + "\n"
+        return ""
+
+    segundo = fuentes.acquire_source(
+        aprobado, tmp_path, git_runner=fake_git, now=now_fijo, update=True
+    )
+
+    assert segundo["state"] == "congelada"
+    assert segundo["approved_for_load"] is False
+    assert "authorization" not in segundo
+    assert "cita_informe" not in segundo
+    assert segundo["license_verification"] == "partial"
+    assert segundo["hash"] != first["hash"]
+    assert segundo["path"] != first["path"]
+    assert (target / "data" / "cpu.json").read_bytes() == contenido_anterior
+    assert (target / "2026-12-06" / "data" / "json" / "cpu.json").is_file()
 
 
 def test_fps_openml_documenta_fuentes_internas(tmp_path: Path) -> None:
@@ -771,6 +839,21 @@ def test_main_conserva_aprobacion_y_cita_de_pcpart(
     tmp_path: Path, monkeypatch
 ) -> None:
     preparar_todas_las_fuentes(tmp_path)
+    # El registro guardado es la autorización explícita de esa huella.
+    fuentes_path = tmp_path / "fuentes.json"
+    payload = json.loads(fuentes_path.read_text(encoding="utf-8"))
+    pcpart = next(
+        record for record in payload["sources"] if record["id"] == "pcpart"
+    )
+    pcpart.update(
+        state="aprobada_academico",
+        approved_for_load=True,
+        authorization=fuentes.PCPART_AUTHORIZATION,
+        cita_informe=fuentes.PCPART_CITATION,
+    )
+    fuentes.write_fuentes_json(
+        fuentes_path, payload["sources"], generated_at=payload["generated_at"]
+    )
     monkeypatch.setattr(
         fuentes, "acquire_all", acquire_all_sin_red(fuentes.acquire_all)
     )
@@ -778,16 +861,14 @@ def test_main_conserva_aprobacion_y_cita_de_pcpart(
 
     assert fuentes.main(["--root", str(tmp_path)]) == 0
 
-    payload = json.loads((tmp_path / "fuentes.json").read_text(encoding="utf-8"))
+    payload = json.loads(fuentes_path.read_text(encoding="utf-8"))
     pcpart = next(
         record for record in payload["sources"] if record["id"] == "pcpart"
     )
     assert pcpart["state"] == "aprobada_academico"
-    assert pcpart["authorization"] == "solo académico, no comercial"
-    assert pcpart["cita_informe"] == (
-        "Dataset público de GitHub (docyx/pc-part-dataset), "
-        "extraído de PCPartPicker"
-    )
+    assert pcpart["approved_for_load"] is True
+    assert pcpart["authorization"] == fuentes.PCPART_AUTHORIZATION
+    assert pcpart["cita_informe"] == fuentes.PCPART_CITATION
     assert snapshot_files(tmp_path) == antes
 
 

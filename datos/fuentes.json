@@ -19,7 +19,7 @@
       "license_url": "https://github.com/docyx/pc-part-dataset/blob/c52a04ca9465c83997ed335f7767b09a2005dd26/LICENSE",
       "license_observed": null,
       "license_observed_url": null,
-      "approved_for_load": false,
+      "approved_for_load": true,
       "hash": "c511079ee1bf8bed322471dcb9254123bb151a316512f4e204313d598053ee55",
       "hash_algorithm": "sha256",
       "hash_scope": "tree",

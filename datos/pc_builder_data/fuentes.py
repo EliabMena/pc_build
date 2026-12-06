@@ -31,6 +31,10 @@ DOWNLOAD_TIMEOUT = 120
 DOWNLOAD_ATTEMPTS = 3
 
 PCPART_COMMIT = "c52a04ca9465c83997ed335f7767b09a2005dd26"
+PCPART_APPROVED_HASH = (
+    "c511079ee1bf8bed322471dcb9254123bb151a316512f4e204313d598053ee55"
+)
+PCPART_AUTHORIZATION = "solo académico, no comercial"
 PCPART_CITATION = (
     "Dataset público de GitHub (docyx/pc-part-dataset), extraído de PCPartPicker"
 )
@@ -44,6 +48,21 @@ BLENDER_QUERY_URL = (
 KAGGLE_URL = "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games"
 SPECS_TPU_URL = "https://huggingface.co/datasets/Jr23xd23/gpu-database"
 DATE_DIR_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-\d{6})?$")
+
+
+@dataclass(frozen=True)
+class Approval:
+    """Autorización explícita del usuario para una huella concreta.
+
+    No verifica la licencia: solo autoriza la carga de esa copia exacta. Una
+    copia con otra huella no hereda esta autorización.
+    """
+
+    fingerprint: str
+    state: str
+    authorization: str
+    cita_informe: str | None = None
+    approved_for_load: bool = True
 
 
 @dataclass(frozen=True)
@@ -65,9 +84,7 @@ class SourceDef:
     notes: str | None = None
     approved_for_load: bool = False
     blocked_reason: str | None = None
-    approval_state: str | None = None
-    authorization: str | None = None
-    cita_informe: str | None = None
+    approval: Approval | None = None
 
 
 SOURCES: tuple[SourceDef, ...] = (
@@ -99,9 +116,12 @@ SOURCES: tuple[SourceDef, ...] = (
             "del repositorio. No se ejecuta el scraper."
         ),
         approved_for_load=False,
-        approval_state="aprobada_academico",
-        authorization="solo académico, no comercial",
-        cita_informe=PCPART_CITATION,
+        approval=Approval(
+            fingerprint=PCPART_APPROVED_HASH,
+            state="aprobada_academico",
+            authorization=PCPART_AUTHORIZATION,
+            cita_informe=PCPART_CITATION,
+        ),
     ),
     SourceDef(
         id="fps-openml",
@@ -542,16 +562,14 @@ def run_git(args: Sequence[str], cwd: Path) -> str:
 def _base_record(
     source: SourceDef, target: Path, root: Path, registered_at: str
 ) -> dict:
-    if source.approval_state:
-        state = source.approval_state
-    elif source.mode == "blocked":
+    if source.mode == "blocked":
         state = "bloqueada"
     elif source.mode == "manual":
         state = "pendiente_manual"
     else:
         state = "pendiente"
 
-    record = {
+    return {
         "id": source.id,
         "name": source.name,
         "state": state,
@@ -576,10 +594,45 @@ def _base_record(
         "notes": source.notes,
         "reason": source.blocked_reason,
     }
-    if source.authorization is not None:
-        record["authorization"] = source.authorization
-    if source.cita_informe is not None:
-        record["cita_informe"] = source.cita_informe
+
+
+def _apply_approval(
+    record: dict,
+    source: SourceDef,
+    digest: str | None,
+    previous: dict | None,
+) -> dict:
+    """Autoriza solo la huella aprobada explícitamente por el usuario.
+
+    Una versión con otra huella queda sin aprobar y exige una nueva
+    autorización. La licencia no cambia: la autorización académica no convierte
+    los términos del origen en una licencia verificada.
+    """
+
+    if record.get("state") != "congelada":
+        return record
+
+    approval = source.approval
+    if approval is not None and digest == approval.fingerprint:
+        record["state"] = approval.state
+        record["approved_for_load"] = approval.approved_for_load
+        record["authorization"] = approval.authorization
+        if approval.cita_informe is not None:
+            record["cita_informe"] = approval.cita_informe
+        return record
+
+    if (
+        digest is not None
+        and previous is not None
+        and previous.get("hash") == digest
+        and previous.get("approved_for_load") is True
+        and previous.get("authorization")
+    ):
+        record["state"] = previous.get("state") or record["state"]
+        record["approved_for_load"] = True
+        record["authorization"] = previous["authorization"]
+        if previous.get("cita_informe") is not None:
+            record["cita_informe"] = previous["cita_informe"]
     return record
 
 
@@ -855,7 +908,7 @@ def acquire_source(
     if definition.mode == "blocked":
         return record
     if definition.mode == "manual":
-        return _acquire_manual(
+        result = _acquire_manual(
             definition,
             target,
             root_path,
@@ -865,6 +918,7 @@ def acquire_source(
             license_reader=license_reader,
             now=now,
         )
+        return _apply_approval(result, definition, result.get("hash"), previous)
 
     existing = find_existing_copy(definition, target, root_path, previous)
     if (
@@ -889,14 +943,14 @@ def acquire_source(
                 "no se descargó ni modificó. Use --update para reemplazarla.",
             )
         record.update(
-            state=definition.approval_state or "congelada",
+            state="congelada",
             downloaded_at=record.get("downloaded_at") or copy_timestamp(existing),
             hash=digest,
             hash_scope=scope,
             path=existing.relative_to(root_path).as_posix(),
             reason=None,
         )
-        return record
+        return _apply_approval(record, definition, digest, previous)
 
     staging = Path(tempfile.mkdtemp(prefix=f".{definition.id}-", dir=congelado))
     try:
@@ -933,14 +987,14 @@ def acquire_source(
         raise
 
     record.update(
-        state=definition.approval_state or "congelada",
+        state="congelada",
         downloaded_at=run_at,
         hash=digest,
         hash_scope=scope,
         path=destination.relative_to(root_path).as_posix(),
         reason=None,
     )
-    return record
+    return _apply_approval(record, definition, digest, previous)
 
 
 def acquire_all(
