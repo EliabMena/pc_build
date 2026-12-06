@@ -20,7 +20,7 @@ Anexo: `anexo-A-modelos-3d.md` (aplica a 1.7 y Fase 4).
 | 1.1 | `1.1-adquisicion-fuentes.md` | Adquisición y congelado de fuentes | 0.1 |
 | 1.2 | `1.2-auditoria-campos-compatibilidad.md` | Auditoría de campos de compatibilidad | 1.1 |
 | 1.3 | `1.3-normalizacion-nombres.md` | Normalización de nombres | 1.1 |
-| 1.4 | `1.4-modelo-datos-migraciones.md` | Modelo de datos y migraciones | 0.2 |
+| 1.4 | `1.4-modelo-datos-migraciones.md` | Modelo de datos y migraciones | 0.2, 1.2 |
 | 1.5 | `1.5-carga-catalogo.md` | Carga del catálogo | 1.2, 1.3, 1.4 |
 | 1.6 | `1.6-carga-benchmarks-puntajes.md` | Carga de benchmarks y puntajes | 1.3, 1.4 |
 | 1.7 | `1.7-asignacion-model-key.md` | Asignación de modelo 3D (`model_key`) | 1.5 |
