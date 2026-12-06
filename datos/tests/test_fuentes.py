@@ -89,12 +89,48 @@ def test_pcpart_fija_commit_y_no_ejecuta_scraper(tmp_path: Path) -> None:
         source, tmp_path, git_runner=fake_git, now=now_fijo
     )
 
-    assert record["state"] == "congelada"
+    assert record["state"] == "aprobada_academico"
     assert record["commit"] == fuentes.PCPART_COMMIT
     assert record["hash_scope"] == "tree"
+    assert record["cita_informe"] == (
+        "Dataset público de GitHub (docyx/pc-part-dataset), "
+        "extraído de PCPartPicker"
+    )
+    assert "no comercial" in " ".join(record["license_obligations"])
+    assert "PCPartPicker" in record["license_detail"]
+    assert "mayo de 2024" in record["notes"]
     assert (tmp_path / "congelado" / "pcpart" / "data" / "json" / "cpu.json").is_file()
     assert all(call[0] in {"init", "remote", "fetch", "checkout", "rev-parse"} for call in calls)
     assert not any("npm" in call or "scrape" in call for call in calls)
+
+
+def test_pcpart_reejecutado_conserva_aprobacion_y_cita(tmp_path: Path) -> None:
+    source = fuentes.get_source("pcpart")
+    target = tmp_path / "congelado" / "pcpart"
+    (target / "data").mkdir(parents=True)
+    (target / "data" / "cpu.json").write_text("[]", encoding="utf-8")
+
+    def prohibido_git(args, cwd) -> str:
+        raise AssertionError(f"No debía ejecutar git: {args}")
+
+    first = fuentes.acquire_source(
+        source, tmp_path, git_runner=prohibido_git, now=now_fijo
+    )
+    assert first["state"] == "aprobada_academico"
+    registrar([first], tmp_path)
+
+    segundo = fuentes.acquire_source(
+        source, tmp_path, git_runner=prohibido_git, now=now_fijo
+    )
+
+    assert segundo["state"] == "aprobada_academico"
+    assert segundo["cita_informe"] == (
+        "Dataset público de GitHub (docyx/pc-part-dataset), "
+        "extraído de PCPartPicker"
+    )
+    assert segundo["authorization"] == "solo académico, no comercial"
+    assert segundo["hash"] == first["hash"]
+    assert segundo["hash"] == fuentes.sha256_tree(target)
 
 
 def test_fps_openml_documenta_fuentes_internas(tmp_path: Path) -> None:
@@ -728,6 +764,30 @@ def test_main_no_reescribe_ni_hace_red_si_no_hay_cambios(
 
     assert fuentes.main(["--root", str(tmp_path)]) == 0
 
+    assert snapshot_files(tmp_path) == antes
+
+
+def test_main_conserva_aprobacion_y_cita_de_pcpart(
+    tmp_path: Path, monkeypatch
+) -> None:
+    preparar_todas_las_fuentes(tmp_path)
+    monkeypatch.setattr(
+        fuentes, "acquire_all", acquire_all_sin_red(fuentes.acquire_all)
+    )
+    antes = snapshot_files(tmp_path)
+
+    assert fuentes.main(["--root", str(tmp_path)]) == 0
+
+    payload = json.loads((tmp_path / "fuentes.json").read_text(encoding="utf-8"))
+    pcpart = next(
+        record for record in payload["sources"] if record["id"] == "pcpart"
+    )
+    assert pcpart["state"] == "aprobada_academico"
+    assert pcpart["authorization"] == "solo académico, no comercial"
+    assert pcpart["cita_informe"] == (
+        "Dataset público de GitHub (docyx/pc-part-dataset), "
+        "extraído de PCPartPicker"
+    )
     assert snapshot_files(tmp_path) == antes
 
 

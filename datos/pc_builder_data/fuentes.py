@@ -31,6 +31,9 @@ DOWNLOAD_TIMEOUT = 120
 DOWNLOAD_ATTEMPTS = 3
 
 PCPART_COMMIT = "c52a04ca9465c83997ed335f7767b09a2005dd26"
+PCPART_CITATION = (
+    "Dataset público de GitHub (docyx/pc-part-dataset), extraído de PCPartPicker"
+)
 OPENML_METADATA_44992 = "https://www.openml.org/api/v1/json/data/44992"
 OPENML_METADATA_42737 = "https://www.openml.org/api/v1/json/data/42737"
 BLENDER_QUERY_URL = (
@@ -62,6 +65,9 @@ class SourceDef:
     notes: str | None = None
     approved_for_load: bool = False
     blocked_reason: str | None = None
+    approval_state: str | None = None
+    authorization: str | None = None
+    cita_informe: str | None = None
 
 
 SOURCES: tuple[SourceDef, ...] = (
@@ -74,24 +80,28 @@ SOURCES: tuple[SourceDef, ...] = (
         license_verification="partial",
         license_obligations=(
             "incluir el aviso de copyright y el permiso de la licencia MIT",
+            "uso solo académico, no comercial",
         ),
         mode="download",
         commit=PCPART_COMMIT,
         version="2025-07-23",
         license_detail=(
-            "El repositorio declara MIT para el código. El README indica que los "
-            "datos se obtuvieron de PCPartPicker; los términos de PCPartPicker no "
-            "están verificados."
+            "El scraper del repositorio declara MIT; los datos se obtuvieron de "
+            "PCPartPicker y quedan sujetos a sus términos propios, que restringen "
+            "la recolección. Aprobados solo para uso académico, no comercial."
         ),
         license_url=(
             "https://github.com/docyx/pc-part-dataset/blob/"
             f"{PCPART_COMMIT}/LICENSE"
         ),
         notes=(
-            "Se copia data/ y los documentos del repositorio. No se ejecuta el "
-            "scraper."
+            "Desactualizado desde mayo de 2024. Se copia data/ y los documentos "
+            "del repositorio. No se ejecuta el scraper."
         ),
         approved_for_load=False,
+        approval_state="aprobada_academico",
+        authorization="solo académico, no comercial",
+        cita_informe=PCPART_CITATION,
     ),
     SourceDef(
         id="fps-openml",
@@ -194,6 +204,7 @@ STATE_LABELS = {
     "pendiente_manual": "pendiente de descarga manual",
     "pendiente": "pendiente",
     "bloqueada": "bloqueada",
+    "aprobada_academico": "aprobada (solo académico, no comercial)",
     "error": "error",
 }
 
@@ -531,14 +542,16 @@ def run_git(args: Sequence[str], cwd: Path) -> str:
 def _base_record(
     source: SourceDef, target: Path, root: Path, registered_at: str
 ) -> dict:
-    if source.mode == "blocked":
+    if source.approval_state:
+        state = source.approval_state
+    elif source.mode == "blocked":
         state = "bloqueada"
     elif source.mode == "manual":
         state = "pendiente_manual"
     else:
         state = "pendiente"
 
-    return {
+    record = {
         "id": source.id,
         "name": source.name,
         "state": state,
@@ -563,6 +576,11 @@ def _base_record(
         "notes": source.notes,
         "reason": source.blocked_reason,
     }
+    if source.authorization is not None:
+        record["authorization"] = source.authorization
+    if source.cita_informe is not None:
+        record["cita_informe"] = source.cita_informe
+    return record
 
 
 def describe_source(
@@ -871,7 +889,7 @@ def acquire_source(
                 "no se descargó ni modificó. Use --update para reemplazarla.",
             )
         record.update(
-            state="congelada",
+            state=definition.approval_state or "congelada",
             downloaded_at=record.get("downloaded_at") or copy_timestamp(existing),
             hash=digest,
             hash_scope=scope,
@@ -915,7 +933,7 @@ def acquire_source(
         raise
 
     record.update(
-        state="congelada",
+        state=definition.approval_state or "congelada",
         downloaded_at=run_at,
         hash=digest,
         hash_scope=scope,
