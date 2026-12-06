@@ -1,6 +1,6 @@
 use std::{env, net::SocketAddr, process::ExitCode, time::Duration};
 
-use pc_builder_api::app;
+use pc_builder_api::{MIGRATOR, app};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::{error, info};
@@ -37,6 +37,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .acquire_timeout(Duration::from_secs(3))
         .connect(&database_url)
         .await?;
+
+    MIGRATOR.run(&db).await?;
+    info!("migraciones aplicadas");
 
     let listener = TcpListener::bind(address).await?;
     info!(%address, "API escuchando");
