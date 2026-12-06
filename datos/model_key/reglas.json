@@ -1,0 +1,104 @@
+{
+  "schema": "1.7",
+  "version": 2,
+  "rules": [
+    {
+      "category": "motherboard",
+      "priority": 10,
+      "condition": { "brand": ["asus"] },
+      "model_key": "mobo_asus",
+      "notes": "Placa ASUS: modelo de su marca."
+    },
+    {
+      "category": "motherboard",
+      "priority": 20,
+      "condition": { "brand": ["msi"] },
+      "model_key": "mobo_msi",
+      "notes": "Placa MSI: modelo de su marca."
+    },
+    {
+      "category": "cpu",
+      "priority": 10,
+      "condition": { "brand": ["amd"] },
+      "model_key": "cpu_amd",
+      "notes": "CPU AMD: modelo de su fabricante."
+    },
+    {
+      "category": "cpu",
+      "priority": 20,
+      "condition": { "brand": ["intel"] },
+      "model_key": "cpu_intel",
+      "notes": "CPU Intel: modelo de su fabricante."
+    },
+    {
+      "category": "gpu",
+      "priority": 10,
+      "condition": { "chip_manufacturer": ["nvidia"] },
+      "model_key": "gpu_nvidia",
+      "notes": "GPU con chip NVIDIA; la ensambladora no decide el modelo."
+    },
+    {
+      "category": "gpu",
+      "priority": 20,
+      "condition": { "chip_manufacturer": ["amd"] },
+      "model_key": "gpu_amd",
+      "notes": "GPU con chip AMD; la ensambladora no decide el modelo."
+    },
+    {
+      "category": "memory",
+      "priority": 10,
+      "condition": { "lighting": true },
+      "model_key": "ram_rgb",
+      "notes": "RAM con iluminación declarada: modelo con RGB."
+    },
+    {
+      "category": "memory",
+      "priority": 20,
+      "condition": { "lighting": false },
+      "model_key": "ram_norgb",
+      "notes": "RAM con iluminación declarada como ausente: modelo sin RGB."
+    },
+    {
+      "category": "cooler",
+      "priority": 10,
+      "condition": { "cooler_type": ["liquid"] },
+      "model_key": "cooler_liquid",
+      "notes": "Cooler líquido declarado: modelo con radiador."
+    },
+    {
+      "category": "cooler",
+      "priority": 20,
+      "condition": { "cooler_type": ["air"] },
+      "model_key": "cooler_air",
+      "notes": "Cooler de aire declarado: modelo de aire."
+    },
+    {
+      "category": "psu",
+      "priority": 10,
+      "condition": {},
+      "model_key": "psu_generic",
+      "notes": "Siempre genérica: no hay variantes de fuente en el paquete."
+    },
+    {
+      "category": "case",
+      "priority": 10,
+      "condition": {},
+      "model_key": "case_midtower",
+      "notes": "Siempre genérico: no hay variantes de gabinete en el paquete."
+    },
+    {
+      "category": "storage",
+      "priority": 10,
+      "condition": { "interface": ["nvme"], "form_factor": ["m2"] },
+      "model_key": "ssd_m2_nvme",
+      "notes": "M.2 NVMe: modelo M.2 del paquete. Solo coincidencia exacta; M.2 SATA no tiene modelo equivalente."
+    },
+    {
+      "category": "storage",
+      "priority": 20,
+      "condition": { "interface": ["sata"], "form_factor": ["2.5"] },
+      "model_key": "ssd_sata_25",
+      "notes": "SATA 2.5\": modelo SATA 2.5\". HDD 3.5\" y otros formatos no tienen modelo equivalente."
+    }
+  ]
+}
