@@ -8,11 +8,11 @@
 mod model;
 mod store;
 
-pub(crate) use model::normalize_public_id;
 pub use model::{
     ComponentLineInput, Configuration, ConfigurationComponent, ConfigurationSummary,
     CreateConfiguration, MissingComponent,
 };
+pub(crate) use model::{NewLine, normalize_public_id};
 
 use axum::{
     Json, Router,

@@ -3,9 +3,11 @@
 //! Incluye las migraciones del esquema (spec 1.4), el esqueleto del servicio
 //! (spec 2.1): `GET /health` con el estado de PostgreSQL, errores uniformes,
 //! contrato OpenAPI con documentación navegable, registro por petición y
-//! límite de peticiones por origen; y el catálogo (spec 2.2).
+//! límite de peticiones por origen; el catálogo (spec 2.2), las
+//! configuraciones (spec 2.3) y el validador de compatibilidad (spec 2.4).
 
 pub mod catalog;
+pub mod compatibility;
 pub mod config;
 pub mod configurations;
 pub mod docs;
@@ -53,6 +55,7 @@ pub fn app_with(db: PgPool, config: Config) -> Result<Router, config::ConfigErro
         .route("/health", get(health::health))
         .merge(catalog::router())
         .merge(configurations::router())
+        .merge(compatibility::router())
         .merge(docs::router::<AppState>())
         .fallback(error::not_found)
         .method_not_allowed_fallback(error::method_not_allowed);

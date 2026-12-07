@@ -28,7 +28,9 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::catalog::detail,
         crate::configurations::create,
         crate::configurations::detail,
-        crate::configurations::duplicate
+        crate::configurations::duplicate,
+        crate::compatibility::check,
+        crate::compatibility::check_saved
     ),
     components(schemas(
         crate::error::ErrorBody,
@@ -52,7 +54,14 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::configurations::Configuration,
         crate::configurations::ConfigurationComponent,
         crate::configurations::ConfigurationSummary,
-        crate::configurations::MissingComponent
+        crate::configurations::MissingComponent,
+        crate::compatibility::CompatibilityRequest,
+        crate::compatibility::CompatibilityReport,
+        crate::compatibility::CompatibilityResult,
+        crate::compatibility::CompatibilityMeasurements,
+        crate::compatibility::ComponentRef,
+        crate::compatibility::Severity,
+        crate::compatibility::OverallStatus
     )),
     modifiers(&SinLicencia)
 )]
@@ -325,6 +334,35 @@ mod tests {
             rate_limited["headers"]["Retry-After"].is_object(),
             "el contrato debe documentar la cabecera Retry-After"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn el_contrato_documenta_el_validador_de_compatibilidad() -> Result<(), Box<dyn Error>> {
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+
+        assert!(
+            document["paths"]["/compatibility"]["post"].is_object(),
+            "el contrato debe documentar POST /compatibility"
+        );
+        assert!(
+            document["paths"]["/configurations/{public_id}/compatibility"]["get"].is_object(),
+            "el contrato debe documentar la validación de una configuración guardada"
+        );
+        for schema in [
+            "CompatibilityRequest",
+            "CompatibilityReport",
+            "CompatibilityResult",
+            "CompatibilityMeasurements",
+            "ComponentRef",
+            "Severity",
+            "OverallStatus",
+        ] {
+            assert!(
+                document["components"]["schemas"][schema].is_object(),
+                "el contrato debe incluir el esquema {schema}"
+            );
+        }
         Ok(())
     }
 

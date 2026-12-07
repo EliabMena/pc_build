@@ -6,6 +6,108 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/compatibility": {
+      "post": {
+        "tags": [
+          "compatibilidad"
+        ],
+        "summary": "Valida una configuración completa o parcial",
+        "description": "Evalúa las piezas indicadas y devuelve un resultado por regla con su gravedad, las piezas involucradas y una explicación en español. Un dato faltante produce un resultado no verificable; nunca se supone compatible.",
+        "operationId": "check_compatibility",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompatibilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Informe de compatibilidad",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatibilityReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON sintácticamente inválido o configuración no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera el tamaño máximo que acepta la API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El cuerpo no se envió como JSON (falta o no es application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al evaluar la configuración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/components": {
       "get": {
         "tags": [
@@ -451,6 +553,89 @@
         }
       }
     },
+    "/configurations/{public_id}/compatibility": {
+      "get": {
+        "tags": [
+          "compatibilidad"
+        ],
+        "summary": "Valida una configuración compartida",
+        "description": "Evalúa las piezas de una configuración guardada y devuelve el mismo informe que la validación en vivo. Es pública y de solo lectura.",
+        "operationId": "check_saved_compatibility",
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "description": "Identificador público de la configuración",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Informe de compatibilidad",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatibilityReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enlace no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La configuración no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al evaluar la configuración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/configurations/{public_id}/duplicate": {
       "post": {
         "tags": [
@@ -651,6 +836,113 @@
           "storage"
         ]
       },
+      "CompatibilityMeasurements": {
+        "type": "object",
+        "description": "Medidas que el visor 3D necesita para mostrar la configuración.",
+        "properties": {
+          "gpu_clearance_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Holgura entre la GPU y el máximo del gabinete, en mm. Negativa si la\nGPU no cabe; `null` si falta alguna de las dos medidas."
+          },
+          "psu_margin_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Margen entre la potencia de la fuente y el consumo estimado, en W.\nNegativo si la fuente no alcanza; `null` si falta algún dato."
+          }
+        }
+      },
+      "CompatibilityReport": {
+        "type": "object",
+        "description": "Informe completo del validador.",
+        "required": [
+          "status",
+          "results",
+          "measurements"
+        ],
+        "properties": {
+          "measurements": {
+            "$ref": "#/components/schemas/CompatibilityMeasurements",
+            "description": "Medidas relevantes para el visor 3D."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompatibilityResult"
+            },
+            "description": "Resultados de las reglas aplicables, en orden de regla."
+          },
+          "status": {
+            "$ref": "#/components/schemas/OverallStatus",
+            "description": "Estado global de la configuración."
+          }
+        }
+      },
+      "CompatibilityRequest": {
+        "type": "object",
+        "description": "Cuerpo para validar una configuración sin guardarla.",
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLineInput"
+            },
+            "description": "Piezas elegidas; puede ser una configuración parcial o vacía."
+          }
+        }
+      },
+      "CompatibilityResult": {
+        "type": "object",
+        "description": "Resultado de una regla del validador.",
+        "required": [
+          "rule",
+          "code",
+          "severity",
+          "components",
+          "message",
+          "missing_data"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código estable de la comprobación, para clientes y pruebas."
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentRef"
+            },
+            "description": "Piezas involucradas en la comprobación."
+          },
+          "message": {
+            "type": "string",
+            "description": "Explicación en lenguaje simple, en español."
+          },
+          "missing_data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Datos que faltan para verificar la regla; vacío si no falta ninguno."
+          },
+          "rule": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de la regla del spec 2.4 (1 a 11).",
+            "minimum": 0
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity",
+            "description": "Gravedad del resultado."
+          }
+        }
+      },
       "ComponentDetail": {
         "type": "object",
         "description": "Detalle completo de una pieza.",
@@ -776,6 +1068,30 @@
             "type": "integer",
             "format": "int64",
             "description": "Total de piezas que cumplen los filtros."
+          }
+        }
+      },
+      "ComponentRef": {
+        "type": "object",
+        "description": "Pieza involucrada en un resultado.",
+        "required": [
+          "category",
+          "component_id",
+          "name"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
           }
         }
       },
@@ -1269,6 +1585,16 @@
           }
         }
       },
+      "OverallStatus": {
+        "type": "string",
+        "description": "Estado global de la configuración.",
+        "enum": [
+          "compatible",
+          "compatible_con_advertencias",
+          "incompatible",
+          "incompleta"
+        ]
+      },
       "PowerConnector": {
         "type": "object",
         "description": "Conector de energía de una GPU o de una fuente.",
@@ -1312,6 +1638,16 @@
             "description": "Potencia en vatios."
           }
         }
+      },
+      "Severity": {
+        "type": "string",
+        "description": "Gravedad de un resultado del validador.",
+        "enum": [
+          "error",
+          "advertencia",
+          "informacion",
+          "no_verificable"
+        ]
       },
       "StorageSpecs": {
         "type": "object",
