@@ -172,6 +172,23 @@ async fn send(app: &Router, request: Request<Body>) -> Result<(StatusCode, Value
     Ok((status, body))
 }
 
+/// Envía una petición y devuelve el estado, el `Content-Type` y el cuerpo sin
+/// interpretarlo, para comprobar rechazos que podrían no ser JSON.
+async fn send_raw(
+    app: &Router,
+    request: Request<Body>,
+) -> Result<(StatusCode, Option<String>, Vec<u8>), Box<dyn Error>> {
+    let response = app.clone().oneshot(request).await?;
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let bytes = to_bytes(response.into_body(), 8 << 20).await?;
+    Ok((status, content_type, bytes.to_vec()))
+}
+
 async fn get(app: &Router, uri: &str) -> Result<(StatusCode, Value), Box<dyn Error>> {
     send(app, request(Method::GET, uri)?).await
 }
@@ -914,6 +931,85 @@ async fn los_cuerpos_invalidos_responden_en_espanol_sin_detalle_tecnico()
 }
 
 #[tokio::test]
+async fn el_cuerpo_demasiado_grande_responde_error_uniforme_en_espanol()
+-> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone())?;
+
+    // Supera el límite predeterminado de 2 MB de Axum antes de interpretar el
+    // JSON; el rechazo debe mantener el mismo cuerpo de error que el resto.
+    let body = format!(
+        "{{\"components\":[],\"relleno\":\"{}\"}}",
+        "a".repeat(3 * 1024 * 1024)
+    );
+
+    let cases = [
+        (
+            Some("application/json"),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "payload_too_large",
+        ),
+        (
+            Some("text/plain"),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+        ),
+        (
+            None,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+        ),
+    ];
+
+    for (content_type, expected_status, expected_code) in cases {
+        let (status, response_type, bytes) = send_raw(&app, raw_post(content_type, &body)?).await?;
+
+        assert_eq!(
+            status, expected_status,
+            "{content_type:?}: el cuerpo grande debe rechazarse con el código HTTP esperado"
+        );
+        assert_eq!(
+            response_type.as_deref(),
+            Some("application/json"),
+            "{content_type:?}: el rechazo debe usar el cuerpo uniforme JSON"
+        );
+
+        let parsed: Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(
+            parsed["code"], expected_code,
+            "{content_type:?}: código estable del rechazo"
+        );
+        let message = parsed["message"]
+            .as_str()
+            .ok_or("el error uniforme debe incluir un mensaje")?;
+        assert!(
+            ["cuerpo", "campos"]
+                .iter()
+                .any(|word| message.contains(word)),
+            "{content_type:?}: el mensaje debe estar en español: {message}"
+        );
+        for technical in [
+            "Failed",
+            "length limit",
+            "buffer",
+            "Bytes",
+            "DefaultBodyLimit",
+            "exceeded",
+        ] {
+            assert!(
+                !message.contains(technical),
+                "{content_type:?}: el mensaje no debe exponer detalle técnico ({technical}): {message}"
+            );
+        }
+    }
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn el_contrato_publica_las_configuraciones() -> Result<(), Box<dyn Error>> {
     let Some(db) = TestDb::open().await? else {
         return Ok(());
@@ -937,6 +1033,10 @@ async fn el_contrato_publica_las_configuraciones() -> Result<(), Box<dyn Error>>
     assert!(
         responses["422"].is_object(),
         "el contrato debe documentar el JSON con tipos incorrectos"
+    );
+    assert!(
+        responses["413"].is_object(),
+        "el contrato debe documentar el cuerpo que supera el tamaño permitido"
     );
 
     db.close().await?;

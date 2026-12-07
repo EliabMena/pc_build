@@ -626,6 +626,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
             415: {
                 headers: {

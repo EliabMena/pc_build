@@ -55,6 +55,11 @@ pub fn router() -> Router<AppState> {
             body = ErrorBody
         ),
         (
+            status = 413,
+            description = "El cuerpo supera el tamaño máximo que acepta la API",
+            body = ErrorBody
+        ),
+        (
             status = 415,
             description = "El cuerpo no se envió como JSON (falta o no es application/json)",
             body = ErrorBody

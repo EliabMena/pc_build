@@ -305,6 +305,16 @@
               }
             }
           },
+          "413": {
+            "description": "El cuerpo supera el tamaño máximo que acepta la API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "415": {
             "description": "El cuerpo no se envió como JSON (falta o no es application/json)",
             "content": {
