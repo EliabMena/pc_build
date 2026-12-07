@@ -1,11 +1,10 @@
-/** Forma mínima de `GET /health` (el contrato real llega en el spec 2.1). */
-export interface HealthResponse {
-  status: string
-  database: string
-}
+import type { components } from './api/schema'
+
+/** Respuesta de `GET /health` según el contrato publicado por la API. */
+export type HealthResponse = components['schemas']['Health']
 
 /** Indica si la API respondió y su base de datos está disponible. */
-export function isApiConnected(body: unknown): boolean {
+export function isApiConnected(body: unknown): body is HealthResponse {
   if (typeof body !== 'object' || body === null) {
     return false
   }
