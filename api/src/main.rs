@@ -1,6 +1,6 @@
-use std::{env, net::SocketAddr, process::ExitCode, time::Duration};
+use std::{env, net::SocketAddr, process::ExitCode, sync::Arc, time::Duration};
 
-use pc_builder_api::{Config, MIGRATOR, app_with};
+use pc_builder_api::{Config, MIGRATOR, app_with_model, fps};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::{error, info};
@@ -32,6 +32,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     let address = SocketAddr::from(([0, 0, 0, 0], port));
     let config = Config::from_env()?;
+    let fps_model = fps::load_from_env()?;
+    match &fps_model {
+        Some(model) => info!(
+            version = model.artifact_version(),
+            celdas = model.cells().len(),
+            "modelo de FPS cargado"
+        ),
+        None => info!("modelo de FPS no configurado; la API arranca sin estimaciones"),
+    }
 
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -47,7 +56,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     axum::serve(
         listener,
-        app_with(db, config)?.into_make_service_with_connect_info::<SocketAddr>(),
+        app_with_model(db, config, fps_model.map(Arc::new))?
+            .into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(shutdown_signal())
     .await?;

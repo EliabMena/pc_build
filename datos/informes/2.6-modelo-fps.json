@@ -1,0 +1,171 @@
+{
+  "artifacts": {
+    "model": "modelo_fps.json"
+  },
+  "contract": {
+    "api_loader": "implementado en api/src/fps (spec 2.6); el endpoint de simulación y su ruta quedan para 2.7",
+    "consumer": "API Rust",
+    "direct_data": "fps_benchmarks (spec 1.6)",
+    "format": "JSON, celdas como lista de objetos",
+    "requires": [
+      "ruta del archivo configurable por variable de entorno (FPS_MODEL_PATH)",
+      "consulta a fps_benchmarks para el dato directo",
+      "la web no calcula FPS: solo muestra la respuesta de la API"
+    ]
+  },
+  "evaluation": {
+    "calibration": {
+      "cpu_model": {
+        "n": 1152,
+        "ratio_p10": 0.8813,
+        "ratio_p90": 1.0335,
+        "source": "calibration_gpus"
+      },
+      "extrapolation": {
+        "n": 52,
+        "ratio_p10": 1.0,
+        "ratio_p90": 1.2852,
+        "source": "calibration_gpus"
+      },
+      "gpu_model": {
+        "n": 3869,
+        "ratio_p10": 0.7816,
+        "ratio_p90": 1.2528,
+        "source": "calibration_gpus"
+      }
+    },
+    "cpu_model": {
+      "coverage_out_of_sample": true,
+      "mape": 0.152,
+      "median_ape": 0.1432,
+      "n": 1728,
+      "observed_ratio_p10": 0.8818,
+      "observed_ratio_p90": 1.3477,
+      "p90_ape": 0.258,
+      "within_range": 0.2546
+    },
+    "extrapolation": {
+      "coverage_out_of_sample": true,
+      "mape": 0.1988,
+      "median_ape": 0.2035,
+      "n": 104,
+      "observed_ratio_p10": 1.0076,
+      "observed_ratio_p90": 1.6674,
+      "p90_ape": 0.4003,
+      "within_range": 0.4327
+    },
+    "gpu_model": {
+      "coverage_out_of_sample": true,
+      "mape": 0.3054,
+      "median_ape": 0.3131,
+      "n": 3234,
+      "observed_ratio_p10": 0.7105,
+      "observed_ratio_p90": 1.6005,
+      "p90_ape": 0.4304,
+      "within_range": 0.1985
+    },
+    "holdout": {
+      "calibration_count": 4,
+      "calibration_gpu_ids": [
+        20061,
+        20213,
+        20397,
+        20671
+      ],
+      "evaluation_count": 3,
+      "evaluation_gpu_ids": [
+        20149,
+        20294,
+        20542
+      ],
+      "every": 5,
+      "train_gpus": 104,
+      "unseen_count": 7
+    },
+    "notes": [
+      "Las GPUs de `unseen_gpus` se excluyen por completo del entrenamiento: no aportan a ninguna celda ni pendiente.",
+      "El rango p10-p90 se calibra solo con las GPUs de `role=calibration`; la cobertura y el MAPE se miden en las GPUs disjuntas de `role=evaluation`.",
+      "La cobertura es fuera de muestra respecto de entrenamiento y calibración, pero no es una muestra externa: es un holdout del mismo dataset.",
+      "El modelo publicado se reajusta con todas las GPUs después de medir; la cobertura reportada corresponde al modelo entrenado sin las GPUs apartadas."
+    ],
+    "unseen_gpus": [
+      {
+        "component_id": 20061,
+        "name": "GeForce GTX 1660 SUPER",
+        "role": "calibration",
+        "score": 682.94
+      },
+      {
+        "component_id": 20149,
+        "name": "GeForce GTX 1080 Ti",
+        "role": "evaluation",
+        "score": 469.31
+      },
+      {
+        "component_id": 20213,
+        "name": "GeForce RTX 3070 Ti",
+        "role": "calibration",
+        "score": 3661.54
+      },
+      {
+        "component_id": 20294,
+        "name": "GeForce RTX 2060 SUPER",
+        "role": "evaluation",
+        "score": 2122.38
+      },
+      {
+        "component_id": 20397,
+        "name": "GeForce GTX 1080",
+        "role": "calibration",
+        "score": 563.23
+      },
+      {
+        "component_id": 20542,
+        "name": "Radeon RX 5700 XT",
+        "role": "evaluation",
+        "score": 641.27
+      },
+      {
+        "component_id": 20671,
+        "name": "GeForce RTX 2070",
+        "role": "calibration",
+        "score": 2141.67
+      }
+    ]
+  },
+  "method": {
+    "bottleneck": "Compara la mejora de FPS al subir la GPU o la CPU al máximo puntaje observado en la celda; empate con margen relativo 0.10 y piso 0.05.",
+    "evaluation": "Holdout por GPU en dos subconjuntos disjuntos: calibración fija p10-p90 y evaluación mide MAPE y cobertura. Ninguno entra al entrenamiento. La cobertura no es una muestra externa: es un holdout del mismo dataset.",
+    "fitting": "Regresión lineal log-log con scikit-learn (LinearRegression); el modelo CPU usa la misma regresión sobre datos centrados por celda (efectos fijos).",
+    "model": "Los puntajes de rendimiento de 1.6 son la variable del modelo. No se usan especificaciones de pieza como sustituto porque no son comparables entre fabricantes sin inventar equivalencias.",
+    "priority": [
+      "dato directo del dataset (promedio si hay varios)",
+      "modelo desde puntajes de rendimiento",
+      "extrapolación desde GPU similar por puntaje",
+      "sin datos suficientes"
+    ],
+    "range": "Dato directo: mínimo y máximo observados. Modelo: cociente real/estimado p10-p90 calibrado con las GPUs de calibración (no vistas al entrenar). La cobertura se mide en las GPUs de evaluación, disjuntas de las de calibración y del entrenamiento. Extrapolación: el mismo criterio sobre las extrapolaciones medidas."
+  },
+  "notes": [
+    "Los puntajes de Blender son orientativos (miden render, no juegos); el error real se documenta con las GPUs apartadas.",
+    "La cobertura reportada no es una muestra independiente externa: es la cuota de GPUs de evaluación dentro del rango calibrado con otras GPUs del mismo dataset.",
+    "La cobertura fuera de muestra es baja: se publica junto al MAPE y no se presenta como validación externa.",
+    "Ningún FPS se completa a mano: si falta puntaje o dato directo, la respuesta es 'sin datos suficientes'.",
+    "El proceso se re-ejecuta con los datos ya cargados por 1.6.",
+    "La API carga el artefacto con el cargador de `api/src/fps` (spec 2.6); el endpoint de simulación y su ruta quedan para 2.7."
+  ],
+  "schema": "2.6",
+  "title": "Modelo de estimación de FPS (offline)",
+  "totals": {
+    "cpu_cells": 48,
+    "cpus_with_fps": 19,
+    "direct_exact_cells": 19152,
+    "direct_gpu_cells": 97521,
+    "fps_records": 116845,
+    "gpus_with_fps": 111,
+    "gpus_with_fps_and_score": 39,
+    "modeled_cells": 1222,
+    "scored_cpus": 143,
+    "scored_gpus": 83
+  }
+}

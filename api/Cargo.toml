@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 axum = "=0.8.9"
 serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.156"
 sqlx = { version = "=0.9.1", features = ["runtime-tokio", "tls-none", "postgres"] }
 tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread", "signal", "time"] }
 # Sin la feature `tracing`: la librería registraría la IP de origen en cada 429.
@@ -25,7 +26,6 @@ utoipa = { version = "=6.0.0", features = ["macros"] }
 utoipa-swagger-ui = { version = "=10.0.2", features = ["axum", "vendored"] }
 
 [dev-dependencies]
-serde_json = "=1.0.156"
 tower = { version = "=0.5.3", features = ["util"] }
 
 [lints.rust]

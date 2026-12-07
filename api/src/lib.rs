@@ -4,8 +4,9 @@
 //! (spec 2.1): `GET /health` con el estado de PostgreSQL, errores uniformes,
 //! contrato OpenAPI con documentación navegable, registro por petición y
 //! límite de peticiones por origen; el catálogo (spec 2.2), las
-//! configuraciones (spec 2.3), el validador de compatibilidad (spec 2.4) y el
-//! consumo con fuente recomendada (spec 2.5).
+//! configuraciones (spec 2.3), el validador de compatibilidad (spec 2.4), el
+//! consumo con fuente recomendada (spec 2.5) y la carga del modelo de FPS
+//! precalculado (spec 2.6).
 
 pub mod catalog;
 pub mod compatibility;
@@ -13,6 +14,7 @@ pub mod config;
 pub mod configurations;
 pub mod docs;
 pub mod error;
+pub mod fps;
 pub mod health;
 pub mod migrations;
 mod rate_limit;
@@ -21,24 +23,43 @@ mod request_log;
 pub use config::Config;
 pub use migrations::MIGRATOR;
 
+use std::sync::Arc;
+
 use axum::{Router, routing::get};
 use sqlx::PgPool;
+
+use fps::FpsModel;
 
 /// Estado compartido por los manejadores HTTP.
 #[derive(Clone)]
 pub struct AppState {
     db: PgPool,
+    fps_model: Option<Arc<FpsModel>>,
 }
 
 impl AppState {
     /// Crea el estado compartido con el grupo de conexiones.
     pub fn new(db: PgPool) -> Self {
-        Self { db }
+        Self {
+            db,
+            fps_model: None,
+        }
+    }
+
+    /// Agrega el modelo de FPS cargado, si está configurado.
+    pub fn with_fps_model(mut self, fps_model: Arc<FpsModel>) -> Self {
+        self.fps_model = Some(fps_model);
+        self
     }
 
     /// Grupo de conexiones a PostgreSQL.
     pub fn db(&self) -> &PgPool {
         &self.db
+    }
+
+    /// Modelo de FPS validado; `None` si no está configurado.
+    pub fn fps_model(&self) -> Option<&FpsModel> {
+        self.fps_model.as_deref()
     }
 }
 
@@ -52,6 +73,18 @@ pub fn app(db: PgPool) -> Result<Router, config::ConfigError> {
 /// El límite de peticiones se aplica por origen; el registro por petición
 /// queda por fuera para que también registre los rechazos del limitador.
 pub fn app_with(db: PgPool, config: Config) -> Result<Router, config::ConfigError> {
+    app_with_model(db, config, None)
+}
+
+/// Construye el enrutador con una configuración explícita y el modelo de FPS.
+///
+/// El límite de peticiones se aplica por origen; el registro por petición
+/// queda por fuera para que también registre los rechazos del limitador.
+pub fn app_with_model(
+    db: PgPool,
+    config: Config,
+    fps_model: Option<Arc<FpsModel>>,
+) -> Result<Router, config::ConfigError> {
     let router = Router::new()
         .route("/health", get(health::health))
         .merge(catalog::router())
@@ -63,10 +96,15 @@ pub fn app_with(db: PgPool, config: Config) -> Result<Router, config::ConfigErro
 
     let router = rate_limit::apply(router, config)?;
 
+    let state = match fps_model {
+        Some(fps_model) => AppState::new(db).with_fps_model(fps_model),
+        None => AppState::new(db),
+    };
+
     Ok(router
         .layer(axum::middleware::from_fn(error::normalize))
         .layer(axum::middleware::from_fn(request_log::log))
-        .with_state(AppState::new(db)))
+        .with_state(state))
 }
 
 #[cfg(test)]

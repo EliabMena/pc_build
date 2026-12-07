@@ -8,6 +8,7 @@ dependencies = [
     "psycopg[binary]==3.3.9",
     "pyarrow==26.0.1",
     "rapidfuzz==3.14.7",
+    "scikit-learn==1.9.1",
 ]
 
 [dependency-groups]
