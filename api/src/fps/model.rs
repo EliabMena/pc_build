@@ -5,12 +5,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use super::{FpsModelError, SUPPORTED_SCHEMA, SUPPORTED_VERSION};
 
 /// Calidad gráfica de una celda.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Quality {
     /// Calidad baja.
@@ -127,7 +128,7 @@ pub struct Bottleneck {
 }
 
 /// Etiqueta del cuello de botella.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum BottleneckLabel {
     /// La CPU limita.

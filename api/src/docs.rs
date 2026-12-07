@@ -30,7 +30,8 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::configurations::detail,
         crate::configurations::duplicate,
         crate::compatibility::check,
-        crate::compatibility::check_saved
+        crate::compatibility::check_saved,
+        crate::fps::simulate
     ),
     components(schemas(
         crate::error::ErrorBody,
@@ -65,7 +66,16 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::compatibility::PowerConsumption,
         crate::compatibility::ConsumptionPart,
         crate::compatibility::MissingConsumption,
-        crate::compatibility::ConsumptionStatus
+        crate::compatibility::ConsumptionStatus,
+        crate::fps::SimulationRequest,
+        crate::fps::SimulationReport,
+        crate::fps::GameEstimate,
+        crate::fps::FpsRange,
+        crate::fps::SimulationStatus,
+        crate::fps::EstimateOrigin,
+        crate::fps::Confidence,
+        crate::fps::Classification,
+        crate::fps::BottleneckLabel
     )),
     modifiers(&SinLicencia)
 )]
