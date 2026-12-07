@@ -1,11 +1,14 @@
 //! Límite de peticiones por origen (spec 2.1).
 //!
-//! Se aplica con `tower_governor` sobre la IP del origen (`x-forwarded-for`,
-//! `x-real-ip`, `forwarded` o la IP del par). Los topes se pueden ajustar con
-//! `RATE_LIMIT_PER_SECOND` y `RATE_LIMIT_BURST`; cualquier valor inválido cae a
-//! los valores por defecto.
+//! Se aplica con `tower_governor` sobre la IP del par (`ConnectInfo`), no sobre
+//! cabeceras como `x-forwarded-for`, que cualquier cliente puede falsificar.
+//! Detrás de un proxy de confianza el par es el proxy y el límite pasa a ser
+//! global; ese caso requiere un extractor específico cuando exista despliegue.
+//! Los topes se pueden ajustar con `RATE_LIMIT_PER_SECOND` (peticiones por
+//! segundo) y `RATE_LIMIT_BURST`; cualquier valor inválido cae a los valores por
+//! defecto.
 
-use std::env;
+use std::{env, time::Duration};
 
 use axum::{
     Router,
@@ -14,18 +17,20 @@ use axum::{
 };
 use tower_governor::{
     GovernorError, GovernorLayer, governor::GovernorConfigBuilder,
-    key_extractor::SmartIpKeyExtractor,
+    key_extractor::PeerIpKeyExtractor,
 };
 
 use crate::error::ApiError;
 
-/// Peticiones repuestas por segundo y por origen.
+/// Peticiones atendidas por segundo y por origen.
 pub const DEFAULT_PER_SECOND: u64 = 20;
 /// Ráfaga máxima por origen.
 pub const DEFAULT_BURST_SIZE: u32 = 60;
 
 const PER_SECOND_ENV: &str = "RATE_LIMIT_PER_SECOND";
 const BURST_ENV: &str = "RATE_LIMIT_BURST";
+/// Cada cuánto se descartan las claves que ya repusieron su cuota.
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Configuración del límite de peticiones por origen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +73,7 @@ impl RateLimit {
         limits
     }
 
-    /// Peticiones repuestas por segundo.
+    /// Peticiones atendidas por segundo.
     pub const fn per_second(&self) -> u64 {
         self.per_second
     }
@@ -76,6 +81,16 @@ impl RateLimit {
     /// Ráfaga máxima por origen.
     pub const fn burst_size(&self) -> u32 {
         self.burst_size
+    }
+
+    /// Periodo tras el cual `tower_governor` repone una petición.
+    ///
+    /// El limitador repone una petición cada periodo, no `per_second` peticiones
+    /// por segundo, así que el periodo es `1 / per_second`. Un valor imposible
+    /// se satura en un nanosegundo para no desactivar el límite.
+    fn period(&self) -> Duration {
+        let nanos = 1_000_000_000 / self.per_second.max(1);
+        Duration::from_nanos(nanos.max(1))
     }
 
     /// Aplica el límite al enrutador. Con valores inválidos no lo aplica y lo
@@ -91,9 +106,9 @@ impl RateLimit {
         }
 
         let Some(config) = GovernorConfigBuilder::default()
-            .per_second(self.per_second)
+            .period(self.period())
             .burst_size(self.burst_size)
-            .key_extractor(SmartIpKeyExtractor)
+            .key_extractor(PeerIpKeyExtractor)
             .finish()
         else {
             tracing::error!(
@@ -103,6 +118,18 @@ impl RateLimit {
             );
             return router;
         };
+
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let limiter = config.limiter().clone();
+            handle.spawn(async move {
+                loop {
+                    tokio::time::sleep(CLEANUP_INTERVAL).await;
+                    limiter.retain_recent();
+                }
+            });
+        } else {
+            tracing::debug!("sin runtime de Tokio: no se programa la limpieza de claves");
+        }
 
         router.layer(GovernorLayer::new(config).error_handler(rate_limit_response))
     }
@@ -158,6 +185,7 @@ fn rate_limit_response(error: GovernorError) -> Response {
 mod tests {
     use super::{DEFAULT_BURST_SIZE, DEFAULT_PER_SECOND, RateLimit, rate_limit_response};
     use axum::{body::to_bytes, http::StatusCode};
+    use std::time::Duration;
     use tower_governor::GovernorError;
 
     #[test]
@@ -165,6 +193,25 @@ mod tests {
         let limits = RateLimit::default();
         assert_eq!(limits.per_second(), DEFAULT_PER_SECOND);
         assert_eq!(limits.burst_size(), DEFAULT_BURST_SIZE);
+    }
+
+    #[test]
+    fn la_tasa_se_traduce_a_un_periodo_por_peticion() {
+        assert_eq!(
+            RateLimit::new(1, 1).period(),
+            Duration::from_secs(1),
+            "1 petición/s repone una petición cada segundo"
+        );
+        assert_eq!(
+            RateLimit::new(2, 1).period(),
+            Duration::from_millis(500),
+            "2 peticiones/s reponen una cada 500 ms"
+        );
+        assert_eq!(
+            RateLimit::new(DEFAULT_PER_SECOND, DEFAULT_BURST_SIZE).period(),
+            Duration::from_millis(50),
+            "la tasa por defecto repone 20 peticiones por segundo"
+        );
     }
 
     #[tokio::test]

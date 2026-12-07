@@ -9,6 +9,7 @@ use std::{
     env,
     error::Error,
     io::Write,
+    net::SocketAddr,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -16,6 +17,7 @@ use std::{
 use axum::{
     Router,
     body::{Body, to_bytes},
+    extract::ConnectInfo,
     http::{HeaderMap, Request, StatusCode, header},
 };
 use pc_builder_api::{RateLimit, app_with_rate_limit};
@@ -41,16 +43,21 @@ fn test_app() -> TestResult<Router> {
     ))
 }
 
+fn peer(ip: &str) -> TestResult<SocketAddr> {
+    let ip = ip.parse()?;
+    Ok(SocketAddr::new(ip, 40_000))
+}
+
 async fn send_from(
     app: &Router,
     method: &str,
     uri: &str,
-    origin: &str,
+    peer: SocketAddr,
 ) -> TestResult<(StatusCode, HeaderMap, Vec<u8>)> {
     let request = Request::builder()
         .method(method)
         .uri(uri)
-        .header("x-forwarded-for", origin)
+        .extension(ConnectInfo(peer))
         .body(Body::empty())?;
     let response = app.clone().oneshot(request).await?;
     let status = response.status();
@@ -63,13 +70,13 @@ async fn send_from(
 async fn get_from(
     app: &Router,
     uri: &str,
-    origin: &str,
+    peer: SocketAddr,
 ) -> TestResult<(StatusCode, HeaderMap, Vec<u8>)> {
-    send_from(app, "GET", uri, origin).await
+    send_from(app, "GET", uri, peer).await
 }
 
 async fn get(app: &Router, uri: &str) -> TestResult<(StatusCode, HeaderMap, Vec<u8>)> {
-    get_from(app, uri, ORIGIN).await
+    get_from(app, uri, peer(ORIGIN)?).await
 }
 
 fn parse(body: &[u8]) -> TestResult<Value> {
@@ -221,7 +228,7 @@ async fn las_rutas_desconocidas_responden_con_el_error_uniforme() -> TestResult 
 #[tokio::test]
 async fn los_metodos_no_permitidos_responden_con_el_error_uniforme() -> TestResult {
     let app = test_app()?;
-    let (status, headers, body) = send_from(&app, "POST", "/health", ORIGIN).await?;
+    let (status, headers, body) = send_from(&app, "POST", "/health", peer(ORIGIN)?).await?;
 
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
     assert!(is_json(&headers), "el 405 debe ser JSON");
@@ -258,11 +265,68 @@ async fn el_limite_de_peticiones_por_origen_responde_con_error_uniforme() -> Tes
         "el mensaje debe estar en español"
     );
 
-    let (other_origin, _, _) = get_from(&app, "/openapi.json", "192.0.2.11").await?;
+    let (other_origin, _, _) = get_from(&app, "/openapi.json", peer("192.0.2.11")?).await?;
     assert_eq!(
         other_origin,
         StatusCode::OK,
-        "el límite debe aplicarse por origen"
+        "el límite debe aplicarse por par: otro origen conserva su cuota"
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn las_cabeceras_de_reenvio_no_evaden_el_limite() -> TestResult {
+    let app = app_with_rate_limit(unreachable_pool()?, RateLimit::new(1, 1));
+    let origin = peer(ORIGIN)?;
+
+    let request = Request::builder()
+        .uri("/openapi.json")
+        .header("x-forwarded-for", "203.0.113.7")
+        .header("x-real-ip", "203.0.113.7")
+        .header("forwarded", "for=203.0.113.7")
+        .extension(ConnectInfo(origin))
+        .body(Body::empty())?;
+    let first = app.clone().oneshot(request).await?.status();
+    assert_eq!(first, StatusCode::OK);
+
+    let request = Request::builder()
+        .uri("/openapi.json")
+        .header("x-forwarded-for", "203.0.113.8")
+        .header("x-real-ip", "203.0.113.8")
+        .header("forwarded", "for=203.0.113.8")
+        .extension(ConnectInfo(origin))
+        .body(Body::empty())?;
+    let second = app.clone().oneshot(request).await?.status();
+    assert_eq!(
+        second,
+        StatusCode::TOO_MANY_REQUESTS,
+        "falsear las cabeceras de reenvío no debe dar una cuota nueva"
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn la_tasa_se_aplica_en_peticiones_por_segundo() -> TestResult {
+    let app = app_with_rate_limit(unreachable_pool()?, RateLimit::new(10, 1));
+    let origin = peer(ORIGIN)?;
+
+    let (first, _, _) = get_from(&app, "/openapi.json", origin).await?;
+    assert_eq!(first, StatusCode::OK);
+
+    let (second, _, _) = get_from(&app, "/openapi.json", origin).await?;
+    assert_eq!(second, StatusCode::TOO_MANY_REQUESTS);
+
+    // A 10 peticiones/s la cuota se repone cada 100 ms; con 200 ms debe haber
+    // al menos una petición disponible. Si la tasa se interpretara como un
+    // periodo de 10 s, esta petición seguiría limitada.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (third, _, _) = get_from(&app, "/openapi.json", origin).await?;
+    assert_eq!(
+        third,
+        StatusCode::OK,
+        "la tasa configurada debe reponerse en segundos, no en décadas"
     );
 
     Ok(())
