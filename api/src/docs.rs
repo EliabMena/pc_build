@@ -72,6 +72,19 @@ mod tests {
             parsed["components"]["schemas"]["ErrorBody"].is_object(),
             "el contrato debe incluir el esquema de error uniforme"
         );
+        let rate_limited = &parsed["paths"]["/health"]["get"]["responses"]["429"];
+        assert!(
+            rate_limited.is_object(),
+            "el contrato debe documentar el rechazo 429 del limitador"
+        );
+        assert_eq!(
+            rate_limited["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/ErrorBody"
+        );
+        assert!(
+            rate_limited["headers"]["Retry-After"].is_object(),
+            "el contrato debe documentar la cabecera Retry-After"
+        );
         Ok(())
     }
 

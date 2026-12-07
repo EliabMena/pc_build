@@ -42,7 +42,13 @@ impl Health {
     summary = "Estado del servicio y de la base de datos",
     responses(
         (status = 200, description = "API y base de datos operativas", body = Health),
-        (status = 503, description = "La base de datos no está disponible", body = Health)
+        (status = 503, description = "La base de datos no está disponible", body = Health),
+        (
+            status = 429,
+            description = "Demasiadas peticiones desde el mismo origen",
+            body = crate::error::ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))
+        )
     )
 )]
 pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {

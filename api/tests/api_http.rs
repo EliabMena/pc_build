@@ -118,6 +118,11 @@ async fn metodo_no_permitido_responde_error_uniforme() -> Result<(), Box<dyn Err
         .await?;
 
     assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(
+        response.headers().get(header::ALLOW),
+        Some(&header::HeaderValue::from_static("GET,HEAD")),
+        "el 405 debe indicar los métodos permitidos"
+    );
     let body = json(response).await?;
     assert_eq!(body["code"], "method_not_allowed");
     assert!(
@@ -196,6 +201,11 @@ async fn los_recursos_desconocidos_de_la_documentacion_usan_error_uniforme()
         .oneshot(request(Method::POST, "/api-docs/openapi.json", PEER_A)?)
         .await?;
     assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(
+        response.headers().get(header::ALLOW),
+        Some(&header::HeaderValue::from_static("GET,HEAD")),
+        "el 405 de la documentación debe indicar los métodos permitidos"
+    );
     let body = json(response).await?;
     assert_eq!(body["code"], "method_not_allowed");
     Ok(())
@@ -222,6 +232,14 @@ async fn el_contrato_se_publica() -> Result<(), Box<dyn Error>> {
     assert!(
         body["components"]["schemas"]["ErrorBody"].is_object(),
         "el contrato debe describir el error uniforme"
+    );
+    assert!(
+        body["paths"]["/health"]["get"]["responses"]["429"].is_object(),
+        "el contrato publicado debe documentar el 429 del limitador"
+    );
+    assert!(
+        body["paths"]["/health"]["get"]["responses"]["429"]["headers"]["Retry-After"].is_object(),
+        "el 429 debe documentar cuándo reintentar"
     );
 
     let docs = app

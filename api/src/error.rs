@@ -92,11 +92,21 @@ pub async fn normalize(request: Request, next: Next) -> Response {
         "respuesta sin cuerpo uniforme convertida"
     );
 
-    if status == StatusCode::NOT_FOUND {
+    // Axum calcula `Allow` al responder 405; al rehacer el cuerpo hay que
+    // conservarla para que el cliente sepa qué métodos sí están permitidos.
+    let allow = current.headers().get(header::ALLOW).cloned();
+
+    let mut normalized = if status == StatusCode::NOT_FOUND {
         response(ErrorBody::not_found(), status)
     } else {
         response(ErrorBody::method_not_allowed(), status)
+    };
+
+    if let Some(allow) = allow {
+        normalized.headers_mut().insert(header::ALLOW, allow);
     }
+
+    normalized
 }
 
 /// Ruta desconocida.
@@ -146,6 +156,33 @@ mod tests {
                 .is_some_and(|message| message.contains("recurso")),
             "el mensaje debe estar en español"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn la_normalizacion_del_405_conserva_allow() -> Result<(), Box<dyn Error>> {
+        let router = axum::Router::new()
+            .route("/solo-lectura", axum::routing::get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(super::normalize));
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/solo-lectura")
+                    .body(Body::empty())?,
+            )
+            .await?;
+
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(
+            response.headers().get(header::ALLOW),
+            Some(&header::HeaderValue::from_static("GET,HEAD")),
+            "el 405 normalizado debe conservar los métodos permitidos"
+        );
+
+        let body = to_bytes(response.into_body(), 4096).await?;
+        let parsed: serde_json::Value = serde_json::from_slice(&body)?;
+        assert_eq!(parsed["code"], "method_not_allowed");
         Ok(())
     }
 
