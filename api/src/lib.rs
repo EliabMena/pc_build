@@ -1,15 +1,22 @@
 //! Núcleo de la API de PC Builder.
 //!
-//! Incluye las migraciones del esquema (spec 1.4) y lo mínimo para el
-//! entorno local: `GET /health` con el estado de PostgreSQL. El contrato
-//! OpenAPI y el resto de las rutas llegan en el spec 2.1.
+//! Incluye las migraciones del esquema (spec 1.4), el esqueleto del servicio
+//! (spec 2.1): `GET /health` con el estado de PostgreSQL, errores uniformes,
+//! contrato OpenAPI con documentación navegable, registro por petición y
+//! límite de peticiones por origen.
 
+pub mod config;
+pub mod docs;
+pub mod error;
+pub mod health;
 pub mod migrations;
+mod rate_limit;
+mod request_log;
 
+pub use config::Config;
 pub use migrations::MIGRATOR;
 
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
-use serde::Serialize;
+use axum::{Router, routing::get};
 use sqlx::PgPool;
 
 /// Estado compartido por los manejadores HTTP.
@@ -18,78 +25,90 @@ pub struct AppState {
     db: PgPool,
 }
 
-/// Respuesta de `GET /health`.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct Health {
-    pub status: &'static str,
-    pub database: &'static str,
-}
-
-/// Construye el enrutador de la API.
-pub fn app(db: PgPool) -> Router {
-    Router::new()
-        .route("/health", get(health))
-        .with_state(AppState { db })
-}
-
-async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
-    let database_ok = sqlx::query("SELECT 1").execute(&state.db).await.is_ok();
-    health_response(database_ok)
-}
-
-fn health_response(database_ok: bool) -> (StatusCode, Json<Health>) {
-    if database_ok {
-        (
-            StatusCode::OK,
-            Json(Health {
-                status: "ok",
-                database: "ok",
-            }),
-        )
-    } else {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(Health {
-                status: "degraded",
-                database: "error",
-            }),
-        )
+impl AppState {
+    /// Crea el estado compartido con el grupo de conexiones.
+    pub fn new(db: PgPool) -> Self {
+        Self { db }
     }
+
+    /// Grupo de conexiones a PostgreSQL.
+    pub fn db(&self) -> &PgPool {
+        &self.db
+    }
+}
+
+/// Construye el enrutador con la configuración por defecto.
+pub fn app(db: PgPool) -> Result<Router, config::ConfigError> {
+    app_with(db, Config::default())
+}
+
+/// Construye el enrutador con una configuración explícita.
+///
+/// El límite de peticiones se aplica por origen; el registro por petición
+/// queda por fuera para que también registre los rechazos del limitador.
+pub fn app_with(db: PgPool, config: Config) -> Result<Router, config::ConfigError> {
+    let router = Router::new()
+        .route("/health", get(health::health))
+        .merge(docs::router::<AppState>())
+        .fallback(error::not_found)
+        .method_not_allowed_fallback(error::method_not_allowed);
+
+    let router = rate_limit::apply(router, config)?;
+
+    Ok(router
+        .layer(axum::middleware::from_fn(error::normalize))
+        .layer(axum::middleware::from_fn(request_log::log))
+        .with_state(AppState::new(db)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Health, health_response};
-    use axum::http::StatusCode;
+    use std::{
+        error::Error,
+        net::{IpAddr, Ipv4Addr, SocketAddr},
+    };
 
-    #[test]
-    fn version_no_esta_vacia() {
-        assert!(!env!("CARGO_PKG_VERSION").is_empty());
+    use axum::{
+        body::Body,
+        extract::ConnectInfo,
+        http::{Request, StatusCode},
+    };
+    use sqlx::postgres::PgPoolOptions;
+    use tower::ServiceExt;
+
+    use super::{Config, app};
+
+    const PEER: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 40000);
+
+    fn pool_sin_base() -> Result<sqlx::PgPool, sqlx::Error> {
+        PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(std::time::Duration::from_secs(1))
+            .connect_lazy("postgres://pc_builder:pc_builder@127.0.0.1:1/pc_builder_pruebas")
     }
 
-    #[test]
-    fn health_ok_cuando_la_base_responde() {
-        let (status, body) = health_response(true);
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            body.0,
-            Health {
-                status: "ok",
-                database: "ok",
-            }
-        );
+    fn request(uri: &str) -> Result<Request<Body>, axum::http::Error> {
+        let mut request = Request::builder().uri(uri).body(Body::empty())?;
+        request.extensions_mut().insert(ConnectInfo(PEER));
+        Ok(request)
     }
 
-    #[test]
-    fn health_degradado_cuando_la_base_falla() {
-        let (status, body) = health_response(false);
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(
-            body.0,
-            Health {
-                status: "degraded",
-                database: "error",
-            }
-        );
+    #[tokio::test]
+    async fn el_enrutador_responde_a_health_sin_base() -> Result<(), Box<dyn Error>> {
+        let router = app(pool_sin_base()?)?;
+        let response = router.oneshot(request("/health")?).await?;
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn la_configuracion_por_defecto_es_valida() -> Result<(), Box<dyn Error>> {
+        let router = app(pool_sin_base()?)?;
+        let response = router.oneshot(request("/api-docs/openapi.json")?).await?;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(Config::default().rate_limit_burst() > 0);
+        Ok(())
     }
 }

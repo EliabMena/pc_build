@@ -1,0 +1,101 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de PC Builder",
+    "description": "Catálogo, configuraciones y compatibilidad. Los errores usan un cuerpo uniforme con código y mensaje en español.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "salud"
+        ],
+        "summary": "Estado del servicio y de la base de datos",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "API y base de datos operativas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La base de datos no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorBody": {
+        "type": "object",
+        "description": "Cuerpo uniforme de error.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código estable para clientes y pruebas."
+          },
+          "message": {
+            "type": "string",
+            "description": "Mensaje legible en español; nunca incluye detalle técnico."
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "description": "Respuesta de `GET /health`.",
+        "required": [
+          "status",
+          "database"
+        ],
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "Estado de PostgreSQL."
+          },
+          "status": {
+            "type": "string",
+            "description": "Estado general del servicio."
+          }
+        }
+      }
+    }
+  }
+}

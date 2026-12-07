@@ -106,7 +106,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [ ] 1.7.1 Incorporar modelos 3D faltantes y completar asignaciones pendientes (placas de otras marcas, GPU Intel y variantes de almacenamiento; revisar piezas con atributos desconocidos).
 
 - [ ] **Fase 2 — API (Rust)**
-  - [ ] 2.1 Esqueleto de la API
+  - [x] 2.1 Esqueleto de la API
   - [ ] 2.2 Catálogo
   - [ ] 2.3 Configuraciones
   - [ ] 2.4 Validador de compatibilidad

@@ -54,7 +54,30 @@ uv sync --directory datos
 bun run dev:web
 ```
 
-La web queda en `http://localhost:3000` y busca la API en `http://127.0.0.1:8080` (variable `API_URL`).
+La web queda en `http://localhost:3000`. La URL de la API no se asume: sale de la variable `API_URL`, que se lee del entorno del proceso (no del `.env` de Compose). Por ejemplo:
+
+```bash
+# Bash
+API_URL=http://127.0.0.1:8080 bun run dev:web
+
+# PowerShell
+$env:API_URL = 'http://127.0.0.1:8080'; bun run dev:web
+```
+
+Sin `API_URL`, la web arranca pero el loader muestra "API sin conexión". Las peticiones del servidor se abortan a los 3 s para que una API que no responde no bloquee el SSR.
+
+### Cliente tipado de la API
+
+El cliente se genera desde el contrato OpenAPI que publica la API; la web no escribe tipos a mano:
+
+```bash
+cd web
+OPENAPI_URL=http://127.0.0.1:8080/api-docs/openapi.json bun run gen:api  # descarga y regenera contrato, tipos y huella
+bun run check:api        # comprueba tipos y huella contra el contrato versionado (sin red)
+bun run check:api:live   # además compara con el contrato publicado por la API
+```
+
+`web/openapi.json`, `web/src/api/schema.d.ts` y `web/openapi.lock.json` se versionan. Si la API cambia el contrato, `check:api` falla hasta regenerar.
 
 ## Verificación
 
