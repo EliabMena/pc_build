@@ -1,14 +1,21 @@
-//! Modelo de estimación de FPS precalculado en `datos/` (spec 2.6).
+//! Modelo de estimación de FPS precalculado en `datos/` (spec 2.6) y su
+//! simulador (spec 2.7).
 //!
-//! La API no entrena ni calcula FPS: carga el artefacto publicado y expone sus
-//! parámetros. Si la ruta no está configurada, la API arranca sin modelo y no
-//! inventa estimaciones.
+//! La API no entrena: carga el artefacto publicado y aplica sus parámetros a
+//! las consultas del simulador. Si la ruta no está configurada, la API arranca
+//! sin modelo y no inventa estimaciones.
 
 mod model;
+mod simulation;
+mod store;
 
 pub use model::{
     Bottleneck, BottleneckLabel, Cell, CpuParameters, FpsModel, Global, GpuParameters, Quality,
     Score, ScoreSources, Scores, Totals,
+};
+pub use simulation::{
+    Classification, Confidence, EstimateOrigin, FpsRange, GameEstimate, SimulationReport,
+    SimulationRequest, SimulationStatus,
 };
 
 use std::{
@@ -17,6 +24,108 @@ use std::{
     fmt, fs, io,
     path::{Path, PathBuf},
 };
+
+use axum::{Json, Router, extract::State, http::StatusCode, response::Response, routing::post};
+
+use crate::{
+    AppState,
+    error::{self, ErrorBody},
+};
+
+/// Enrutador del simulador de FPS.
+pub fn router() -> Router<AppState> {
+    Router::new().route("/fps/simulations", post(simulate))
+}
+
+/// Simula los FPS de una configuración para uno o varios juegos.
+#[utoipa::path(
+    post,
+    path = "/fps/simulations",
+    tag = "FPS",
+    operation_id = "simulate_fps",
+    summary = "Estima los FPS de una configuración por juego",
+    description = "Aplica la prioridad del modelo de FPS: dato directo, estimación por \
+                   puntajes, extrapolación o sin datos suficientes. Todo FPS se devuelve \
+                   como rango, con confianza, cuello de botella y la etiqueta Estimado.",
+    request_body = SimulationRequest,
+    responses(
+        (status = 200, description = "Estimación por juego", body = SimulationReport),
+        (
+            status = 400,
+            description = "JSON sintácticamente inválido o petición no válida",
+            body = ErrorBody
+        ),
+        (
+            status = 413,
+            description = "El cuerpo supera el tamaño máximo que acepta la API",
+            body = ErrorBody
+        ),
+        (
+            status = 415,
+            description = "El cuerpo no se envió como JSON (falta o no es application/json)",
+            body = ErrorBody
+        ),
+        (
+            status = 422,
+            description = "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            body = ErrorBody
+        ),
+        (
+            status = 429,
+            description = "Demasiadas peticiones desde el mismo origen",
+            body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))
+        ),
+        (status = 500, description = "Falla al consultar los datos de FPS", body = ErrorBody),
+        (
+            status = 503,
+            description = "El modelo de FPS no está configurado",
+            body = ErrorBody
+        )
+    )
+)]
+pub async fn simulate(
+    State(state): State<AppState>,
+    Json(body): Json<SimulationRequest>,
+) -> Result<Json<SimulationReport>, Response> {
+    let params = body
+        .validate()
+        .map_err(|body| error::response(body, StatusCode::BAD_REQUEST))?;
+    let Some(model) = state.fps_model() else {
+        return Err(error::response(
+            ErrorBody::new(
+                "fps_model_unavailable",
+                "El modelo de FPS no está disponible en este servidor.",
+            ),
+            StatusCode::SERVICE_UNAVAILABLE,
+        ));
+    };
+    let hardware = store::load_hardware(state.db(), &params.lines)
+        .await
+        .map_err(store_error)?;
+    let observations = store::direct_observations(state.db(), &params)
+        .await
+        .map_err(store_error)?;
+
+    Ok(Json(simulation::simulate(
+        model,
+        &hardware,
+        &params,
+        &observations,
+    )))
+}
+
+fn store_error(failure: store::StoreError) -> Response {
+    match failure {
+        store::StoreError::Invalid { code, message } => {
+            error::response(ErrorBody::new(code, message), StatusCode::BAD_REQUEST)
+        }
+        other => {
+            tracing::error!(error = %other, "falló el simulador de FPS");
+            error::response(ErrorBody::internal(), StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}
 
 /// Variable de entorno con la ruta al artefacto del modelo de FPS.
 pub const FPS_MODEL_PATH_ENV: &str = "FPS_MODEL_PATH";
