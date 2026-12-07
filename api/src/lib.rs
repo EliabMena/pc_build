@@ -48,12 +48,16 @@ pub fn app(db: PgPool) -> Router {
 pub fn app_with_rate_limit(db: PgPool, limits: RateLimit) -> Router {
     let router = Router::new()
         .route("/health", get(health))
-        .fallback(error::not_found)
-        .method_not_allowed_fallback(error::method_not_allowed)
         .with_state(AppState { db });
 
     // `SwaggerUi` publica `/openapi.json` y la página navegable en `/docs`.
     let router = router.merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()));
+
+    // Los fallbacks se aplican después del merge: sus rutas (`/openapi.json` y
+    // `/docs`) solo admiten GET y también deben responder con el error uniforme.
+    let router = router
+        .fallback(error::not_found)
+        .method_not_allowed_fallback(error::method_not_allowed);
 
     limits
         .apply(router)

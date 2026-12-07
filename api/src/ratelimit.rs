@@ -141,6 +141,8 @@ fn positive_env(name: &str) -> Option<u64> {
     (value > 0).then_some(value)
 }
 
+/// Cabecera no estándar que `tower_governor` publica junto a `retry-after`.
+const RATELIMIT_AFTER: &str = "x-ratelimit-after";
 /// Respuesta uniforme cuando se supera el límite o no se puede identificar el
 /// origen. Conserva `retry-after` cuando el limitador lo entrega.
 fn rate_limit_response(error: GovernorError) -> Response {
@@ -154,9 +156,14 @@ fn rate_limit_response(error: GovernorError) -> Response {
             if let Some(headers) = headers {
                 response.headers_mut().extend(headers);
             }
+            // `x-ratelimit-after` llega con la espera sin normalizar; se iguala
+            // a `retry-after` para que ambas cabeceras no se contradigan.
             response
                 .headers_mut()
                 .insert(RETRY_AFTER, HeaderValue::from(wait_time));
+            response
+                .headers_mut()
+                .insert(RATELIMIT_AFTER, HeaderValue::from(wait_time));
             response
         }
         GovernorError::Other { code, msg, headers } => {
@@ -225,6 +232,10 @@ mod tests {
     async fn el_retry_after_nunca_es_cero() {
         let mut headers = axum::http::HeaderMap::new();
         headers.insert("retry-after", axum::http::HeaderValue::from_static("0"));
+        headers.insert(
+            "x-ratelimit-after",
+            axum::http::HeaderValue::from_static("0"),
+        );
         let error = GovernorError::TooManyRequests {
             wait_time: 0,
             headers: Some(headers),
@@ -239,6 +250,14 @@ mod tests {
                 .and_then(|value| value.to_str().ok()),
             Some("1"),
             "una espera truncada a 0 se anuncia como 1 segundo"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("x-ratelimit-after")
+                .and_then(|value| value.to_str().ok()),
+            Some("1"),
+            "x-ratelimit-after no puede contradecir a retry-after"
         );
         let body = to_bytes(response.into_body(), 1024).await;
         let body = body
@@ -257,6 +276,10 @@ mod tests {
     async fn el_error_del_limite_es_uniforme_y_conserva_retry_after() {
         let mut headers = axum::http::HeaderMap::new();
         headers.insert("retry-after", axum::http::HeaderValue::from_static("3"));
+        headers.insert(
+            "x-ratelimit-after",
+            axum::http::HeaderValue::from_static("3"),
+        );
         let error = GovernorError::TooManyRequests {
             wait_time: 3,
             headers: Some(headers),
@@ -270,6 +293,14 @@ mod tests {
                 .get("retry-after")
                 .and_then(|value| value.to_str().ok()),
             Some("3")
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get("x-ratelimit-after")
+                .and_then(|value| value.to_str().ok()),
+            Some("3"),
+            "ambas cabeceras deben anunciar la misma espera"
         );
         let body = to_bytes(response.into_body(), 1024).await;
         let body = body

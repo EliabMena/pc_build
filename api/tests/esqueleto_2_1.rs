@@ -244,6 +244,36 @@ async fn los_metodos_no_permitidos_responden_con_el_error_uniforme() -> TestResu
 }
 
 #[tokio::test]
+async fn el_contrato_y_la_documentacion_rechazan_otros_metodos_con_el_error_uniforme() -> TestResult
+{
+    let app = test_app()?;
+
+    for uri in ["/openapi.json", "/docs", "/docs/"] {
+        let (status, headers, body) = send_from(&app, "POST", uri, peer(ORIGIN)?).await?;
+
+        assert_eq!(
+            status,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "POST {uri} debe responder 405"
+        );
+        assert!(is_json(&headers), "el 405 de {uri} debe ser JSON");
+        let error = parse(&body)?;
+        assert_eq!(
+            error["code"], "method_not_allowed",
+            "POST {uri} debe usar el código estable"
+        );
+        assert!(
+            error["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("El método HTTP")),
+            "POST {uri} debe usar el mensaje uniforme en español"
+        );
+    }
+
+    Ok(())
+}
+
+#[tokio::test]
 async fn el_limite_de_peticiones_por_origen_responde_con_error_uniforme() -> TestResult {
     let app = app_with_rate_limit(unreachable_pool()?, RateLimit::new(1, 1));
 
@@ -252,9 +282,20 @@ async fn el_limite_de_peticiones_por_origen_responde_con_error_uniforme() -> Tes
 
     let (second, headers, body) = get(&app, "/openapi.json").await?;
     assert_eq!(second, StatusCode::TOO_MANY_REQUESTS);
+    let retry_after = headers
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .ok_or("la respuesta debe indicar cuándo reintentar")?;
     assert!(
-        headers.get("retry-after").is_some(),
-        "la respuesta debe indicar cuándo reintentar"
+        retry_after.parse::<u64>().is_ok_and(|seconds| seconds >= 1),
+        "retry-after debe ser un entero de al menos 1 segundo: {retry_after}"
+    );
+    assert_eq!(
+        headers
+            .get("x-ratelimit-after")
+            .and_then(|value| value.to_str().ok()),
+        Some(retry_after),
+        "x-ratelimit-after no puede contradecir a retry-after"
     );
     let error = parse(&body)?;
     assert_eq!(error["code"], "too_many_requests");
