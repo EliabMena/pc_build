@@ -13,6 +13,7 @@ pub use model::{
     CreateConfiguration, MissingComponent,
 };
 pub(crate) use model::{NewLine, normalize_public_id};
+pub(crate) use store::StoreError;
 
 use axum::{
     Json, Router,
@@ -33,6 +34,14 @@ pub fn router() -> Router<AppState> {
         .route("/configurations", post(create))
         .route("/configurations/{public_id}", get(detail))
         .route("/configurations/{public_id}/duplicate", post(duplicate))
+}
+
+/// Lee una configuración guardada para reutilizarla en los reportes (spec 2.9).
+pub(crate) async fn read_saved(
+    db: &sqlx::PgPool,
+    public_id: &str,
+) -> Result<Option<Configuration>, StoreError> {
+    store::read(db, public_id).await
 }
 
 /// Guarda una configuración y genera su enlace público de solo lectura.
@@ -88,6 +97,9 @@ pub async fn create(
     let configuration = store::create(state.db(), &request)
         .await
         .map_err(store_error)?;
+
+    // Evento anónimo para el dashboard (spec 2.9); un fallo no rompe el guardado.
+    crate::usage::record_configuration(state.db(), &configuration).await;
 
     Ok((StatusCode::CREATED, Json(configuration)))
 }

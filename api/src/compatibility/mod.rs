@@ -105,6 +105,9 @@ pub async fn check(
         .await
         .map_err(store_error)?;
 
+    // Evento anónimo para el dashboard (spec 2.9); un fallo no rompe la validación.
+    crate::usage::record_compatibility(state.db(), &report).await;
+
     Ok(Json(report))
 }
 

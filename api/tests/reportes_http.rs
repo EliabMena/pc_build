@@ -1,0 +1,600 @@
+//! Pruebas HTTP del dashboard y del reporte por configuración (spec 2.9) con
+//! PostgreSQL real.
+//!
+//! Cada prueba crea un esquema temporal dentro de la base indicada por
+//! `TEST_DATABASE_URL`. Nunca se usa `DATABASE_URL`: la base de desarrollo no
+//! se toca. Sin `TEST_DATABASE_URL` las pruebas se omiten, salvo en CI o con
+//! `REQUIRE_TEST_DATABASE`, donde la falta de base falla.
+
+use std::{
+    error::Error,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    extract::ConnectInfo,
+    http::{Method, Request, StatusCode, header},
+};
+use pc_builder_api::{Config, MIGRATOR, app_with, app_with_model, fps::FpsModel};
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection, PgPool, postgres::PgPoolOptions};
+use tower::ServiceExt;
+
+const PEER: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 46000);
+
+static NEXT_SCHEMA: AtomicU64 = AtomicU64::new(0);
+
+struct TestDb {
+    pool: PgPool,
+    admin: PgConnection,
+    schema: String,
+}
+
+impl TestDb {
+    async fn open() -> Result<Option<Self>, Box<dyn Error>> {
+        let Some(url) = test_database_url() else {
+            return Ok(None);
+        };
+
+        let mut admin = PgConnection::connect(&url).await?;
+        let schema = format!(
+            "reportes_29_{}_{}",
+            std::process::id(),
+            NEXT_SCHEMA.fetch_add(1, Ordering::SeqCst)
+        );
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA \"{schema}\"")))
+            .execute(&mut admin)
+            .await?;
+
+        let pool = pool_in_schema(&url, &schema).await?;
+        MIGRATOR.run(&pool).await?;
+
+        Ok(Some(Self {
+            pool,
+            admin,
+            schema,
+        }))
+    }
+
+    async fn close(mut self) -> Result<(), Box<dyn Error>> {
+        self.pool.close().await;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP SCHEMA \"{}\" CASCADE",
+            self.schema
+        )))
+        .execute(&mut self.admin)
+        .await?;
+        self.admin.close().await?;
+        Ok(())
+    }
+}
+
+async fn pool_in_schema(url: &str, schema: &str) -> Result<PgPool, sqlx::Error> {
+    let schema = schema.to_owned();
+    PgPoolOptions::new()
+        .max_connections(4)
+        .acquire_timeout(Duration::from_secs(5))
+        .after_connect(move |connection, _metadata| {
+            let schema = schema.clone();
+            Box::pin(async move {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "SET search_path TO \"{schema}\""
+                )))
+                .execute(connection)
+                .await?;
+                Ok(())
+            })
+        })
+        .connect(url)
+        .await
+}
+
+fn test_database_url() -> Option<String> {
+    fn enabled(name: &str) -> bool {
+        std::env::var(name).is_ok_and(|value| {
+            let value = value.trim();
+            !value.is_empty() && !value.eq_ignore_ascii_case("false")
+        })
+    }
+
+    let required = enabled("CI") || enabled("REQUIRE_TEST_DATABASE");
+
+    match std::env::var("TEST_DATABASE_URL") {
+        Ok(url) if !url.trim().is_empty() => Some(url),
+        _ if required => panic!(
+            "falta TEST_DATABASE_URL: las pruebas del dashboard y los reportes no se omiten en CI"
+        ),
+        _ => {
+            eprintln!("sin TEST_DATABASE_URL: se omiten las pruebas PostgreSQL de reportes");
+            None
+        }
+    }
+}
+
+fn model() -> Result<Arc<FpsModel>, Box<dyn Error>> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../datos/modelo_fps.json");
+    let json = std::fs::read_to_string(path)?;
+    Ok(Arc::new(pc_builder_api::fps::parse(&json)?))
+}
+
+fn router(pool: PgPool, model: Option<Arc<FpsModel>>) -> Result<Router, Box<dyn Error>> {
+    let config = Config::new(1, 10_000)?;
+    match model {
+        Some(model) => Ok(app_with_model(pool, config, Some(model))?),
+        None => Ok(app_with(pool, config)?),
+    }
+}
+
+fn json_request(
+    method: Method,
+    uri: &str,
+    body: &Value,
+) -> Result<Request<Body>, axum::http::Error> {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))?;
+    request.extensions_mut().insert(ConnectInfo(PEER));
+    Ok(request)
+}
+
+fn request(method: Method, uri: &str) -> Result<Request<Body>, axum::http::Error> {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .body(Body::empty())?;
+    request.extensions_mut().insert(ConnectInfo(PEER));
+    Ok(request)
+}
+
+async fn send(app: &Router, request: Request<Body>) -> Result<(StatusCode, Value), Box<dyn Error>> {
+    let response = app.clone().oneshot(request).await?;
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 1_048_576).await?;
+    let parsed = if body.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&body)?
+    };
+    Ok((status, parsed))
+}
+
+async fn post(
+    app: &Router,
+    uri: &str,
+    body: &Value,
+) -> Result<(StatusCode, Value), Box<dyn Error>> {
+    send(app, json_request(Method::POST, uri, body)?).await
+}
+
+async fn get(app: &Router, uri: &str) -> Result<(StatusCode, Value), Box<dyn Error>> {
+    send(app, request(Method::GET, uri)?).await
+}
+
+async fn insert_component(
+    pool: &PgPool,
+    source: i64,
+    category: &str,
+    brand: &str,
+    name: &str,
+    price: Option<f64>,
+    record: &str,
+) -> Result<i64, Box<dyn Error>> {
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO components \
+         (category, brand, name, reference_price, source_id, source_record_id) \
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    )
+    .bind(category)
+    .bind(brand)
+    .bind(name)
+    .bind(price)
+    .bind(source)
+    .bind(record)
+    .fetch_one(pool)
+    .await?;
+    Ok(id)
+}
+
+struct Seed {
+    cpu: i64,
+    gpu: i64,
+    case: i64,
+}
+
+async fn seed(pool: &PgPool) -> Result<Seed, Box<dyn Error>> {
+    let source = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO data_sources (code, name, source_url, license) \
+         VALUES ('pruebas', 'Pruebas', 'https://example.test', 'CC0') RETURNING id",
+    )
+    .fetch_one(pool)
+    .await?;
+
+    let cpu = insert_component(
+        pool,
+        source,
+        "cpu",
+        "AMD",
+        "Ryzen 7 9800X3D",
+        Some(400.0),
+        "cpu-reportes-1",
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO cpu_specs (component_id, socket, tdp_w, integrated_graphics) \
+         VALUES ($1, 'am5', 120, 'false')",
+    )
+    .bind(cpu)
+    .execute(pool)
+    .await?;
+
+    let gpu = insert_component(
+        pool,
+        source,
+        "gpu",
+        "ASUS",
+        "GeForce RTX 4070",
+        Some(800.0),
+        "gpu-reportes-1",
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO gpu_specs (component_id, chip_manufacturer, length_mm, power_consumption_w) \
+         VALUES ($1, 'nvidia', 300, 200)",
+    )
+    .bind(gpu)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO component_power_connectors (component_id, connector_type, quantity) \
+         VALUES ($1, '8_pin_pcie', 1)",
+    )
+    .bind(gpu)
+    .execute(pool)
+    .await?;
+
+    let case = insert_component(
+        pool,
+        source,
+        "case",
+        "Lian Li",
+        "Lancool 216",
+        None,
+        "case-reportes-1",
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO case_specs \
+         (component_id, supported_motherboard_form_factors, max_gpu_length_mm, \
+          max_cooler_height_mm, supported_radiators_mm) \
+         VALUES ($1, ARRAY['atx']::text[], 250, 165, ARRAY[240]::integer[])",
+    )
+    .bind(case)
+    .execute(pool)
+    .await?;
+
+    Ok(Seed { cpu, gpu, case })
+}
+
+fn configuration_body(seed: &Seed) -> Value {
+    json!({
+        "components": [
+            { "category": "cpu", "component_id": seed.cpu },
+            { "category": "gpu", "component_id": seed.gpu }
+        ]
+    })
+}
+
+#[tokio::test]
+async fn el_dashboard_sin_eventos_no_expone_datos_personales() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+
+    let (status, body) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut keys: Vec<&str> = body
+        .as_object()
+        .map(|object| object.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        vec![
+            "budget_ranges",
+            "compatibility_errors",
+            "data_coverage",
+            "most_queried_games",
+            "most_selected_components",
+            "notes",
+        ],
+        "el dashboard solo publica agregados anónimos"
+    );
+    assert!(
+        !body.to_string().contains("public_id"),
+        "el dashboard no debe exponer enlaces de configuraciones"
+    );
+
+    assert_eq!(body["most_selected_components"], json!([]));
+    assert_eq!(body["compatibility_errors"], json!([]));
+    assert_eq!(body["most_queried_games"], json!([]));
+    assert_eq!(body["data_coverage"]["total"], 0);
+    assert_eq!(
+        body["budget_ranges"]
+            .as_array()
+            .map(Vec::len)
+            .unwrap_or_default(),
+        6,
+        "sin datos el dashboard conserva las bandas de presupuesto"
+    );
+    let notes = body["notes"].to_string();
+    assert!(notes.contains("datos personales"));
+    assert!(notes.contains("Todavía no hay eventos"));
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_agrega_piezas_errores_presupuestos_y_juegos() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seeded = seed(&db.pool).await?;
+    let app = router(db.pool.clone(), Some(model()?))?;
+
+    let (created, configuration) =
+        post(&app, "/configurations", &configuration_body(&seeded)).await?;
+    assert_eq!(created, StatusCode::CREATED);
+    assert_eq!(configuration["summary"]["total_price"], 1200.0);
+
+    // GPU de 300 mm en un gabinete de 250 mm: la regla 5 falla con error.
+    let (checked, compatibility) = post(
+        &app,
+        "/compatibility",
+        &json!({
+            "components": [
+                { "category": "gpu", "component_id": seeded.gpu },
+                { "category": "case", "component_id": seeded.case }
+            ]
+        }),
+    )
+    .await?;
+    assert_eq!(checked, StatusCode::OK);
+    let expected_code = compatibility["results"]
+        .as_array()
+        .and_then(|results| {
+            results.iter().find_map(|result| {
+                (result["severity"] == "error")
+                    .then(|| result["code"].as_str().map(str::to_owned))
+                    .flatten()
+            })
+        })
+        .ok_or("la configuración de prueba debe producir un error de compatibilidad")?;
+
+    let (simulated, _) = post(
+        &app,
+        "/fps/simulations",
+        &json!({
+            "components": [
+                { "category": "cpu", "component_id": seeded.cpu },
+                { "category": "gpu", "component_id": seeded.gpu }
+            ],
+            "games": ["Apex Legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(simulated, StatusCode::OK);
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let components = dashboard["most_selected_components"]
+        .as_array()
+        .ok_or("falta most_selected_components")?;
+    let cpu = components
+        .iter()
+        .find(|entry| entry["component_id"] == seeded.cpu)
+        .ok_or("falta la CPU elegida")?;
+    assert_eq!(cpu["category"], "cpu");
+    assert_eq!(cpu["name"], "Ryzen 7 9800X3D");
+    assert_eq!(cpu["selections"], 1);
+
+    let errors = dashboard["compatibility_errors"]
+        .as_array()
+        .ok_or("falta compatibility_errors")?;
+    assert!(
+        errors.iter().any(|entry| entry["code"] == expected_code),
+        "el dashboard debe contar el error de compatibilidad"
+    );
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let total: i64 = ranges
+        .iter()
+        .filter_map(|range| range["configurations"].as_i64())
+        .sum();
+    assert_eq!(total, 1);
+    let band = ranges
+        .iter()
+        .find(|range| range["configurations"] == 1)
+        .ok_or("falta la banda con la configuración")?;
+    assert_eq!(band["label"], "1000 a 1499 USD");
+
+    let games = dashboard["most_queried_games"]
+        .as_array()
+        .ok_or("falta most_queried_games")?;
+    assert_eq!(
+        games.first().map(|game| &game["game"]),
+        Some(&json!("Apex Legends"))
+    );
+    assert_eq!(games.first().map(|game| &game["queries"]), Some(&json!(1)));
+
+    let coverage = &dashboard["data_coverage"];
+    assert_eq!(coverage["total"], 1);
+    let sum = coverage["direct"].as_i64().unwrap_or_default()
+        + coverage["estimated"].as_i64().unwrap_or_default()
+        + coverage["extrapolated"].as_i64().unwrap_or_default()
+        + coverage["insufficient"].as_i64().unwrap_or_default();
+    assert_eq!(sum, 1);
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_reporte_de_una_configuracion_incluye_nota_y_fuente() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seeded = seed(&db.pool).await?;
+    let app = router(db.pool.clone(), Some(model()?))?;
+
+    let (created, configuration) =
+        post(&app, "/configurations", &configuration_body(&seeded)).await?;
+    assert_eq!(created, StatusCode::CREATED);
+    let public_id = configuration["public_id"]
+        .as_str()
+        .ok_or("la configuración debe traer public_id")?
+        .to_owned();
+
+    let (status, report) = post(
+        &app,
+        "/reports/configurations",
+        &json!({
+            "public_id": public_id,
+            "games": ["Apex Legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK);
+
+    assert_eq!(report["configuration"]["public_id"], public_id);
+    assert_eq!(report["configuration"]["summary"]["total_price"], 1200.0);
+    assert_eq!(report["sources"], json!(["dataset"]));
+    let notes = report["notes"].to_string();
+    assert!(
+        notes.contains("estimados"),
+        "el reporte siempre incluye la nota de FPS estimados"
+    );
+    assert!(notes.contains("dataset"));
+    assert!(
+        report["compatibility"]["status"].is_string(),
+        "el reporte incluye el estado de compatibilidad"
+    );
+    assert!(
+        report["compatibility"]["results"].is_array(),
+        "el reporte incluye los resultados por regla"
+    );
+    assert!(
+        report["compatibility"]["consumption"].is_object(),
+        "el reporte incluye el consumo estimado"
+    );
+    assert_eq!(
+        report["fps"]["results"]
+            .as_array()
+            .map(Vec::len)
+            .unwrap_or_default(),
+        1
+    );
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_reporte_rechaza_enlaces_invalidos_y_desconocidos() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), Some(model()?))?;
+
+    let (invalid, body) = post(
+        &app,
+        "/reports/configurations",
+        &json!({
+            "public_id": "no-es-uuid",
+            "games": ["Apex Legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(invalid, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "invalid_public_id");
+
+    let (missing, body) = post(
+        &app,
+        "/reports/configurations",
+        &json!({
+            "public_id": "0e7aad7b-0d9b-4e0b-9d2d-9c3c7b9a1f11",
+            "games": ["Apex Legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(missing, StatusCode::NOT_FOUND);
+    assert_eq!(body["code"], "not_found");
+
+    let (without_id, body) = post(
+        &app,
+        "/reports/configurations",
+        &json!({
+            "games": ["Apex Legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(without_id, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "missing_public_id");
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_reporte_sin_modelo_de_fps_responde_503() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seeded = seed(&db.pool).await?;
+    let app = router(db.pool.clone(), None)?;
+
+    let (created, configuration) =
+        post(&app, "/configurations", &configuration_body(&seeded)).await?;
+    assert_eq!(created, StatusCode::CREATED);
+    let public_id = configuration["public_id"]
+        .as_str()
+        .ok_or("la configuración debe traer public_id")?
+        .to_owned();
+
+    let (status, body) = post(
+        &app,
+        "/reports/configurations",
+        &json!({
+            "public_id": public_id,
+            "games": ["Apex Legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["code"], "fps_model_unavailable");
+
+    db.close().await
+}
