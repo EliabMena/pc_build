@@ -111,7 +111,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 2.3 Configuraciones
   - [x] 2.4 Validador de compatibilidad
   - [x] 2.5 Consumo y fuente recomendada
-  - [ ] 2.6 Modelo de estimación de FPS (offline)
+  - [x] 2.6 Modelo de estimación de FPS (offline)
   - [ ] 2.7 Simulador de FPS
   - [ ] 2.8 Costo-beneficio
   - [ ] 2.9 Reportes y dashboard
