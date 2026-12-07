@@ -972,3 +972,14 @@ def test_fps_gpucheck_sin_licencia_observada_no_repite_la_red(
     assert segundo["state"] == "congelada"
     assert segundo["hash"] == first["hash"]
     assert segundo["license_observed"] is None
+
+
+def test_regenerar_fuentes_conserva_registros_de_otros_specs() -> None:
+    previous = {
+        "pcpart": {"id": "pcpart", "state": "congelada"},
+        "steam-req": {"id": "steam-req", "hash": "abc"},
+    }
+    records = [{"id": "pcpart", "state": "aprobada_academico"}]
+    preserved = fuentes._preserve_external_records(previous, records)
+    assert [record["id"] for record in preserved] == ["pcpart", "steam-req"]
+    assert preserved[1]["hash"] == "abc"

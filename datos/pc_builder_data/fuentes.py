@@ -490,6 +490,25 @@ def _records_need_write(
     )
 
 
+def _preserve_external_records(
+    previous: dict[str, dict], records: Sequence[dict]
+) -> list[dict]:
+    """Conserva fuentes registradas por otros specs (p. ej. `steam-req`).
+
+    La lista cerrada de 1.1 no incluye las fuentes que agrega 1.6; regenerar
+    `fuentes.json` no debe borrar sus registros.
+    """
+
+    known = {record.get("id") for record in records}
+    preserved = list(records)
+    preserved.extend(
+        record
+        for source_id, record in previous.items()
+        if source_id not in known
+    )
+    return preserved
+
+
 def install_new(staging: Path, destination: Path) -> None:
     """Instala una copia nueva sin borrar ninguna copia anterior."""
 
@@ -1095,7 +1114,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if _records_need_write(previous_records, records):
         write_fuentes_json(
             root / FUENTES_NAME,
-            _effective_records(previous_records, records),
+            _preserve_external_records(
+                previous_records, _effective_records(previous_records, records)
+            ),
         )
 
     for record in records:
