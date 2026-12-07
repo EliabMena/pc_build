@@ -56,8 +56,7 @@ PCPART_JSON = CONGELADO / "pcpart" / "data" / "json"
 
 FPS_SOURCES = ("fps-openml", "fps-gpucheck")
 SCORE_SOURCES = ("perf-blender",)
-DEFAULT_SOURCES = ("fps-openml", "perf-blender")
-SUPPORTED_SOURCES = (*FPS_SOURCES, *SCORE_SOURCES)
+DEFAULT_SOURCES = SUPPORTED_SOURCES = (*FPS_SOURCES, *SCORE_SOURCES)
 
 OPENML_FILE = CONGELADO / "fps-openml" / "dataset_44992.pq"
 GPUCHECK_FILE = CONGELADO / "fps-gpucheck" / "archive.zip"
@@ -1093,10 +1092,10 @@ def build_report(
             "promedio, y no se inventa un máximo.",
             "Puntajes de Blender: se conserva el backend de cada fila "
             "(cpu, optix, hip, metal, oneapi, cuda) en el nombre del benchmark.",
-            "El esquema de 1.4 no tiene columna de identificador de registro "
-            "para benchmarks ni puntajes: la procedencia queda a nivel de "
-            "fuente y los IDs de origen se conservan en el análisis, no en la "
-            "base. Cambiarlo requiere una migración de api/.",
+            "Procedencia: `fps_benchmarks` y `performance_scores` guardan "
+            "`source_id` (migración 0002 de api/); no hay columna de "
+            "identificador de registro de origen. Los IDs de origen se "
+            "conservan en el análisis, no en la base.",
             "La identidad de GPU de 1.3 es de chip, pero `fps_benchmarks.gpu_id` "
             "exige una pieza: se enlaza al representante determinista de la "
             "identidad (tarjeta de referencia o id más bajo). No se crean "
@@ -1106,8 +1105,9 @@ def build_report(
             "La antigüedad se toma del mes declarado por la fuente original de "
             "fps-openml (junio 2020). fps-gpucheck y perf-blender no declaran "
             "fecha de medición: recorded_at queda NULL.",
-            "fps-gpucheck no se carga hasta que el usuario apruebe su licencia "
-            "(spec 1.1). Su propuesta de juegos queda marcada como pendiente.",
+            "fps-gpucheck se carga como aprobada_academico (CC0 declarada en "
+            "Kaggle, procedencia gpucheck.com, términos sin verificar). "
+            "Cualquier fuente no aprobada se omite y se lista con su motivo.",
         ],
     }
 

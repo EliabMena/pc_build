@@ -1,7 +1,7 @@
 {
   "schema": "1.6",
-  "status": "propuesta_pendiente_aprobacion",
-  "generated_at": "2026-12-07T15:50:33Z",
+  "status": "aprobada",
+  "generated_at": "2026-12-07T16:24:36Z",
   "criteria": {
     "min_games": 30,
     "max_games": 60,
@@ -9,11 +9,11 @@
     "steam_confirmation": "búsqueda pública de Steam Store; se guarda la URL de evidencia"
   },
   "approval": {
-    "games_approved": false,
-    "approved_by": null,
-    "approved_at": null,
-    "steam_terms_accepted": false,
-    "notes": "Pendiente de aprobación explícita del usuario. Sin ella no se descargan requisitos ni se cargan fuentes sin verificar."
+    "games_approved": true,
+    "approved_by": "usuario (decisión explícita en T3)",
+    "approved_at": "2026-12-07",
+    "steam_terms_accepted": true,
+    "notes": "43 juegos aprobados. Steam appdetails autorizado solo para estos appids; 1 petición cada 2 s; respuestas crudas fuera de Git."
   },
   "sources": {
     "fps-openml": {
@@ -44,7 +44,10 @@
           "overwatch"
         ]
       },
-      "data_points": 5314
+      "data_points": 5314,
+      "steam_confirmed_name": "Overwatch®",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Apex Legends",
@@ -61,7 +64,10 @@
           "apexLegends"
         ]
       },
-      "data_points": 3766
+      "data_points": 3766,
+      "steam_confirmed_name": "Apex Legends™",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Counter-Strike 2",
@@ -79,7 +85,10 @@
         ]
       },
       "note": "El appid 730 es el mismo de CS:GO, hoy Counter-Strike 2.",
-      "data_points": 3766
+      "data_points": 3766,
+      "steam_confirmed_name": "Counter-Strike 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Rainbow Six Siege",
@@ -96,7 +105,10 @@
           "rainbowSixSiege"
         ]
       },
-      "data_points": 3766
+      "data_points": 3766,
+      "steam_confirmed_name": "Tom Clancy's Rainbow Six Siege",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "PlayerUnknown's Battlegrounds",
@@ -113,7 +125,10 @@
           "playerUnknownsBattlegrounds"
         ]
       },
-      "data_points": 3142
+      "data_points": 3142,
+      "steam_confirmed_name": "PUBG: BATTLEGROUNDS",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Grand Theft Auto V",
@@ -130,7 +145,10 @@
           "grandTheftAuto5"
         ]
       },
-      "data_points": 2862
+      "data_points": 2862,
+      "steam_confirmed_name": "Grand Theft Auto V Legacy",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Borderlands 3",
@@ -144,7 +162,10 @@
           "Borderlands 3"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Borderlands 3",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Call of Duty Modern Warfare",
@@ -158,7 +179,10 @@
           "Call of Duty Modern Warfare"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Call of Duty®: Modern Warfare®",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Dishonored 2",
@@ -172,7 +196,10 @@
           "Dishonored 2"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Dishonored 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Far Cry New Dawn",
@@ -186,7 +213,10 @@
           "Far Cry New Dawn"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Far Cry® New Dawn",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "For Honor",
@@ -200,7 +230,10 @@
           "For Honor"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "FOR HONOR™",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "GreedFall",
@@ -214,7 +247,10 @@
           "GreedFall"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "GreedFall",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Just Cause 4",
@@ -228,7 +264,10 @@
           "Just Cause 4"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Just Cause 4 Reloaded",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Metro Exodus",
@@ -242,7 +281,10 @@
           "Metro Exodus"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Metro Exodus",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Monster Hunter: World",
@@ -256,7 +298,10 @@
           "Monster Hunter: World"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Monster Hunter: World",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Need For Speed: Heat",
@@ -270,7 +315,10 @@
           "Need For Speed: Heat"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Need for Speed™ Heat",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Need For Speed: Payback",
@@ -284,7 +332,10 @@
           "Need For Speed: Payback"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Need for Speed™ Payback",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Need for Speed",
@@ -298,7 +349,10 @@
           "Need For Speed"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Need for Speed™",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Red Dead Redemption 2",
@@ -312,7 +366,10 @@
           "Red Dead Redemption 2"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Red Dead Redemption 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Resident Evil 2",
@@ -326,7 +383,10 @@
           "Resident Evil 2"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Resident Evil 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Strange Brigade",
@@ -340,7 +400,10 @@
           "Strange Brigade"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "Strange Brigade",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "World War Z",
@@ -354,7 +417,10 @@
           "World War Z"
         ]
       },
-      "data_points": 2740
+      "data_points": 2740,
+      "steam_confirmed_name": "World War Z",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Destiny 2",
@@ -371,7 +437,10 @@
           "destiny2"
         ]
       },
-      "data_points": 2670
+      "data_points": 2670,
+      "steam_confirmed_name": "Destiny 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Assassin's Creed Valhalla",
@@ -385,7 +454,10 @@
           "Assassin's Creed Valhalla"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Assassin's Creed Valhalla",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Battlefield 2042",
@@ -399,7 +471,10 @@
           "Battlefield 2042"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Battlefield™ 2042",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Call of Duty: Black Ops Cold War",
@@ -413,7 +488,10 @@
           "Call of Duty: Black Ops Cold War"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Call of Duty®: Black Ops Cold War",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Cyberpunk 2077",
@@ -427,7 +505,10 @@
           "Cyberpunk 2077"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Cyberpunk 2077",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Death Stranding",
@@ -441,7 +522,10 @@
           "Death Stranding"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "DEATH STRANDING DIRECTOR'S CUT",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Elden Ring",
@@ -455,7 +539,10 @@
           "Elden Ring"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "ELDEN RING",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Forza Horizon 5",
@@ -469,7 +556,10 @@
           "Forza Horizon 5"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Forza Horizon 5",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "God of War",
@@ -483,7 +573,10 @@
           "God of War"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "God of War",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Halo Infinite",
@@ -497,7 +590,10 @@
           "Halo Infinite"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Halo Infinite",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Microsoft Flight Simulator",
@@ -511,7 +607,10 @@
           "Microsoft Flight Simulator"
         ]
       },
-      "data_points": 2244
+      "data_points": 2244,
+      "steam_confirmed_name": "Microsoft Flight Simulator (2020) 40th Anniversary Edition",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Fallout 76",
@@ -525,7 +624,10 @@
           "Fallout 76"
         ]
       },
-      "data_points": 1756
+      "data_points": 1756,
+      "steam_confirmed_name": "Fallout 76",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Battlefield V",
@@ -539,7 +641,10 @@
           "Battlefield V"
         ]
       },
-      "data_points": 1652
+      "data_points": 1652,
+      "steam_confirmed_name": "Battlefield™ V",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Assassin's Creed Odyssey",
@@ -553,7 +658,10 @@
           "Assassin's Creed Odyssey"
         ]
       },
-      "data_points": 1644
+      "data_points": 1644,
+      "steam_confirmed_name": "Assassin's Creed® Odyssey",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Assassin's Creed Origins",
@@ -567,7 +675,10 @@
           "Assassin's Creed Origins"
         ]
       },
-      "data_points": 1644
+      "data_points": 1644,
+      "steam_confirmed_name": "Assassin's Creed® Origins",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Final Fantasy XV",
@@ -581,7 +692,10 @@
           "Final Fantasy XV"
         ]
       },
-      "data_points": 1644
+      "data_points": 1644,
+      "steam_confirmed_name": "FINAL FANTASY XV WINDOWS EDITION",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Shadow of the Tomb Raider",
@@ -595,7 +709,10 @@
           "Shadow of the Tomb Raider"
         ]
       },
-      "data_points": 1644
+      "data_points": 1644,
+      "steam_confirmed_name": "Shadow of the Tomb Raider: Definitive Edition",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Ashes of the Singularity: Escalation",
@@ -609,7 +726,10 @@
           "Ashes of the Singularity: Escalation"
         ]
       },
-      "data_points": 1448
+      "data_points": 1448,
+      "steam_confirmed_name": "Ashes of the Singularity: Escalation",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Battlefield 1",
@@ -623,7 +743,10 @@
           "Battlefield 1"
         ]
       },
-      "data_points": 1448
+      "data_points": 1448,
+      "steam_confirmed_name": "Battlefield™ 1",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Deus Ex: Mankind Divided",
@@ -637,7 +760,10 @@
           "Deus Ex: Mankind Divided"
         ]
       },
-      "data_points": 1080
+      "data_points": 1080,
+      "steam_confirmed_name": "Deus Ex: Mankind Divided",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     },
     {
       "name": "Ghost Recon Wildlands",
@@ -651,7 +777,10 @@
           "Ghost Recon Wildlands"
         ]
       },
-      "data_points": 1080
+      "data_points": 1080,
+      "steam_confirmed_name": "Tom Clancy's Ghost Recon® Wildlands",
+      "steam_type": "game",
+      "steam_name_score": 1.0
     }
   ]
 }

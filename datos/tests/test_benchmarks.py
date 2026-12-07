@@ -218,10 +218,11 @@ def test_indices_cubren_chip_de_gpu_y_nombre_de_cpu() -> None:
     assert indexes.cpu_identity("AMD Ryzen 7 5800X 8-Core Processor") is not None
 
 
-def test_lista_de_juegos_sigue_pendiente_de_aprobacion() -> None:
+def test_lista_de_juegos_aprobada_por_el_usuario() -> None:
     proposal = load_proposal(ROOT)
-    assert proposal["status"] == "propuesta_pendiente_aprobacion"
-    assert is_approved(proposal) is False
+    assert proposal["status"] == "aprobada"
+    assert is_approved(proposal) is True
+    assert proposal["approval"]["steam_terms_accepted"] is True
     assert 30 <= len(proposal["games"]) <= 60
     app_ids = [game["steam_app_id"] for game in proposal["games"]]
     assert len(app_ids) == len(set(app_ids))
@@ -292,25 +293,37 @@ def benchmarks() -> dict[str, Any]:
 def test_carga_repetida_no_duplica(benchmarks: dict[str, Any]) -> None:
     assert benchmarks["first"] == benchmarks["second"]
     totals = benchmarks["first"]["totals"]
-    assert totals["fps_records"] == 19152
+    assert totals["fps_records"] == 116845
     assert totals["performance_scores"] == 227
-    assert totals["gpus_with_data"] == 21
+    assert totals["gpus_with_data"] == 111
     assert totals["cpus_with_data"] == 19
-    assert totals["games_with_data"] == 24
+    assert totals["games_with_data"] == 120
+    assert totals["games_with_steam_app_id"] == 43
 
 
-def test_fuentes_registradas_y_sin_aprobar_omitidas(
+def test_fuentes_aprobadas_registradas(benchmarks: dict[str, Any]) -> None:
+    assert benchmarks["sources"] == [
+        "pcpart",
+        "fps-openml",
+        "fps-gpucheck",
+        "perf-blender",
+    ]
+    assert benchmarks["first"]["skipped_sources"] == []
+    assert benchmarks["first"]["juegos"]["approved"] is True
+
+
+def test_fps_siempre_es_rango(benchmarks: dict[str, Any]) -> None:
+    assert benchmarks["inverted"] == 0
+    assert benchmarks["measurement_types"] == {"measured", "estimated"}
+
+
+def test_generacion_cargada_alcanza_gpucheck_y_blender(
     benchmarks: dict[str, Any],
 ) -> None:
-    assert benchmarks["sources"] == ["pcpart", "fps-openml", "perf-blender"]
-    skipped = {item["id"]: item["reason"] for item in benchmarks["first"]["skipped_sources"]}
-    assert "fps-gpucheck" in skipped
-    assert "aprobación" in skipped["fps-gpucheck"]
-
-
-def test_fps_siempre_es_rango_y_origen_medido(benchmarks: dict[str, Any]) -> None:
-    assert benchmarks["inverted"] == 0
-    assert benchmarks["measurement_types"] == {"measured"}
+    reach = benchmarks["first"]["generation_reach"]
+    assert reach["fps_gpu"]["RTX"]["generation"] == 4000
+    assert reach["scores_gpu"]["RTX"]["generation"] == 5000
+    assert reach["scores_cpu"]["Intel Core"]["generation"] == 14
 
 
 def test_no_se_cargan_identidades_sin_emparejar(
@@ -350,13 +363,27 @@ def test_puntajes_conservan_backend(benchmarks: dict[str, Any]) -> None:
     ]
 
 
-def test_fuente_sin_aprobar_no_se_carga(benchmarks: dict[str, Any]) -> None:
-    from pc_builder_data.benchmarks import SourceNotApproved
+def test_fuente_sin_aprobar_se_rechaza(tmp_path: Path) -> None:
+    from pc_builder_data.benchmarks import SourceNotApproved, load_source
 
-    with pytest.raises(SourceNotApproved, match="aprobada"):
-        load_benchmarks(
-            benchmarks["connection"], ROOT, sources=("fps-gpucheck",)
-        )
+    (tmp_path / "fuentes.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "fps-openml",
+                        "approved_for_load": False,
+                        "license": "CC BY",
+                        "license_verification": "verified",
+                        "path": "congelado/fps-openml",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SourceNotApproved, match="no está aprobada"):
+        load_source(tmp_path, "fps-openml")
 
 
 def test_informe_versionado_esta_actualizado(
@@ -396,3 +423,86 @@ def test_juego_crudo_se_renombra_y_une_al_aprobar(
         assert cursor.fetchone() == ("Juego Canónico", 999)
         cursor.execute("SELECT count(*) FROM games WHERE steam_app_id = 999")
         assert int(cursor.fetchone()[0]) == 1
+
+
+def test_requisitos_se_aplican_y_registran_fuente(
+    benchmarks: dict[str, Any], tmp_path: Path
+) -> None:
+    from pc_builder_data.juegos import apply_requirements
+
+    games = [
+        {
+            "name": f"Juego {index}",
+            "steam_name": f"Juego {index}",
+            "steam_app_id": 5000 + index,
+            "app_id_confirmed": True,
+            "app_id_source": "https://store.steampowered.com/",
+            "benchmark_names": {"fps-openml": ["juego"]},
+        }
+        for index in range(30)
+    ]
+    (tmp_path / "juegos.json").write_text(
+        json.dumps(
+            {
+                "schema": "1.6",
+                "status": "aprobada",
+                "approval": {
+                    "games_approved": True,
+                    "steam_terms_accepted": True,
+                },
+                "games": games,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "fuentes.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {
+                        "id": "steam-req",
+                        "name": "Steam appdetails",
+                        "source_url": "https://store.steampowered.com/api/appdetails",
+                        "license": "Términos de Steam",
+                        "license_obligations": ["uso académico"],
+                        "license_verification": "unverified",
+                        "hash": "abc",
+                        "hash_algorithm": "sha256",
+                        "hash_scope": "tree",
+                        "state": "congelada",
+                        "format": "JSON",
+                        "approved_for_load": True,
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    directory = tmp_path / "congelado" / "steam-req"
+    directory.mkdir(parents=True)
+    for index in range(30):
+        app_id = 5000 + index
+        body = {
+            str(app_id): {
+                "success": True,
+                "data": {
+                    "name": f"Juego {index}",
+                    "type": "game",
+                    "pc_requirements": {
+                        "minimum": "mínimo",
+                        "recommended": "recomendado",
+                    },
+                },
+            }
+        }
+        (directory / f"{app_id}.json").write_text(json.dumps(body), encoding="utf-8")
+
+    connection = benchmarks["connection"]
+    assert apply_requirements(connection, tmp_path) == 30
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT g.requirements->>'minimum', d.code FROM games g "
+            "JOIN data_sources d ON d.id = g.source_id "
+            "WHERE g.steam_app_id = 5000"
+        )
+        assert cursor.fetchone() == ("mínimo", "steam-req")

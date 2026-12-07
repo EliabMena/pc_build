@@ -38,6 +38,7 @@ from typing import Any
 import pandas as pd
 import psycopg
 
+from pc_builder_data.carga import _upsert_source
 from pc_builder_data.fuentes import (
     load_records,
     sha256_tree,
@@ -559,6 +560,55 @@ def _requirements_from_response(app_id: int, body: bytes) -> dict[str, Any]:
     }
 
 
+def _confirm_response(
+    app_id: int,
+    body: bytes,
+    entry: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Confirma que el appid es el juego aprobado y publica requisitos."""
+
+    payload = json.loads(body.decode("utf-8", errors="replace"))
+    item = payload.get(str(app_id))
+    if not isinstance(item, dict) or not item.get("success"):
+        raise ProposalError(f"Steam no devolvió datos para el appid {app_id}")
+    data = item.get("data") or {}
+    steam_name = str(data.get("name") or "").strip()
+    app_type = str(data.get("type") or "").strip()
+    if app_type != "game":
+        raise ProposalError(
+            f"appid {app_id} no es un juego (tipo {app_type or 'desconocido'})"
+        )
+    expected = [
+        str(entry.get("steam_name") or "").strip(),
+        str(entry.get("name") or "").strip(),
+    ]
+    score = max(
+        (_name_score(steam_name, candidate) for candidate in expected if candidate),
+        default=0.0,
+    )
+    if not steam_name or score < 0.85:
+        raise ProposalError(
+            f"appid {app_id}: el nombre de Steam {steam_name!r} no coincide "
+            f"con la lista {expected[0]!r}"
+        )
+    requirements = data.get("pc_requirements")
+    if not isinstance(requirements, dict) or not (
+        requirements.get("minimum") or requirements.get("recommended")
+    ):
+        raise ProposalError(f"appid {app_id}: Steam no publica requisitos")
+    return {
+        "steam_name": steam_name,
+        "type": app_type,
+        "score": round(score, 2),
+        "requirements": {
+            "minimum": requirements.get("minimum"),
+            "recommended": requirements.get("recommended"),
+            "source": "steam-req",
+            "app_id": app_id,
+        },
+    }
+
+
 def download_requirements(
     root: Path = DEFAULT_ROOT,
     *,
@@ -590,26 +640,69 @@ def download_requirements(
     throttle = Throttle(interval, sleep=sleep, clock=clock)
     downloaded: list[int] = []
     preserved: list[int] = []
-    for game in proposal["games"]:
+    removed: list[dict[str, Any]] = []
+    changed = False
+    for game in list(proposal["games"]):
         app_id = int(game["steam_app_id"])
         destination = target / f"{app_id}.json"
-        if destination.exists():
-            preserved.append(app_id)
+        try:
+            if destination.exists():
+                body = destination.read_bytes()
+                confirmed = _confirm_response(app_id, body, game)
+                preserved.append(app_id)
+            else:
+                body = fetch_with_retry(
+                    STEAM_DETAILS_URL.format(app_id=app_id),
+                    fetch=fetch,
+                    throttle=throttle,
+                    sleep=sleep,
+                )
+                confirmed = _confirm_response(app_id, body, game)
+                destination.write_bytes(body)
+                downloaded.append(app_id)
+        except ProposalError as error:
+            removed.append(
+                {
+                    "steam_app_id": app_id,
+                    "name": game.get("name"),
+                    "reason": str(error),
+                }
+            )
             continue
-        body = fetch_with_retry(
-            STEAM_DETAILS_URL.format(app_id=app_id),
-            fetch=fetch,
-            throttle=throttle,
-            sleep=sleep,
-        )
-        _requirements_from_response(app_id, body)
-        destination.write_bytes(body)
-        downloaded.append(app_id)
+        if (
+            game.get("steam_confirmed_name") != confirmed["steam_name"]
+            or game.get("steam_type") != confirmed["type"]
+            or game.get("steam_name_score") != confirmed["score"]
+        ):
+            game["steam_confirmed_name"] = confirmed["steam_name"]
+            game["steam_type"] = confirmed["type"]
+            game["steam_name_score"] = confirmed["score"]
+            changed = True
 
+    if removed:
+        removed_ids = {item["steam_app_id"] for item in removed}
+        proposal["games"] = [
+            game
+            for game in proposal["games"]
+            if int(game["steam_app_id"]) not in removed_ids
+        ]
+        proposal["removed"] = removed
+        changed = True
+    if changed:
+        proposal["generated_at"] = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        _write_proposal(proposal, root)
+
+    validate_proposal(proposal, game_points(root))
     _register_steam_source(root, proposal, target, now=now)
     return {
         "downloaded": downloaded,
         "preserved": preserved,
+        "removed": removed,
         "path": target.relative_to(root).as_posix(),
     }
 
@@ -659,8 +752,9 @@ def _register_steam_source(
         "commit": None,
         "version": None,
         "notes": (
-            "Respuestas crudas por appid. No se sobrescriben: la copia "
-            "congelada es la única recuperable."
+            "Respuestas crudas por appid, fuera de Git por decisión del "
+            "usuario. No se sobrescriben: la copia congelada es la única "
+            "recuperable."
         ),
         "reason": None,
     }
@@ -678,6 +772,14 @@ def apply_requirements(conn: psycopg.Connection, root: Path = DEFAULT_ROOT) -> i
     if not is_approved(proposal):
         raise ProposalNotApproved("la lista de juegos no está aprobada")
     target = root / STEAM_REQ_DIR
+    records = load_records(root / FUENTES_PATH)
+    source = records.get("steam-req")
+    if source is None:
+        raise ProposalError(
+            "falta registrar la fuente steam-req en fuentes.json; "
+            "ejecute la descarga antes de aplicar requisitos"
+        )
+    source_id = _upsert_source(conn, source)
     updated = 0
     for game in proposal["games"]:
         app_id = int(game["steam_app_id"])
@@ -689,14 +791,20 @@ def apply_requirements(conn: psycopg.Connection, root: Path = DEFAULT_ROOT) -> i
         requirements = _requirements_from_response(app_id, path.read_bytes())
         with conn.cursor() as cursor:
             cursor.execute(
-                "UPDATE games SET requirements = %s WHERE steam_app_id = %s",
-                (json.dumps(requirements), app_id),
+                "UPDATE games SET requirements = %s, source_id = %s "
+                "WHERE steam_app_id = %s",
+                (json.dumps(requirements), source_id, app_id),
             )
             if cursor.rowcount == 0:
                 cursor.execute(
-                    "INSERT INTO games (name, steam_app_id, requirements) "
-                    "VALUES (%s, %s, %s)",
-                    (str(game["name"]), app_id, json.dumps(requirements)),
+                    "INSERT INTO games (name, steam_app_id, requirements, "
+                    "source_id) VALUES (%s, %s, %s, %s)",
+                    (
+                        str(game["name"]),
+                        app_id,
+                        json.dumps(requirements),
+                        source_id,
+                    ),
                 )
         updated += 1
     return updated
@@ -732,8 +840,11 @@ def _cmd_download(args: argparse.Namespace) -> int:
     result = download_requirements(root)
     print(
         f"Descargados {len(result['downloaded'])} requisitos; "
-        f"{len(result['preserved'])} ya estaban congelados en {result['path']}"
+        f"{len(result['preserved'])} ya estaban congelados en {result['path']}; "
+        f"{len(result['removed'])} juegos quitados"
     )
+    for item in result["removed"]:
+        print(f"  - {item['steam_app_id']} {item['name']}: {item['reason']}")
     return 0
 
 

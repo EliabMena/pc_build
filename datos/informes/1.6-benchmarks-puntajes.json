@@ -26,6 +26,524 @@
       "skipped": []
     },
     {
+      "id": "fps-gpucheck",
+      "name": "GPUs FPS Benchmarks",
+      "license": "CC0 (declarada en Kaggle); términos sin verificar",
+      "license_verification": "unverified",
+      "hash": "538b3f27bd81e5eb88709f124904fffc154a15b63b43cb4cc0887b6896908e8f",
+      "format": "JSON",
+      "downloaded_at": "2026-12-06T12:31:18Z",
+      "records_in_source": 159491,
+      "fps_loaded": 97693,
+      "scores_loaded": 0,
+      "unmatched_gpu": {
+        "AMD Radeon 530 Mobile": 820,
+        "AMD Radeon 540 Mobile": 820,
+        "AMD Radeon HD 7750M": 544,
+        "AMD Radeon HD 7850M": 676,
+        "AMD Radeon HD 7950M": 620,
+        "AMD Radeon HD 7970M": 788,
+        "AMD Radeon Pro WX 7100 Mobile": 720,
+        "AMD Radeon R5": 1232,
+        "AMD Radeon R9 M270X": 528,
+        "AMD Radeon R9 M280X": 656,
+        "AMD Radeon R9 M280X 2GB": 656,
+        "AMD Radeon R9 M290X": 712,
+        "AMD Radeon R9 M380": 668,
+        "AMD Radeon RX 470 Mobile": 720,
+        "AMD Radeon RX 480 Mobile": 584,
+        "AMD Radeon RX 540 Mobile": 820,
+        "AMD Radeon RX 550": 1016,
+        "AMD Radeon RX 550 Mobile": 820,
+        "AMD Radeon RX 5500 XT 4GB": 1016,
+        "AMD Radeon RX 5500 XT 8GB": 1016,
+        "AMD Radeon RX 550X Mobile": 820,
+        "AMD Radeon RX 560": 1016,
+        "AMD Radeon RX 560 Mobile": 820,
+        "AMD Radeon RX 560X Mobile": 820,
+        "AMD Radeon RX 560X Mobile 2GB": 820,
+        "AMD Radeon RX 570 Mobile": 820,
+        "AMD Radeon RX 580 Mobile": 820,
+        "AMD Radeon RX 580X Mobile": 820,
+        "AMD Radeon RX VEGA 10": 820,
+        "AMD Radeon RX VEGA 3": 820,
+        "AMD Radeon RX VEGA 6": 820,
+        "AMD Radeon RX VEGA 8": 820,
+        "AMD Radeon RX Vega 56 Mobile": 756,
+        "NVIDIA GeForce GTX 1050 Max-Q": 820,
+        "NVIDIA GeForce GTX 1050 Mobile": 820,
+        "NVIDIA GeForce GTX 1050 Mobile 2GB": 820,
+        "NVIDIA GeForce GTX 1050 Ti Max-Q": 820,
+        "NVIDIA GeForce GTX 1050 Ti Mobile": 820,
+        "NVIDIA GeForce GTX 1060 Max-Q": 1016,
+        "NVIDIA GeForce GTX 1060 Mobile": 1016,
+        "NVIDIA GeForce GTX 1070 Max-Q": 852,
+        "NVIDIA GeForce GTX 1070 Mobile": 852,
+        "NVIDIA GeForce GTX 1080 Max-Q": 912,
+        "NVIDIA GeForce GTX 1080 Mobile": 912,
+        "NVIDIA GeForce GTX 1650": 1016,
+        "NVIDIA GeForce GTX 1650 Max-Q": 820,
+        "NVIDIA GeForce GTX 1650 Mobile": 820,
+        "NVIDIA GeForce GTX 1660 Ti Max-Q": 756,
+        "NVIDIA GeForce GTX 1660 Ti Mobile": 756,
+        "NVIDIA GeForce GTX 260 Core 216": 616,
+        "NVIDIA GeForce GTX 280": 616,
+        "NVIDIA GeForce GTX 660M": 696,
+        "NVIDIA GeForce GTX 670M": 756,
+        "NVIDIA GeForce GTX 670MX": 756,
+        "NVIDIA GeForce GTX 680M": 840,
+        "NVIDIA GeForce GTX 760M": 736,
+        "NVIDIA GeForce GTX 770M": 892,
+        "NVIDIA GeForce GTX 780M": 836,
+        "NVIDIA GeForce GTX 960M": 648,
+        "NVIDIA GeForce GTX 970M": 836,
+        "NVIDIA GeForce GTX 970M 6GB": 836,
+        "NVIDIA GeForce GTX 980 Mobile": 1016,
+        "NVIDIA GeForce GTX 980M": 1016,
+        "NVIDIA GeForce GTX 980MX": 1016,
+        "NVIDIA GeForce RTX 2060 Mobile": 852,
+        "NVIDIA GeForce RTX 2070 Max-Q": 912,
+        "NVIDIA GeForce RTX 2070 Mobile": 912,
+        "NVIDIA GeForce RTX 2080 Max-Q": 744,
+        "NVIDIA GeForce RTX 2080 Mobile": 744,
+        "NVIDIA GeForce RTX 3050": 952,
+        "NVIDIA GeForce RTX 3050 Ti": 952,
+        "NVIDIA GeForce RTX 3060": 856,
+        "NVIDIA GeForce RTX 3080": 930,
+        "NVIDIA GeForce RTX 4050": 856,
+        "NVIDIA GeForce RTX 4080 Ti": 924
+      },
+      "unmatched_cpu": {},
+      "unmatched_devices": {},
+      "skipped": [
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:ultra/1920x1080/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:ultra/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:high/1920x1080/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:high/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:medium/1920x1080/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#0:medium/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#2:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#2:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#2:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#2:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#2:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#2:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#6:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#6:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#6:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#6:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#6:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#6:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#7:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#7:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#7:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#11:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#11:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#11:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#12:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#12:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#12:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#13:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#13:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#13:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#13:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#13:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#13:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:ultra/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:high/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#14:medium/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:ultra/1920x1080/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:ultra/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:ultra/3440x1440/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:high/1920x1080/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:high/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:high/3440x1440/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:medium/1920x1080/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:medium/2560x1440/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#15:medium/3440x1440/Counter-Strike: Global Offensive",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#66:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#66:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#66:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#179:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#179:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#179:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#179:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#179:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#179:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#181:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#181:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#181:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#181:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#181:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#181:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#186:ultra/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#186:ultra/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#186:high/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#186:high/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#186:medium/1920x1080/Rocket League",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#186:medium/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        },
+        {
+          "source": "fps-gpucheck",
+          "record": "gpus.json#187:low/1920x1080/League of Legends",
+          "reason": "FPS promedio no representable (> 0)"
+        }
+      ]
+    },
+    {
       "id": "perf-blender",
       "name": "Blender Open Data",
       "license": "CC0",
@@ -374,35 +892,30 @@
       "skipped": []
     }
   ],
-  "skipped_sources": [
-    {
-      "id": "fps-gpucheck",
-      "reason": "licencia sin verificar: no se carga sin aprobación explícita del usuario (spec 1.1)"
-    }
-  ],
+  "skipped_sources": [],
   "totals": {
-    "fps_records": 19152,
+    "fps_records": 116845,
     "performance_scores": 227,
-    "gpus_with_data": 21,
+    "gpus_with_data": 111,
     "cpus_with_data": 19,
-    "games_with_data": 24,
-    "games_total": 24,
-    "games_with_steam_app_id": 0,
+    "games_with_data": 120,
+    "games_total": 120,
+    "games_with_steam_app_id": 43,
     "suspicious_records": 0
   },
   "generation_reach": {
     "fps_gpu": {
       "GTX": {
         "generation": 1600,
-        "example": "NVIDIA GeForce GTX 1660"
+        "example": "NVIDIA GeForce GTX 1650 SUPER"
       },
       "RTX": {
-        "generation": 2000,
-        "example": "NVIDIA GeForce RTX 2060"
+        "generation": 4000,
+        "example": "NVIDIA GeForce RTX 4060"
       },
       "RX": {
-        "generation": 5000,
-        "example": "AMD Radeon RX 5700"
+        "generation": 6000,
+        "example": "AMD Radeon RX 6600 XT"
       }
     },
     "fps_cpu": {
@@ -449,25 +962,26 @@
     "gpu_identities_in_catalog": 374,
     "cpu_identities_in_catalog": 960,
     "game_names_seen": {
+      "fps-gpucheck": 104,
       "fps-openml": 24
     }
   },
   "juegos": {
     "path": "juegos.json",
-    "status": "propuesta_pendiente_aprobacion",
-    "approved": false,
-    "steam_terms_accepted": false,
+    "status": "aprobada",
+    "approved": true,
+    "steam_terms_accepted": true,
     "games": 43,
-    "note": "Pendiente de aprobación explícita del usuario. Sin ella no se descargan requisitos ni se cargan fuentes sin verificar."
+    "note": "43 juegos aprobados. Steam appdetails autorizado solo para estos appids; 1 petición cada 2 s; respuestas crudas fuera de Git."
   },
   "notes": [
     "FPS de fps-openml: una fila del Parquet es una medición puntual; se guarda con mínimo = máximo. Esta versión no trae rangos de 10 FPS (los valores tienen un decimal).",
     "FPS de fps-gpucheck: la fuente publica mínimo y promedio. Se guarda el promedio como punto; `fps_max` es máximo medido, no promedio, y no se inventa un máximo.",
     "Puntajes de Blender: se conserva el backend de cada fila (cpu, optix, hip, metal, oneapi, cuda) en el nombre del benchmark.",
-    "El esquema de 1.4 no tiene columna de identificador de registro para benchmarks ni puntajes: la procedencia queda a nivel de fuente y los IDs de origen se conservan en el análisis, no en la base. Cambiarlo requiere una migración de api/.",
+    "Procedencia: `fps_benchmarks` y `performance_scores` guardan `source_id` (migración 0002 de api/); no hay columna de identificador de registro de origen. Los IDs de origen se conservan en el análisis, no en la base.",
     "La identidad de GPU de 1.3 es de chip, pero `fps_benchmarks.gpu_id` exige una pieza: se enlaza al representante determinista de la identidad (tarjeta de referencia o id más bajo). No se crean piezas sintéticas.",
     "Registros sin identidad no se cargan: quedan listados en unmatched_gpu/unmatched_cpu, no se descartan en silencio.",
     "La antigüedad se toma del mes declarado por la fuente original de fps-openml (junio 2020). fps-gpucheck y perf-blender no declaran fecha de medición: recorded_at queda NULL.",
-    "fps-gpucheck no se carga hasta que el usuario apruebe su licencia (spec 1.1). Su propuesta de juegos queda marcada como pendiente."
+    "fps-gpucheck se carga como aprobada_academico (CC0 declarada en Kaggle, procedencia gpucheck.com, términos sin verificar). Cualquier fuente no aprobada se omite y se lista con su motivo."
   ]
 }

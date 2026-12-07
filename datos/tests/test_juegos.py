@@ -13,6 +13,7 @@ from pc_builder_data import juegos
 from pc_builder_data.juegos import (
     ProposalError,
     ProposalNotApproved,
+    _confirm_response,
     _requirements_from_response,
     build_proposal,
     download_requirements,
@@ -23,19 +24,24 @@ from pc_builder_data.juegos import (
 )
 
 
-def appdetails(app_id: int) -> bytes:
-    payload = {
-        str(app_id): {
-            "success": True,
-            "data": {
-                "name": f"Juego {app_id}",
-                "pc_requirements": {
-                    "minimum": "<strong>Mínimo</strong>",
-                    "recommended": "<strong>Recomendado</strong>",
-                },
-            },
-        }
+def appdetails(
+    app_id: int,
+    *,
+    name: str | None = None,
+    app_type: str = "game",
+    requirements: bool = True,
+    success: bool = True,
+) -> bytes:
+    data: dict[str, Any] = {
+        "name": name or f"Juego {app_id - 1000}",
+        "type": app_type,
     }
+    if requirements:
+        data["pc_requirements"] = {
+            "minimum": "<strong>Mínimo</strong>",
+            "recommended": "<strong>Recomendado</strong>",
+        }
+    payload = {str(app_id): {"success": success, "data": data}}
     return json.dumps(payload).encode("utf-8")
 
 
@@ -248,3 +254,38 @@ def test_propuesta_recalcula_puntos_sin_red(tmp_path: Path, monkeypatch: Any) ->
     assert payload["status"] == "propuesta_pendiente_aprobacion"
     assert payload["games"][0]["data_points"] == 42
     assert payload["approval"]["games_approved"] is False
+
+
+def test_confirmacion_rechaza_dlc_nombre_incorrecto_y_sin_requisitos() -> None:
+    entry = {"name": "Juego 0", "steam_name": "Juego 0"}
+    with pytest.raises(ProposalError, match="no es un juego"):
+        _confirm_response(1000, appdetails(1000, app_type="dlc"), entry)
+    with pytest.raises(ProposalError, match="no coincide"):
+        _confirm_response(1000, appdetails(1000, name="Otro"), entry)
+    with pytest.raises(ProposalError, match="no publica requisitos"):
+        _confirm_response(1000, appdetails(1000, requirements=False), entry)
+
+
+def test_juego_que_falla_se_quita_de_la_lista(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    write_proposal(tmp_path, proposal(31, approved=True))
+    monkeypatch.setattr(
+        juegos,
+        "game_points",
+        lambda _root: {"fps-openml": {"juego": 10}, "fps-gpucheck": {}},
+    )
+
+    def fetch(url: str) -> bytes:
+        app_id = int(url.split("appids=")[1].split("&")[0])
+        return appdetails(app_id, success=app_id != 1001)
+
+    result = download_requirements(
+        tmp_path, fetch=fetch, sleep=lambda _s: None, clock=lambda: 0.0
+    )
+    assert [item["steam_app_id"] for item in result["removed"]] == [1001]
+    assert len(result["downloaded"]) == 30
+    payload = json.loads((tmp_path / "juegos.json").read_text(encoding="utf-8"))
+    remaining = [game["steam_app_id"] for game in payload["games"]]
+    assert 1001 not in remaining
+    assert len(remaining) == 30
