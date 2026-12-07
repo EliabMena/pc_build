@@ -296,7 +296,27 @@
             }
           },
           "400": {
-            "description": "Configuración no válida",
+            "description": "JSON sintácticamente inválido o configuración no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El cuerpo no se envió como JSON (falta o no es application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El JSON es válido, pero algún campo tiene un tipo incorrecto",
             "content": {
               "application/json": {
                 "schema": {

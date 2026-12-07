@@ -49,7 +49,21 @@ pub fn router() -> Router<AppState> {
     request_body = CreateConfiguration,
     responses(
         (status = 201, description = "Configuración guardada con su enlace público", body = Configuration),
-        (status = 400, description = "Configuración no válida", body = ErrorBody),
+        (
+            status = 400,
+            description = "JSON sintácticamente inválido o configuración no válida",
+            body = ErrorBody
+        ),
+        (
+            status = 415,
+            description = "El cuerpo no se envió como JSON (falta o no es application/json)",
+            body = ErrorBody
+        ),
+        (
+            status = 422,
+            description = "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            body = ErrorBody
+        ),
         (
             status = 429,
             description = "Demasiadas peticiones desde el mismo origen",

@@ -134,6 +134,18 @@ fn request(method: Method, uri: &str) -> Result<Request<Body>, axum::http::Error
     Ok(request)
 }
 
+fn raw_post(content_type: Option<&str>, body: &str) -> Result<Request<Body>, axum::http::Error> {
+    let mut builder = Request::builder()
+        .method(Method::POST)
+        .uri("/configurations");
+    if let Some(value) = content_type {
+        builder = builder.header(header::CONTENT_TYPE, value);
+    }
+    let mut request = builder.body(Body::from(body.to_owned()))?;
+    request.extensions_mut().insert(ConnectInfo(PEER));
+    Ok(request)
+}
+
 fn json_request(
     method: Method,
     uri: &str,
@@ -535,6 +547,22 @@ async fn el_enlace_publico_abre_la_misma_configuracion_en_otro_navegador()
     assert_eq!(memory["quantity"], 2);
     assert_eq!(memory["modules"], 4, "2 kits de 2 módulos");
 
+    let (status, one_kit) = post(
+        &app,
+        "/configurations",
+        &json!({
+            "components": [
+                {"category": "memory", "component_id": seed.memory, "quantity": 1}
+            ]
+        }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::CREATED, "{one_kit}");
+    assert_eq!(
+        one_kit["components"][0]["modules"], 2,
+        "1 kit de 2 módulos son 2 módulos"
+    );
+
     // Otro grupo de conexiones: la configuración vive en PostgreSQL, no en la
     // sesión del navegador que la creó.
     let other_pool = db.another_pool().await?;
@@ -817,6 +845,75 @@ async fn rechaza_piezas_incorrectas_y_categorias_repetidas() -> Result<(), Box<d
 }
 
 #[tokio::test]
+async fn los_cuerpos_invalidos_responden_en_espanol_sin_detalle_tecnico()
+-> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone())?;
+
+    let cases = [
+        (
+            Some("application/json"),
+            "{\"components\": [",
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+        ),
+        (
+            Some("application/json"),
+            "{\"components\": \"no\"}",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_body",
+        ),
+        (
+            None,
+            "{\"components\": []}",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+        ),
+        (
+            Some("text/plain"),
+            "{\"components\": []}",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+        ),
+    ];
+
+    for (content_type, body, expected_status, expected_code) in cases {
+        let (status, error) = send(&app, raw_post(content_type, body)?).await?;
+        assert_eq!(status, expected_status, "{content_type:?}: {error}");
+        assert_eq!(error["code"], expected_code, "{content_type:?}: {error}");
+
+        let message = error["message"]
+            .as_str()
+            .ok_or("el error uniforme debe incluir un mensaje")?;
+        assert!(
+            ["petición", "cuerpo", "campos"]
+                .iter()
+                .any(|word| message.contains(word)),
+            "el mensaje debe estar en español: {message}"
+        );
+        for technical in [
+            "serde",
+            "Json",
+            "invalid type",
+            "expected",
+            "Failed",
+            "line 1",
+            "column",
+        ] {
+            assert!(
+                !message.contains(technical),
+                "el mensaje no debe exponer detalle técnico ({technical}): {message}"
+            );
+        }
+    }
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn el_contrato_publica_las_configuraciones() -> Result<(), Box<dyn Error>> {
     let Some(db) = TestDb::open().await? else {
         return Ok(());
@@ -831,6 +928,16 @@ async fn el_contrato_publica_las_configuraciones() -> Result<(), Box<dyn Error>>
     assert!(body["components"]["schemas"]["Configuration"].is_object());
     assert!(body["components"]["schemas"]["ConfigurationSummary"].is_object());
     assert!(body["components"]["schemas"]["CreateConfiguration"].is_object());
+
+    let responses = &body["paths"]["/configurations"]["post"]["responses"];
+    assert!(
+        responses["415"].is_object(),
+        "el contrato debe documentar el cuerpo con tipo de contenido incorrecto"
+    );
+    assert!(
+        responses["422"].is_object(),
+        "el contrato debe documentar el JSON con tipos incorrectos"
+    );
 
     db.close().await?;
     Ok(())

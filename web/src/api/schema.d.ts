@@ -617,8 +617,26 @@ export interface operations {
                     "application/json": components["schemas"]["Configuration"];
                 };
             };
-            /** @description Configuración no válida */
+            /** @description JSON sintácticamente inválido o configuración no válida */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

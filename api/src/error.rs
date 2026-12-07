@@ -57,6 +57,25 @@ impl ErrorBody {
         Self::new("bad_request", "La petición no es válida.")
     }
 
+    /// El cuerpo no usa el tipo de contenido que la API acepta.
+    pub fn unsupported_media_type() -> Self {
+        Self {
+            code: "unsupported_media_type".to_owned(),
+            message:
+                "El cuerpo debe enviarse como JSON con la cabecera Content-Type: application/json."
+                    .to_owned(),
+        }
+    }
+
+    /// El JSON es sintácticamente válido, pero algún campo no tiene el tipo
+    /// esperado. El detalle de serde no se expone al cliente.
+    pub fn invalid_body() -> Self {
+        Self::new(
+            "invalid_body",
+            "Algunos campos del cuerpo no tienen el tipo esperado.",
+        )
+    }
+
     /// Falla interna sin detalle expuesto al cliente.
     pub fn internal() -> Self {
         Self::new(
@@ -71,16 +90,21 @@ pub fn response(body: ErrorBody, status: StatusCode) -> Response {
     (status, Json(body)).into_response()
 }
 
-/// Normaliza los 400, 404 y 405 que no sean JSON, como los de Swagger UI o los
-/// fallos de extracción de parámetros, para que toda la API use el mismo
-/// cuerpo de error.
+/// Normaliza los 400, 404, 405, 415 y 422 que no sean JSON, como los de
+/// Swagger UI o los rechazos de extracción de parámetros, para que toda la API
+/// use el mismo cuerpo de error. Los rechazos de `Json` llegan como texto
+/// plano con detalle de serde; aquí se sustituyen por un mensaje en español.
 pub async fn normalize(request: Request, next: Next) -> Response {
     let current = next.run(request).await;
     let status = current.status();
 
     if !matches!(
         status,
-        StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
+        StatusCode::BAD_REQUEST
+            | StatusCode::NOT_FOUND
+            | StatusCode::METHOD_NOT_ALLOWED
+            | StatusCode::UNSUPPORTED_MEDIA_TYPE
+            | StatusCode::UNPROCESSABLE_ENTITY
     ) {
         return current;
     }
@@ -105,6 +129,8 @@ pub async fn normalize(request: Request, next: Next) -> Response {
     let mut normalized = match status {
         StatusCode::NOT_FOUND => response(ErrorBody::not_found(), status),
         StatusCode::METHOD_NOT_ALLOWED => response(ErrorBody::method_not_allowed(), status),
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => response(ErrorBody::unsupported_media_type(), status),
+        StatusCode::UNPROCESSABLE_ENTITY => response(ErrorBody::invalid_body(), status),
         _ => response(ErrorBody::bad_request(), status),
     };
 
@@ -196,6 +222,8 @@ mod tests {
     fn los_mensajes_no_exponen_detalle_tecnico() {
         for body in [
             ErrorBody::bad_request(),
+            ErrorBody::unsupported_media_type(),
+            ErrorBody::invalid_body(),
             ErrorBody::not_found(),
             ErrorBody::method_not_allowed(),
             ErrorBody::rate_limited(),
