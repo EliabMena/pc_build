@@ -22,8 +22,25 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         description = "Catálogo, configuraciones y compatibilidad. \
                        Los errores usan un cuerpo uniforme con código y mensaje en español."
     ),
-    paths(crate::health::health),
-    components(schemas(crate::error::ErrorBody, crate::health::Health)),
+    paths(crate::health::health, crate::catalog::list, crate::catalog::detail),
+    components(schemas(
+        crate::error::ErrorBody,
+        crate::health::Health,
+        crate::catalog::Category,
+        crate::catalog::ComponentSummary,
+        crate::catalog::ComponentPage,
+        crate::catalog::ComponentDetail,
+        crate::catalog::ComponentSpecs,
+        crate::catalog::PowerConnector,
+        crate::catalog::CpuSpecs,
+        crate::catalog::MotherboardSpecs,
+        crate::catalog::MemorySpecs,
+        crate::catalog::GpuSpecs,
+        crate::catalog::CaseSpecs,
+        crate::catalog::PsuSpecs,
+        crate::catalog::CoolerSpecs,
+        crate::catalog::StorageSpecs
+    )),
     modifiers(&SinLicencia)
 )]
 pub struct ApiDoc;
