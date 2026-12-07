@@ -1,0 +1,361 @@
+//! Consultas del catálogo (spec 2.2).
+
+use std::fmt;
+
+use sqlx::{PgPool, Postgres, QueryBuilder, Row, postgres::PgRow};
+
+use super::model::{
+    CaseSpecs, Category, ComponentDetail, ComponentSpecs, ComponentSummary, CoolerSpecs, CpuSpecs,
+    GpuSpecs, ListRequest, MemorySpecs, MissingFields, MotherboardSpecs, Order, PowerConnector,
+    PsuSpecs, Sort, StorageSpecs,
+};
+
+/// Falla al leer el catálogo.
+#[derive(Debug)]
+pub(super) enum StoreError {
+    /// PostgreSQL no respondió o devolvió un dato inesperado.
+    Sqlx(sqlx::Error),
+    /// La base trae una categoría que el código no conoce.
+    UnknownCategory(String),
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sqlx(failure) => write!(formatter, "error de PostgreSQL: {failure}"),
+            Self::UnknownCategory(code) => {
+                write!(formatter, "categoría desconocida en la base: {code}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for StoreError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Sqlx(failure) => Some(failure),
+            Self::UnknownCategory(_) => None,
+        }
+    }
+}
+
+impl From<sqlx::Error> for StoreError {
+    fn from(failure: sqlx::Error) -> Self {
+        Self::Sqlx(failure)
+    }
+}
+
+/// Una página del listado y el total de piezas que cumplen los filtros.
+pub(super) async fn page(
+    db: &PgPool,
+    request: &ListRequest,
+) -> Result<(i64, Vec<ComponentSummary>), StoreError> {
+    let total = count(db, request).await?;
+    let items = summaries(db, request).await?;
+    Ok((total, items))
+}
+
+async fn count(db: &PgPool, request: &ListRequest) -> Result<i64, StoreError> {
+    let mut query = QueryBuilder::<Postgres>::new("SELECT COUNT(*)");
+    push_filters(&mut query, request);
+
+    let total = query.build_query_scalar().fetch_one(db).await?;
+    Ok(total)
+}
+
+async fn summaries(
+    db: &PgPool,
+    request: &ListRequest,
+) -> Result<Vec<ComponentSummary>, StoreError> {
+    let mut query = QueryBuilder::<Postgres>::new(
+        "SELECT c.id, c.category, c.brand, c.name, \
+         c.reference_price::double precision AS reference_price, c.model_key",
+    );
+    push_filters(&mut query, request);
+    push_order(&mut query, request);
+
+    let rows = query.build().fetch_all(db).await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        items.push(summary_from_row(row)?);
+    }
+    Ok(items)
+}
+
+fn summary_from_row(row: &PgRow) -> Result<ComponentSummary, StoreError> {
+    let code: String = row.try_get("category")?;
+    let category =
+        Category::from_code(&code).ok_or_else(|| StoreError::UnknownCategory(code.clone()))?;
+
+    Ok(ComponentSummary {
+        id: row.try_get("id")?,
+        category,
+        brand: row.try_get("brand")?,
+        name: row.try_get("name")?,
+        reference_price: row.try_get("reference_price")?,
+        model_key: row.try_get("model_key")?,
+    })
+}
+
+fn push_filters(query: &mut QueryBuilder<Postgres>, request: &ListRequest) {
+    query.push(" FROM components c");
+    if let Some(join) = join_clause(request) {
+        query.push(join);
+    }
+    query.push(" WHERE c.category = ");
+    query.push_bind(request.category.as_str());
+
+    if let Some(term) = &request.search {
+        let pattern = like_pattern(term);
+        query.push(" AND (c.name ILIKE ");
+        query.push_bind(pattern.clone());
+        query.push(r" ESCAPE '\' OR c.brand ILIKE ");
+        query.push_bind(pattern);
+        query.push(r" ESCAPE '\')");
+    }
+
+    if let Some(brand) = &request.brand {
+        query.push(" AND lower(c.brand) = lower(");
+        query.push_bind(brand);
+        query.push(")");
+    }
+
+    if let Some(socket) = &request.socket {
+        query.push(" AND lower(sp.socket) = lower(");
+        query.push_bind(socket);
+        query.push(")");
+    }
+
+    if let Some(memory_type) = &request.memory_type {
+        query.push(" AND lower(sp.memory_type) = lower(");
+        query.push_bind(memory_type);
+        query.push(")");
+    }
+
+    if let Some(minimum) = request.min_price {
+        query.push(" AND c.reference_price::double precision >= ");
+        query.push_bind(minimum);
+    }
+
+    if let Some(maximum) = request.max_price {
+        query.push(" AND c.reference_price::double precision <= ");
+        query.push_bind(maximum);
+    }
+}
+
+fn join_clause(request: &ListRequest) -> Option<&'static str> {
+    match request.category {
+        Category::Cpu if request.socket.is_some() => {
+            Some(" JOIN cpu_specs sp ON sp.component_id = c.id")
+        }
+        Category::Motherboard if request.socket.is_some() || request.memory_type.is_some() => {
+            Some(" JOIN motherboard_specs sp ON sp.component_id = c.id")
+        }
+        Category::Memory if request.memory_type.is_some() => {
+            Some(" JOIN memory_specs sp ON sp.component_id = c.id")
+        }
+        _ => None,
+    }
+}
+
+fn push_order(query: &mut QueryBuilder<Postgres>, request: &ListRequest) {
+    match (request.sort, request.order) {
+        (Sort::Name, Order::Asc) => query.push(" ORDER BY lower(c.name) ASC, c.id ASC"),
+        (Sort::Name, Order::Desc) => query.push(" ORDER BY lower(c.name) DESC, c.id DESC"),
+        (Sort::Price, Order::Asc) => {
+            query.push(" ORDER BY c.reference_price ASC NULLS LAST, lower(c.name) ASC, c.id ASC")
+        }
+        (Sort::Price, Order::Desc) => {
+            query.push(" ORDER BY c.reference_price DESC NULLS LAST, lower(c.name) ASC, c.id ASC")
+        }
+    };
+
+    query.push(" LIMIT ");
+    query.push_bind(request.page_size);
+    query.push(" OFFSET ");
+    query.push_bind(request.offset);
+}
+
+/// Escapa los comodines de `LIKE` para que el texto se busque literalmente.
+fn like_pattern(term: &str) -> String {
+    let mut pattern = String::with_capacity(term.len() + 2);
+    pattern.push('%');
+    for character in term.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
+}
+
+/// Detalle de una pieza; `None` si el identificador no existe.
+pub(super) async fn detail(db: &PgPool, id: i64) -> Result<Option<ComponentDetail>, StoreError> {
+    let row = sqlx::query(
+        "SELECT id, category, brand, name, \
+         reference_price::double precision AS reference_price, model_key \
+         FROM components WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(db)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+
+    let code: String = row.try_get("category")?;
+    let category = Category::from_code(&code).ok_or(StoreError::UnknownCategory(code))?;
+    let brand: String = row.try_get("brand")?;
+    let name: String = row.try_get("name")?;
+    let reference_price: Option<f64> = row.try_get("reference_price")?;
+    let model_key: Option<String> = row.try_get("model_key")?;
+
+    let specs = fetch_specs(db, category, id).await?;
+    let mut missing_fields = Vec::new();
+    if model_key.is_none() {
+        missing_fields.push("model_key".to_owned());
+    }
+    if reference_price.is_none() {
+        missing_fields.push("reference_price".to_owned());
+    }
+    missing_fields.extend(specs.missing_fields());
+
+    let power_connectors = match category {
+        Category::Gpu | Category::Psu => fetch_connectors(db, id).await?,
+        _ => Vec::new(),
+    };
+    // La fuente no distingue "no necesita conectores" de "no los declaró": sin
+    // filas el dato es desconocido y no puede leerse como compatible.
+    if matches!(category, Category::Gpu | Category::Psu) && power_connectors.is_empty() {
+        missing_fields.push("power_connectors".to_owned());
+    }
+
+    Ok(Some(ComponentDetail {
+        id,
+        category,
+        brand,
+        name,
+        reference_price,
+        model_key,
+        specs,
+        power_connectors,
+        missing_fields,
+    }))
+}
+
+async fn fetch_specs(
+    db: &PgPool,
+    category: Category,
+    id: i64,
+) -> Result<ComponentSpecs, StoreError> {
+    let specs = match category {
+        Category::Cpu => ComponentSpecs::Cpu(
+            sqlx::query_as::<_, CpuSpecs>(
+                "SELECT socket, tdp_w, integrated_graphics \
+                 FROM cpu_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Motherboard => ComponentSpecs::Motherboard(
+            sqlx::query_as::<_, MotherboardSpecs>(
+                "SELECT socket, memory_type, form_factor, memory_slots, max_memory_gb, \
+                 m2_slots, sata_ports FROM motherboard_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Memory => ComponentSpecs::Memory(
+            sqlx::query_as::<_, MemorySpecs>(
+                "SELECT memory_type, module_count, capacity_gb, speed_mhz, lighting \
+                 FROM memory_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Gpu => ComponentSpecs::Gpu(
+            sqlx::query_as::<_, GpuSpecs>(
+                "SELECT chip_manufacturer, length_mm, power_consumption_w \
+                 FROM gpu_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Case => ComponentSpecs::Case(
+            sqlx::query_as::<_, CaseSpecs>(
+                "SELECT supported_motherboard_form_factors, max_gpu_length_mm, \
+                 max_cooler_height_mm, supported_radiators_mm \
+                 FROM case_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Psu => ComponentSpecs::Psu(
+            sqlx::query_as::<_, PsuSpecs>(
+                "SELECT wattage_w, efficiency_certification \
+                 FROM psu_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Cooler => ComponentSpecs::Cooler(
+            sqlx::query_as::<_, CoolerSpecs>(
+                "SELECT cooler_type, air_height_mm, radiator_size_mm, supported_sockets \
+                 FROM cooler_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+        Category::Storage => ComponentSpecs::Storage(
+            sqlx::query_as::<_, StorageSpecs>(
+                "SELECT interface, form_factor FROM storage_specs WHERE component_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
+        ),
+    };
+
+    Ok(specs)
+}
+
+async fn fetch_connectors(db: &PgPool, id: i64) -> Result<Vec<PowerConnector>, StoreError> {
+    let connectors = sqlx::query_as::<_, PowerConnector>(
+        "SELECT connector_type, quantity FROM component_power_connectors \
+         WHERE component_id = $1 ORDER BY connector_type",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
+    Ok(connectors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::like_pattern;
+
+    #[test]
+    fn la_busqueda_escapa_los_comodines() {
+        assert_eq!(like_pattern("100%"), "%100\\%%");
+        assert_eq!(like_pattern("a_b"), "%a\\_b%");
+        assert_eq!(like_pattern("c\\d"), "%c\\\\d%");
+        assert_eq!(like_pattern("ryzen"), "%ryzen%");
+    }
+}

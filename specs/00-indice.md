@@ -25,7 +25,7 @@ Anexo: `anexo-A-modelos-3d.md` (aplica a 1.7 y Fase 4).
 | 1.6 | `1.6-carga-benchmarks-puntajes.md` | Carga de benchmarks y puntajes | 1.3, 1.4, 1.5 |
 | 1.7 | `1.7-asignacion-model-key.md` | Asignación de modelo 3D (`model_key`) | 1.5 |
 | 2.1 | `2.1-esqueleto-api.md` | Esqueleto de la API | 0.2 |
-| 2.2 | `2.2-catalogo-api.md` | Catálogo (API) | 1.5, 1.7, 2.1 |
+| 2.2 | `2.2-catalogo-api.md` | Catálogo (API) | 1.5, 2.1 |
 | 2.3 | `2.3-configuraciones.md` | Configuraciones | 2.2 |
 | 2.4 | `2.4-validador-compatibilidad.md` | Validador de compatibilidad | 2.3 |
 | 2.5 | `2.5-consumo-fuente-recomendada.md` | Consumo y fuente recomendada | 2.4 |

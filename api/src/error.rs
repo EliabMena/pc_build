@@ -52,6 +52,11 @@ impl ErrorBody {
         )
     }
 
+    /// La petición no se pudo interpretar.
+    pub fn bad_request() -> Self {
+        Self::new("bad_request", "La petición no es válida.")
+    }
+
     /// Falla interna sin detalle expuesto al cliente.
     pub fn internal() -> Self {
         Self::new(
@@ -66,15 +71,16 @@ pub fn response(body: ErrorBody, status: StatusCode) -> Response {
     (status, Json(body)).into_response()
 }
 
-/// Normaliza los 404 y 405 que no sean JSON, como los de Swagger UI, para que
-/// toda la API use el mismo cuerpo de error.
+/// Normaliza los 400, 404 y 405 que no sean JSON, como los de Swagger UI o los
+/// fallos de extracción de parámetros, para que toda la API use el mismo
+/// cuerpo de error.
 pub async fn normalize(request: Request, next: Next) -> Response {
     let current = next.run(request).await;
     let status = current.status();
 
     if !matches!(
         status,
-        StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
+        StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
     ) {
         return current;
     }
@@ -96,10 +102,10 @@ pub async fn normalize(request: Request, next: Next) -> Response {
     // conservarla para que el cliente sepa qué métodos sí están permitidos.
     let allow = current.headers().get(header::ALLOW).cloned();
 
-    let mut normalized = if status == StatusCode::NOT_FOUND {
-        response(ErrorBody::not_found(), status)
-    } else {
-        response(ErrorBody::method_not_allowed(), status)
+    let mut normalized = match status {
+        StatusCode::NOT_FOUND => response(ErrorBody::not_found(), status),
+        StatusCode::METHOD_NOT_ALLOWED => response(ErrorBody::method_not_allowed(), status),
+        _ => response(ErrorBody::bad_request(), status),
     };
 
     if let Some(allow) = allow {
@@ -189,6 +195,7 @@ mod tests {
     #[test]
     fn los_mensajes_no_exponen_detalle_tecnico() {
         for body in [
+            ErrorBody::bad_request(),
             ErrorBody::not_found(),
             ErrorBody::method_not_allowed(),
             ErrorBody::rate_limited(),
@@ -199,5 +206,24 @@ mod tests {
             assert!(!body.message.contains("stack"));
             assert!(!body.message.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn la_normalizacion_del_400_usa_error_uniforme() -> Result<(), Box<dyn Error>> {
+        let router = axum::Router::new()
+            .route(
+                "/mal",
+                axum::routing::get(|| async { (StatusCode::BAD_REQUEST, "detalle técnico") }),
+            )
+            .layer(axum::middleware::from_fn(super::normalize));
+        let response = router
+            .oneshot(Request::builder().uri("/mal").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = to_bytes(response.into_body(), 4096).await?;
+        let parsed: serde_json::Value = serde_json::from_slice(&body)?;
+        assert_eq!(parsed["code"], "bad_request");
+        Ok(())
     }
 }

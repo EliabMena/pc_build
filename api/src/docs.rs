@@ -22,8 +22,25 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         description = "Catálogo, configuraciones y compatibilidad. \
                        Los errores usan un cuerpo uniforme con código y mensaje en español."
     ),
-    paths(crate::health::health),
-    components(schemas(crate::error::ErrorBody, crate::health::Health)),
+    paths(crate::health::health, crate::catalog::list, crate::catalog::detail),
+    components(schemas(
+        crate::error::ErrorBody,
+        crate::health::Health,
+        crate::catalog::Category,
+        crate::catalog::ComponentSummary,
+        crate::catalog::ComponentPage,
+        crate::catalog::ComponentDetail,
+        crate::catalog::ComponentSpecs,
+        crate::catalog::PowerConnector,
+        crate::catalog::CpuSpecs,
+        crate::catalog::MotherboardSpecs,
+        crate::catalog::MemorySpecs,
+        crate::catalog::GpuSpecs,
+        crate::catalog::CaseSpecs,
+        crate::catalog::PsuSpecs,
+        crate::catalog::CoolerSpecs,
+        crate::catalog::StorageSpecs
+    )),
     modifiers(&SinLicencia)
 )]
 pub struct ApiDoc;
@@ -50,8 +67,218 @@ where
 mod tests {
     use std::error::Error;
 
-    use super::{ApiDoc, OPENAPI_PATH};
+    use serde_json::Value;
     use utoipa::OpenApi;
+
+    use super::{ApiDoc, OPENAPI_PATH};
+    use crate::catalog::{
+        CaseSpecs, Category, ComponentDetail, ComponentSpecs, CoolerSpecs, CpuSpecs, GpuSpecs,
+        MemorySpecs, MotherboardSpecs, PsuSpecs, StorageSpecs,
+    };
+
+    /// Piezas de ejemplo, una por categoría, para validar el detalle contra el
+    /// contrato generado.
+    fn muestras() -> Vec<(Category, ComponentSpecs)> {
+        vec![
+            (
+                Category::Cpu,
+                ComponentSpecs::Cpu(CpuSpecs {
+                    socket: Some("am5".to_owned()),
+                    tdp_w: Some(120),
+                    integrated_graphics: None,
+                }),
+            ),
+            (
+                Category::Motherboard,
+                ComponentSpecs::Motherboard(MotherboardSpecs {
+                    socket: Some("am5".to_owned()),
+                    memory_type: Some("ddr5".to_owned()),
+                    form_factor: Some("atx".to_owned()),
+                    memory_slots: Some(4),
+                    max_memory_gb: Some(128),
+                    m2_slots: Some(2),
+                    sata_ports: None,
+                }),
+            ),
+            (
+                Category::Memory,
+                ComponentSpecs::Memory(MemorySpecs {
+                    memory_type: Some("ddr5".to_owned()),
+                    module_count: Some(2),
+                    capacity_gb: Some(32),
+                    speed_mhz: Some(6000),
+                    lighting: Some(true),
+                }),
+            ),
+            (
+                Category::Gpu,
+                ComponentSpecs::Gpu(GpuSpecs {
+                    chip_manufacturer: Some("nvidia".to_owned()),
+                    length_mm: Some(300),
+                    power_consumption_w: None,
+                }),
+            ),
+            (
+                Category::Case,
+                ComponentSpecs::Case(CaseSpecs {
+                    supported_motherboard_form_factors: Some(vec!["atx".to_owned()]),
+                    max_gpu_length_mm: Some(400),
+                    max_cooler_height_mm: None,
+                    supported_radiators_mm: Some(vec![240, 360]),
+                }),
+            ),
+            (
+                Category::Psu,
+                ComponentSpecs::Psu(PsuSpecs {
+                    wattage_w: Some(750),
+                    efficiency_certification: Some("gold".to_owned()),
+                }),
+            ),
+            (
+                Category::Cooler,
+                ComponentSpecs::Cooler(CoolerSpecs {
+                    cooler_type: Some("air".to_owned()),
+                    air_height_mm: Some(165),
+                    radiator_size_mm: None,
+                    supported_sockets: Some(vec!["am5".to_owned(), "lga1700".to_owned()]),
+                }),
+            ),
+            (
+                Category::Storage,
+                ComponentSpecs::Storage(StorageSpecs {
+                    interface: Some("nvme".to_owned()),
+                    form_factor: Some("m2".to_owned()),
+                }),
+            ),
+        ]
+    }
+
+    /// Resuelve un `$ref` local del contrato.
+    fn resolver<'a>(schema: &'a Value, root: &'a Value) -> &'a Value {
+        match schema.get("$ref").and_then(Value::as_str) {
+            Some(reference) => {
+                let name = reference.rsplit('/').next().unwrap_or_default();
+                &root["components"]["schemas"][name]
+            }
+            None => schema,
+        }
+    }
+
+    fn coincide_tipo(tipo: &str, valor: &Value) -> bool {
+        match tipo {
+            "null" => valor.is_null(),
+            "string" => valor.is_string(),
+            "integer" => valor.is_i64() || valor.is_u64(),
+            "number" => valor.is_number(),
+            "boolean" => valor.is_boolean(),
+            "array" => valor.is_array(),
+            "object" => valor.is_object(),
+            _ => true,
+        }
+    }
+
+    fn coincide_tipos(tipos: &Value, valor: &Value) -> bool {
+        match tipos {
+            Value::String(tipo) => coincide_tipo(tipo, valor),
+            Value::Array(lista) => lista
+                .iter()
+                .any(|tipo| tipo.as_str().is_some_and(|tipo| coincide_tipo(tipo, valor))),
+            _ => true,
+        }
+    }
+
+    /// Valida un valor contra el subconjunto del contrato que usa el catálogo:
+    /// `$ref`, `oneOf`, `type`, `required`, `properties` e `items`.
+    fn valida(schema: &Value, valor: &Value, root: &Value) -> bool {
+        let schema = resolver(schema, root);
+
+        if let Some(ramas) = schema.get("oneOf").and_then(Value::as_array)
+            && ramas
+                .iter()
+                .filter(|rama| valida(rama, valor, root))
+                .count()
+                != 1
+        {
+            return false;
+        }
+
+        if let Some(tipos) = schema.get("type")
+            && !coincide_tipos(tipos, valor)
+        {
+            return false;
+        }
+
+        if let Some(objeto) = valor.as_object() {
+            if let Some(requeridos) = schema.get("required").and_then(Value::as_array)
+                && requeridos
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|nombre| !objeto.contains_key(nombre))
+            {
+                return false;
+            }
+            if let Some(propiedades) = schema.get("properties").and_then(Value::as_object) {
+                for (nombre, subesquema) in propiedades {
+                    if let Some(campo) = objeto.get(nombre)
+                        && !valida(subesquema, campo, root)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        if let Some(elementos) = schema.get("items")
+            && let Some(lista) = valor.as_array()
+        {
+            return lista
+                .iter()
+                .all(|elemento| valida(elementos, elemento, root));
+        }
+
+        true
+    }
+
+    #[test]
+    fn el_detalle_de_cada_categoria_valida_contra_el_contrato() -> Result<(), Box<dyn Error>> {
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+        let detail = &document["components"]["schemas"]["ComponentDetail"];
+        let ramas = document["components"]["schemas"]["ComponentSpecs"]["oneOf"]
+            .as_array()
+            .ok_or_else(|| "ComponentSpecs debe ser un oneOf".to_owned())?
+            .clone();
+
+        for (category, specs) in muestras() {
+            let pieza = ComponentDetail {
+                id: 1,
+                category,
+                brand: "Marca".to_owned(),
+                name: "Pieza".to_owned(),
+                reference_price: Some(99.0),
+                model_key: Some("modelo".to_owned()),
+                specs,
+                power_connectors: Vec::new(),
+                missing_fields: Vec::new(),
+            };
+            let respuesta = serde_json::to_value(&pieza)?;
+
+            assert!(
+                valida(detail, &respuesta, &document),
+                "el detalle de {category:?} no valida contra ComponentDetail"
+            );
+
+            let coincidencias = ramas
+                .iter()
+                .filter(|rama| valida(rama, &respuesta["specs"], &document))
+                .count();
+            assert_eq!(
+                coincidencias, 1,
+                "las especificaciones de {category:?} deben coincidir con una sola rama del oneOf"
+            );
+        }
+
+        Ok(())
+    }
 
     #[test]
     fn el_contrato_declara_health_y_el_error_uniforme() -> Result<(), Box<dyn Error>> {
