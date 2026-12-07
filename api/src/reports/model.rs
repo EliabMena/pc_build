@@ -126,7 +126,7 @@ pub struct BudgetRangeCount {
 /// Juego consultado y su frecuencia en el simulador.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct GameQueryCount {
-    /// Nombre del juego tal como se consultó.
+    /// Nombre canónico del juego en el catálogo.
     pub game: String,
     /// Veces que se pidió una estimación para ese juego.
     pub queries: i64,

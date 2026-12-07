@@ -219,6 +219,12 @@ async fn seed(pool: &PgPool) -> Result<Seed, Box<dyn Error>> {
     .fetch_one(pool)
     .await?;
 
+    // El dashboard solo publica juegos del catálogo (spec 2.9).
+    sqlx::query("INSERT INTO games (name, source_id) VALUES ('Apex Legends', $1)")
+        .bind(source)
+        .execute(pool)
+        .await?;
+
     let cpu = insert_component(
         pool,
         source,
@@ -450,6 +456,199 @@ async fn el_dashboard_agrega_piezas_errores_presupuestos_y_juegos() -> Result<()
         + coverage["extrapolated"].as_i64().unwrap_or_default()
         + coverage["insufficient"].as_i64().unwrap_or_default();
     assert_eq!(sum, 1);
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_limita_listas_y_omite_texto_libre_heredado() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seeded = seed(&db.pool).await?;
+    let app = router(db.pool.clone(), Some(model()?))?;
+
+    // Un juego simulado con PII en el nombre no debe quedar registrado.
+    let (simulated, _) = post(
+        &app,
+        "/fps/simulations",
+        &json!({
+            "components": [
+                { "category": "cpu", "component_id": seeded.cpu },
+                { "category": "gpu", "component_id": seeded.gpu }
+            ],
+            "games": ["otro.correo@example.com"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(simulated, StatusCode::OK);
+
+    let leaked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM usage_events \
+         WHERE event_type = 'fps_estimate' AND payload->>'game' = $1",
+    )
+    .bind("otro.correo@example.com")
+    .fetch_one(&db.pool)
+    .await?;
+    assert_eq!(leaked, 0, "el texto libre con PII no se guarda");
+
+    // Un juego real escrito en minúsculas se guarda con el nombre canónico.
+    let (simulated, _) = post(
+        &app,
+        "/fps/simulations",
+        &json!({
+            "components": [
+                { "category": "cpu", "component_id": seeded.cpu },
+                { "category": "gpu", "component_id": seeded.gpu }
+            ],
+            "games": ["apex legends"],
+            "resolution": "1080p",
+            "quality": "medium"
+        }),
+    )
+    .await?;
+    assert_eq!(simulated, StatusCode::OK);
+
+    let stored: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->>'game' FROM usage_events WHERE event_type = 'fps_estimate'",
+    )
+    .fetch_all(&db.pool)
+    .await?;
+    assert!(stored.iter().any(|game| game == "Apex Legends"));
+    assert!(!stored.iter().any(|game| game == "apex legends"));
+
+    // Doce juegos nuevos del catálogo, cada uno con una consulta.
+    for index in 1..=12 {
+        let name = format!("Juego de prueba {index:02}");
+        sqlx::query("INSERT INTO games (name) VALUES ($1)")
+            .bind(&name)
+            .execute(&db.pool)
+            .await?;
+        sqlx::query("INSERT INTO usage_events (event_type, payload) VALUES ('fps_estimate', $1)")
+            .bind(json!({ "game": name, "origin": "estimated" }))
+            .execute(&db.pool)
+            .await?;
+    }
+
+    // Eventos heredados con datos personales en el juego y en el código.
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) \
+         SELECT 'fps_estimate', \
+                jsonb_build_object('game', 'ana.perez@example.com', 'origin', 'estimated') \
+         FROM generate_series(1, 100)",
+    )
+    .execute(&db.pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('compatibility_error', $1)",
+    )
+    .bind(json!({ "rule": 5, "code": "ana.perez@example.com" }))
+    .execute(&db.pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('compatibility_error', $1)",
+    )
+    .bind(json!({ "rule": 5, "code": "gpu_length" }))
+    .execute(&db.pool)
+    .await?;
+
+    for total in [499.99_f64, 3000.0, 3500.0] {
+        sqlx::query(
+            "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1)",
+        )
+        .bind(json!({ "total_price": total }))
+        .execute(&db.pool)
+        .await?;
+    }
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !dashboard.to_string().contains("example.com"),
+        "ningún campo del dashboard publica datos personales heredados"
+    );
+
+    let games = dashboard["most_queried_games"]
+        .as_array()
+        .ok_or("falta most_queried_games")?;
+    assert_eq!(games.len(), 10, "cada lista conserva el límite TOP 10");
+    assert_eq!(
+        games.first().map(|game| &game["game"]),
+        Some(&json!("Apex Legends"))
+    );
+
+    let errors = dashboard["compatibility_errors"]
+        .as_array()
+        .ok_or("falta compatibility_errors")?;
+    assert!(errors.iter().any(|entry| entry["code"] == "gpu_length"));
+    assert!(
+        !errors
+            .iter()
+            .any(|entry| entry["code"] == "ana.perez@example.com")
+    );
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let first = ranges
+        .iter()
+        .find(|range| range["label"] == "Menos de 500 USD")
+        .ok_or("falta la primera banda")?;
+    assert_eq!(first["configurations"], 1);
+    let last = ranges
+        .iter()
+        .find(|range| range["label"] == "3000 USD o más")
+        .ok_or("falta la banda de 3000 USD o más")?;
+    assert_eq!(last["configurations"], 2);
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn duplicar_una_configuracion_tambien_cuenta_para_el_dashboard() -> Result<(), Box<dyn Error>>
+{
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seeded = seed(&db.pool).await?;
+    let app = router(db.pool.clone(), None)?;
+
+    let (created, configuration) =
+        post(&app, "/configurations", &configuration_body(&seeded)).await?;
+    assert_eq!(created, StatusCode::CREATED);
+    let public_id = configuration["public_id"]
+        .as_str()
+        .ok_or("la configuración debe traer public_id")?;
+
+    let (duplicated, _) = post(
+        &app,
+        &format!("/configurations/{public_id}/duplicate"),
+        &json!({}),
+    )
+    .await?;
+    assert_eq!(duplicated, StatusCode::CREATED);
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+    let components = dashboard["most_selected_components"]
+        .as_array()
+        .ok_or("falta most_selected_components")?;
+    let cpu = components
+        .iter()
+        .find(|entry| entry["component_id"] == seeded.cpu)
+        .ok_or("falta la CPU elegida")?;
+    assert_eq!(cpu["selections"], 2, "la copia también es una elección");
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let total: i64 = ranges
+        .iter()
+        .filter_map(|range| range["configurations"].as_i64())
+        .sum();
+    assert_eq!(total, 2, "la copia también observa su presupuesto");
 
     db.close().await
 }

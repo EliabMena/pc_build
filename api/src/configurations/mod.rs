@@ -173,7 +173,12 @@ pub async fn duplicate(
     let public_id = valid_public_id(&public_id)?;
 
     match store::duplicate(state.db(), &public_id).await {
-        Ok(Some(configuration)) => Ok((StatusCode::CREATED, Json(configuration))),
+        Ok(Some(configuration)) => {
+            // La copia también es una configuración guardada: cuenta para el
+            // dashboard igual que la original (spec 2.9).
+            crate::usage::record_configuration(state.db(), &configuration).await;
+            Ok((StatusCode::CREATED, Json(configuration)))
+        }
         Ok(None) => Err(error::response(
             ErrorBody::not_found(),
             StatusCode::NOT_FOUND,

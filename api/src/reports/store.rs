@@ -122,6 +122,9 @@ async fn selected_components(db: &PgPool) -> Result<Vec<SelectedComponent>, Stor
 }
 
 /// Reglas de compatibilidad que fallaron con gravedad de error.
+///
+/// El código debe tener la forma de un identificador estable; así un evento
+/// heredado con texto libre no publica datos personales.
 async fn compatibility_errors(db: &PgPool) -> Result<Vec<CompatibilityErrorCount>, StoreError> {
     let rows = sqlx::query(
         "SELECT (e.payload->>'rule')::smallint AS rule, \
@@ -131,6 +134,7 @@ async fn compatibility_errors(db: &PgPool) -> Result<Vec<CompatibilityErrorCount
          WHERE e.event_type = $1 \
            AND (e.payload->>'rule') ~ '^[0-9]{1,3}$' \
            AND e.payload ? 'code' \
+           AND (e.payload->>'code') ~ '^[a-z][a-z0-9_]{0,63}$' \
          GROUP BY 1, 2 \
          ORDER BY occurrences DESC, rule ASC, code ASC \
          LIMIT $2",
@@ -199,12 +203,16 @@ async fn budget_ranges(db: &PgPool) -> Result<Vec<BudgetRangeCount>, StoreError>
 }
 
 /// Juegos más consultados en el simulador de FPS.
+///
+/// El nombre se resuelve contra `games`: los eventos heredados con texto libre
+/// no aparecen aunque su carga tenga datos personales.
 async fn game_queries(db: &PgPool) -> Result<Vec<GameQueryCount>, StoreError> {
     let rows = sqlx::query(
-        "SELECT e.payload->>'game' AS game, count(*) AS queries \
+        "SELECT g.name AS game, count(*) AS queries \
          FROM usage_events e \
-         WHERE e.event_type = $1 AND e.payload ? 'game' \
-         GROUP BY 1 \
+         JOIN games g ON lower(g.name) = lower(e.payload->>'game') \
+         WHERE e.event_type = $1 \
+         GROUP BY g.name \
          ORDER BY queries DESC, game ASC \
          LIMIT $2",
     )
