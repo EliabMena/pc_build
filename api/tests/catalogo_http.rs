@@ -581,6 +581,14 @@ async fn el_listado_busca_por_texto_y_filtra_especificaciones() -> Result<(), Bo
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["code"], "invalid_filter");
 
+    let (status, body) = get(&app, "/components?category=cpu&compatible=true").await?;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "el filtro de compatibilidad no puede aceptarse sin el validador 2.4"
+    );
+    assert_eq!(body["code"], "filter_not_available");
+
     db.close().await?;
     Ok(())
 }

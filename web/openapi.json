@@ -6,6 +6,266 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/components": {
+      "get": {
+        "tags": [
+          "catálogo"
+        ],
+        "summary": "Lista las piezas del catálogo por categoría",
+        "description": "Busca por texto, filtra por socket, tipo de memoria, marca y rango de precio, ordena por nombre o precio y pagina con el total.",
+        "operationId": "list_components",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Categoría obligatoria: `cpu`, `motherboard`, `memory`, `gpu`, `case`, `psu`, `cooler` o `storage`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Texto libre para buscar en el nombre o la marca.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brand",
+            "in": "query",
+            "description": "Marca exacta, sin distinguir mayúsculas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "socket",
+            "in": "query",
+            "description": "Socket del CPU o de la placa madre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memory_type",
+            "in": "query",
+            "description": "Tipo de memoria de la placa madre o del kit.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min_price",
+            "in": "query",
+            "description": "Precio de referencia mínimo.",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "max_price",
+            "in": "query",
+            "description": "Precio de referencia máximo.",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Orden: `name` (predeterminado) o `price`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Dirección: `asc` (predeterminada) o `desc`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Página, desde 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Tamaño de página, entre 1 y 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "compatible",
+            "in": "query",
+            "description": "Filtro \"solo compatibles\" con una configuración; espera al spec 2.4.\nMientras tanto se rechaza con 400 en lugar de ignorarse.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de piezas que cumplen los filtros",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros de búsqueda no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al consultar el catálogo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/components/{id}": {
+      "get": {
+        "tags": [
+          "catálogo"
+        ],
+        "summary": "Detalle de una pieza del catálogo",
+        "description": "Devuelve las especificaciones de la pieza, su modelo 3D y los campos que la fuente no trajo.",
+        "operationId": "get_component",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la pieza",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalle de la pieza",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La pieza no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al consultar el catálogo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -60,6 +320,302 @@
   },
   "components": {
     "schemas": {
+      "CaseSpecs": {
+        "type": "object",
+        "description": "Especificaciones de un gabinete.",
+        "properties": {
+          "max_cooler_height_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Altura máxima del cooler en milímetros."
+          },
+          "max_gpu_length_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Longitud máxima de GPU en milímetros."
+          },
+          "supported_motherboard_form_factors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Formatos de placa admitidos."
+          },
+          "supported_radiators_mm": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Tamaños de radiador admitidos en milímetros."
+          }
+        }
+      },
+      "Category": {
+        "type": "string",
+        "description": "Categorías del catálogo.",
+        "enum": [
+          "cpu",
+          "motherboard",
+          "memory",
+          "gpu",
+          "case",
+          "psu",
+          "cooler",
+          "storage"
+        ]
+      },
+      "ComponentDetail": {
+        "type": "object",
+        "description": "Detalle completo de una pieza.",
+        "required": [
+          "id",
+          "category",
+          "brand",
+          "name",
+          "specs",
+          "power_connectors",
+          "missing_fields"
+        ],
+        "properties": {
+          "brand": {
+            "type": "string",
+            "description": "Marca de la pieza."
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza."
+          },
+          "missing_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nombres de los campos que la fuente no trajo."
+          },
+          "model_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Modelo 3D asignado; `null` hasta que se cierre el spec 1.7."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial."
+          },
+          "power_connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PowerConnector"
+            },
+            "description": "Conectores de energía declarados (GPU y fuentes)."
+          },
+          "reference_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio de referencia; `null` cuando la fuente no lo trae."
+          },
+          "specs": {
+            "$ref": "#/components/schemas/ComponentSpecs",
+            "description": "Especificaciones propias de la categoría."
+          }
+        }
+      },
+      "ComponentPage": {
+        "type": "object",
+        "description": "Página del listado del catálogo.",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentSummary"
+            },
+            "description": "Piezas de esta página."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Página entregada, desde 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tamaño de página usado."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total de piezas que cumplen los filtros."
+          }
+        }
+      },
+      "ComponentSpecs": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CpuSpecs"
+          },
+          {
+            "$ref": "#/components/schemas/MotherboardSpecs"
+          },
+          {
+            "$ref": "#/components/schemas/MemorySpecs"
+          },
+          {
+            "$ref": "#/components/schemas/GpuSpecs"
+          },
+          {
+            "$ref": "#/components/schemas/CaseSpecs"
+          },
+          {
+            "$ref": "#/components/schemas/PsuSpecs"
+          },
+          {
+            "$ref": "#/components/schemas/CoolerSpecs"
+          },
+          {
+            "$ref": "#/components/schemas/StorageSpecs"
+          }
+        ],
+        "description": "Especificaciones propias de la categoría de la pieza."
+      },
+      "ComponentSummary": {
+        "type": "object",
+        "description": "Pieza resumida para las páginas del listado.",
+        "required": [
+          "id",
+          "category",
+          "brand",
+          "name"
+        ],
+        "properties": {
+          "brand": {
+            "type": "string",
+            "description": "Marca de la pieza."
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza."
+          },
+          "model_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Modelo 3D asignado; `null` hasta que se cierre el spec 1.7."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial."
+          },
+          "reference_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio de referencia; `null` cuando la fuente no lo trae."
+          }
+        }
+      },
+      "CoolerSpecs": {
+        "type": "object",
+        "description": "Especificaciones de un cooler.",
+        "properties": {
+          "air_height_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Altura del cooler de aire en milímetros."
+          },
+          "cooler_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo de cooler: `air` o `liquid`."
+          },
+          "radiator_size_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tamaño del radiador en milímetros."
+          },
+          "supported_sockets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Sockets admitidos."
+          }
+        }
+      },
+      "CpuSpecs": {
+        "type": "object",
+        "description": "Especificaciones de un CPU.",
+        "properties": {
+          "integrated_graphics": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Modelo de gráficos integrados; `null` es desconocido."
+          },
+          "socket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Socket del procesador."
+          },
+          "tdp_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Consumo típico en vatios."
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "Cuerpo uniforme de error.",
@@ -78,6 +634,35 @@
           }
         }
       },
+      "GpuSpecs": {
+        "type": "object",
+        "description": "Especificaciones de una GPU.",
+        "properties": {
+          "chip_manufacturer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fabricante del chip, no de la ensambladora."
+          },
+          "length_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Longitud de la tarjeta en milímetros."
+          },
+          "power_consumption_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Consumo en vatios."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "description": "Respuesta de `GET /health`.",
@@ -93,6 +678,169 @@
           "status": {
             "type": "string",
             "description": "Estado general del servicio."
+          }
+        }
+      },
+      "MemorySpecs": {
+        "type": "object",
+        "description": "Especificaciones de un kit de memoria.",
+        "properties": {
+          "capacity_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Capacidad total del kit en GB."
+          },
+          "lighting": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Iluminación RGB."
+          },
+          "memory_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo de memoria."
+          },
+          "module_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Cantidad de módulos del kit."
+          },
+          "speed_mhz": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Velocidad en MHz."
+          }
+        }
+      },
+      "MotherboardSpecs": {
+        "type": "object",
+        "description": "Especificaciones de una placa madre.",
+        "properties": {
+          "form_factor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Formato de la placa."
+          },
+          "m2_slots": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Ranuras M.2."
+          },
+          "max_memory_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Capacidad máxima de memoria en GB."
+          },
+          "memory_slots": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Ranuras de memoria."
+          },
+          "memory_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo de memoria admitido."
+          },
+          "sata_ports": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Puertos SATA."
+          },
+          "socket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Socket del procesador."
+          }
+        }
+      },
+      "PowerConnector": {
+        "type": "object",
+        "description": "Conector de energía de una GPU o de una fuente.",
+        "required": [
+          "connector_type",
+          "quantity"
+        ],
+        "properties": {
+          "connector_type": {
+            "type": "string",
+            "description": "Tipo de conector."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cantidad de conectores de ese tipo."
+          }
+        }
+      },
+      "PsuSpecs": {
+        "type": "object",
+        "description": "Especificaciones de una fuente.",
+        "properties": {
+          "efficiency_certification": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Certificación de eficiencia."
+          },
+          "wattage_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Potencia en vatios."
+          }
+        }
+      },
+      "StorageSpecs": {
+        "type": "object",
+        "description": "Especificaciones de una unidad de almacenamiento.",
+        "properties": {
+          "form_factor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Formato físico de la unidad."
+          },
+          "interface": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Interfaz de la unidad."
           }
         }
       }

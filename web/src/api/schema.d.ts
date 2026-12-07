@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista las piezas del catálogo por categoría
+         * @description Busca por texto, filtra por socket, tipo de memoria, marca y rango de precio, ordena por nombre o precio y pagina con el total.
+         */
+        get: operations["list_components"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/components/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalle de una pieza del catálogo
+         * @description Devuelve las especificaciones de la pieza, su modelo 3D y los campos que la fuente no trajo.
+         */
+        get: operations["get_component"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -25,6 +65,127 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Especificaciones de un gabinete. */
+        CaseSpecs: {
+            /**
+             * Format: int32
+             * @description Altura máxima del cooler en milímetros.
+             */
+            max_cooler_height_mm?: number | null;
+            /**
+             * Format: int32
+             * @description Longitud máxima de GPU en milímetros.
+             */
+            max_gpu_length_mm?: number | null;
+            /** @description Formatos de placa admitidos. */
+            supported_motherboard_form_factors?: string[] | null;
+            /** @description Tamaños de radiador admitidos en milímetros. */
+            supported_radiators_mm?: number[] | null;
+        };
+        /**
+         * @description Categorías del catálogo.
+         * @enum {string}
+         */
+        Category: "cpu" | "motherboard" | "memory" | "gpu" | "case" | "psu" | "cooler" | "storage";
+        /** @description Detalle completo de una pieza. */
+        ComponentDetail: {
+            /** @description Marca de la pieza. */
+            brand: string;
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza.
+             */
+            id: number;
+            /** @description Nombres de los campos que la fuente no trajo. */
+            missing_fields: string[];
+            /** @description Modelo 3D asignado; `null` hasta que se cierre el spec 1.7. */
+            model_key?: string | null;
+            /** @description Nombre comercial. */
+            name: string;
+            /** @description Conectores de energía declarados (GPU y fuentes). */
+            power_connectors: components["schemas"]["PowerConnector"][];
+            /**
+             * Format: double
+             * @description Precio de referencia; `null` cuando la fuente no lo trae.
+             */
+            reference_price?: number | null;
+            /** @description Especificaciones propias de la categoría. */
+            specs: components["schemas"]["ComponentSpecs"];
+        };
+        /** @description Página del listado del catálogo. */
+        ComponentPage: {
+            /** @description Piezas de esta página. */
+            items: components["schemas"]["ComponentSummary"][];
+            /**
+             * Format: int64
+             * @description Página entregada, desde 1.
+             */
+            page: number;
+            /**
+             * Format: int64
+             * @description Tamaño de página usado.
+             */
+            page_size: number;
+            /**
+             * Format: int64
+             * @description Total de piezas que cumplen los filtros.
+             */
+            total: number;
+        };
+        /** @description Especificaciones propias de la categoría de la pieza. */
+        ComponentSpecs: components["schemas"]["CpuSpecs"] | components["schemas"]["MotherboardSpecs"] | components["schemas"]["MemorySpecs"] | components["schemas"]["GpuSpecs"] | components["schemas"]["CaseSpecs"] | components["schemas"]["PsuSpecs"] | components["schemas"]["CoolerSpecs"] | components["schemas"]["StorageSpecs"];
+        /** @description Pieza resumida para las páginas del listado. */
+        ComponentSummary: {
+            /** @description Marca de la pieza. */
+            brand: string;
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza.
+             */
+            id: number;
+            /** @description Modelo 3D asignado; `null` hasta que se cierre el spec 1.7. */
+            model_key?: string | null;
+            /** @description Nombre comercial. */
+            name: string;
+            /**
+             * Format: double
+             * @description Precio de referencia; `null` cuando la fuente no lo trae.
+             */
+            reference_price?: number | null;
+        };
+        /** @description Especificaciones de un cooler. */
+        CoolerSpecs: {
+            /**
+             * Format: int32
+             * @description Altura del cooler de aire en milímetros.
+             */
+            air_height_mm?: number | null;
+            /** @description Tipo de cooler: `air` o `liquid`. */
+            cooler_type?: string | null;
+            /**
+             * Format: int32
+             * @description Tamaño del radiador en milímetros.
+             */
+            radiator_size_mm?: number | null;
+            /** @description Sockets admitidos. */
+            supported_sockets?: string[] | null;
+        };
+        /** @description Especificaciones de un CPU. */
+        CpuSpecs: {
+            /** @description Modelo de gráficos integrados; `null` es desconocido. */
+            integrated_graphics?: string | null;
+            /** @description Socket del procesador. */
+            socket?: string | null;
+            /**
+             * Format: int32
+             * @description Consumo típico en vatios.
+             */
+            tdp_w?: number | null;
+        };
         /** @description Cuerpo uniforme de error. */
         ErrorBody: {
             /** @description Código estable para clientes y pruebas. */
@@ -32,12 +193,105 @@ export interface components {
             /** @description Mensaje legible en español; nunca incluye detalle técnico. */
             message: string;
         };
+        /** @description Especificaciones de una GPU. */
+        GpuSpecs: {
+            /** @description Fabricante del chip, no de la ensambladora. */
+            chip_manufacturer?: string | null;
+            /**
+             * Format: int32
+             * @description Longitud de la tarjeta en milímetros.
+             */
+            length_mm?: number | null;
+            /**
+             * Format: int32
+             * @description Consumo en vatios.
+             */
+            power_consumption_w?: number | null;
+        };
         /** @description Respuesta de `GET /health`. */
         Health: {
             /** @description Estado de PostgreSQL. */
             database: string;
             /** @description Estado general del servicio. */
             status: string;
+        };
+        /** @description Especificaciones de un kit de memoria. */
+        MemorySpecs: {
+            /**
+             * Format: int32
+             * @description Capacidad total del kit en GB.
+             */
+            capacity_gb?: number | null;
+            /** @description Iluminación RGB. */
+            lighting?: boolean | null;
+            /** @description Tipo de memoria. */
+            memory_type?: string | null;
+            /**
+             * Format: int32
+             * @description Cantidad de módulos del kit.
+             */
+            module_count?: number | null;
+            /**
+             * Format: int32
+             * @description Velocidad en MHz.
+             */
+            speed_mhz?: number | null;
+        };
+        /** @description Especificaciones de una placa madre. */
+        MotherboardSpecs: {
+            /** @description Formato de la placa. */
+            form_factor?: string | null;
+            /**
+             * Format: int32
+             * @description Ranuras M.2.
+             */
+            m2_slots?: number | null;
+            /**
+             * Format: int32
+             * @description Capacidad máxima de memoria en GB.
+             */
+            max_memory_gb?: number | null;
+            /**
+             * Format: int32
+             * @description Ranuras de memoria.
+             */
+            memory_slots?: number | null;
+            /** @description Tipo de memoria admitido. */
+            memory_type?: string | null;
+            /**
+             * Format: int32
+             * @description Puertos SATA.
+             */
+            sata_ports?: number | null;
+            /** @description Socket del procesador. */
+            socket?: string | null;
+        };
+        /** @description Conector de energía de una GPU o de una fuente. */
+        PowerConnector: {
+            /** @description Tipo de conector. */
+            connector_type: string;
+            /**
+             * Format: int32
+             * @description Cantidad de conectores de ese tipo.
+             */
+            quantity: number;
+        };
+        /** @description Especificaciones de una fuente. */
+        PsuSpecs: {
+            /** @description Certificación de eficiencia. */
+            efficiency_certification?: string | null;
+            /**
+             * Format: int32
+             * @description Potencia en vatios.
+             */
+            wattage_w?: number | null;
+        };
+        /** @description Especificaciones de una unidad de almacenamiento. */
+        StorageSpecs: {
+            /** @description Formato físico de la unidad. */
+            form_factor?: string | null;
+            /** @description Interfaz de la unidad. */
+            interface?: string | null;
         };
     };
     responses: never;
@@ -48,6 +302,144 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_components: {
+        parameters: {
+            query: {
+                /** @description Categoría obligatoria: `cpu`, `motherboard`, `memory`, `gpu`, `case`, `psu`, `cooler` o `storage`. */
+                category: string;
+                /** @description Texto libre para buscar en el nombre o la marca. */
+                q?: string;
+                /** @description Marca exacta, sin distinguir mayúsculas. */
+                brand?: string;
+                /** @description Socket del CPU o de la placa madre. */
+                socket?: string;
+                /** @description Tipo de memoria de la placa madre o del kit. */
+                memory_type?: string;
+                /** @description Precio de referencia mínimo. */
+                min_price?: number;
+                /** @description Precio de referencia máximo. */
+                max_price?: number;
+                /** @description Orden: `name` (predeterminado) o `price`. */
+                sort?: string;
+                /** @description Dirección: `asc` (predeterminada) o `desc`. */
+                order?: string;
+                /** @description Página, desde 1. */
+                page?: number;
+                /** @description Tamaño de página, entre 1 y 100. */
+                page_size?: number;
+                /**
+                 * @description Filtro "solo compatibles" con una configuración; espera al spec 2.4.
+                 *     Mientras tanto se rechaza con 400 en lugar de ignorarse.
+                 */
+                compatible?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de piezas que cumplen los filtros */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentPage"];
+                };
+            };
+            /** @description Parámetros de búsqueda no válidos */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al consultar el catálogo */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_component: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador de la pieza */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detalle de la pieza */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentDetail"];
+                };
+            };
+            /** @description Identificador no válido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description La pieza no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al consultar el catálogo */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;

@@ -87,6 +87,9 @@ pub struct CatalogQuery {
     /// Tamaño de página, entre 1 y 100.
     #[param(value_type = Option<i64>)]
     pub page_size: Option<String>,
+    /// Filtro "solo compatibles" con una configuración; espera al spec 2.4.
+    /// Mientras tanto se rechaza con 400 en lugar de ignorarse.
+    pub compatible: Option<String>,
 }
 
 /// Criterio de orden del listado.
@@ -136,6 +139,13 @@ impl CatalogQuery {
                 ));
             }
         };
+
+        if clean(self.compatible.as_deref()).is_some() {
+            return Err(ErrorBody::new(
+                "filter_not_available",
+                "El filtro de compatibilidad todavía no está disponible.",
+            ));
+        }
 
         let socket = clean(self.socket.as_deref()).map(str::to_owned);
         if socket.is_some() && !matches!(category, Category::Cpu | Category::Motherboard) {
@@ -648,6 +658,16 @@ mod tests {
         assert_eq!(
             query.validate().err().map(|body| body.code),
             Some("sort_not_available".to_owned())
+        );
+    }
+
+    #[test]
+    fn el_filtro_de_compatibilidad_espera_al_spec_2_4() {
+        let mut query = filtro_base();
+        query.compatible = Some("true".to_owned());
+        assert_eq!(
+            query.validate().err().map(|body| body.code),
+            Some("filter_not_available".to_owned())
         );
     }
 

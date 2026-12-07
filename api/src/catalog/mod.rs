@@ -208,6 +208,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn el_filtro_de_compatibilidad_avisa_que_espera_al_spec_2_4() -> Result<(), Box<dyn Error>>
+    {
+        assert_eq!(
+            error_code("/components?category=cpu&compatible=true").await?,
+            "filter_not_available"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn un_identificador_no_numerico_responde_error_uniforme() -> Result<(), Box<dyn Error>> {
         assert_eq!(error_code("/components/abc").await?, "invalid_id");
         Ok(())
