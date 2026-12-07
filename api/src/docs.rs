@@ -31,7 +31,8 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::configurations::duplicate,
         crate::compatibility::check,
         crate::compatibility::check_saved,
-        crate::fps::simulate
+        crate::fps::simulate,
+        crate::value::compare
     ),
     components(schemas(
         crate::error::ErrorBody,
@@ -75,7 +76,18 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::fps::EstimateOrigin,
         crate::fps::Confidence,
         crate::fps::Classification,
-        crate::fps::BottleneckLabel
+        crate::fps::BottleneckLabel,
+        crate::value::ValueRequest,
+        crate::value::ValueConfigurationInput,
+        crate::value::ValueComparisonReport,
+        crate::value::ValueReport,
+        crate::value::PriceStatus,
+        crate::value::MissingPrice,
+        crate::value::PerformancePart,
+        crate::value::MissingPerformance,
+        crate::value::GameValue,
+        crate::value::ComponentValue,
+        crate::value::Suggestion
     )),
     modifiers(&SinLicencia)
 )]
@@ -375,6 +387,35 @@ mod tests {
             "ConsumptionPart",
             "MissingConsumption",
             "ConsumptionStatus",
+        ] {
+            assert!(
+                document["components"]["schemas"][schema].is_object(),
+                "el contrato debe incluir el esquema {schema}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn el_contrato_documenta_el_costo_beneficio() -> Result<(), Box<dyn Error>> {
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+
+        assert!(
+            document["paths"]["/value/comparisons"]["post"].is_object(),
+            "el contrato debe documentar POST /value/comparisons"
+        );
+        for schema in [
+            "ValueRequest",
+            "ValueConfigurationInput",
+            "ValueComparisonReport",
+            "ValueReport",
+            "PriceStatus",
+            "MissingPrice",
+            "PerformancePart",
+            "MissingPerformance",
+            "GameValue",
+            "ComponentValue",
+            "Suggestion",
         ] {
             assert!(
                 document["components"]["schemas"][schema].is_object(),

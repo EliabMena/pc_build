@@ -16,6 +16,7 @@ pub use model::{
     ComponentRef, ConsumptionPart, ConsumptionStatus, MissingConsumption, OverallStatus,
     PowerConsumption, Severity,
 };
+pub(crate) use store::StoreError;
 
 use axum::{
     Json, Router,
@@ -24,10 +25,11 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
+use sqlx::PgPool;
 
 use crate::{
     AppState,
-    configurations::{CreateConfiguration, normalize_public_id},
+    configurations::{CreateConfiguration, NewLine, normalize_public_id},
     error::{self, ErrorBody},
 };
 
@@ -37,6 +39,14 @@ pub fn router() -> Router<AppState> {
         "/configurations/{public_id}/compatibility",
         get(check_saved),
     )
+}
+
+/// Evalúa piezas ya validadas; lo reutiliza el costo-beneficio (spec 2.8).
+pub(crate) async fn evaluate_lines(
+    db: &PgPool,
+    lines: &[NewLine],
+) -> Result<CompatibilityReport, StoreError> {
+    store::evaluate_lines(db, lines).await
 }
 
 /// Valida una configuración sin guardarla.
@@ -145,7 +155,7 @@ pub async fn check_saved(
     }
 }
 
-fn store_error(failure: store::StoreError) -> Response {
+pub(crate) fn store_error(failure: store::StoreError) -> Response {
     match failure {
         store::StoreError::Invalid { code, message } => {
             error::response(ErrorBody::new(code, message), StatusCode::BAD_REQUEST)

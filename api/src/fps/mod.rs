@@ -13,6 +13,7 @@ pub use model::{
     Bottleneck, BottleneckLabel, Cell, CpuParameters, FpsModel, Global, GpuParameters, Quality,
     Score, ScoreSources, Scores, Totals,
 };
+pub(crate) use simulation::SimulationParams;
 pub use simulation::{
     Classification, Confidence, EstimateOrigin, FpsRange, GameEstimate, SimulationReport,
     SimulationRequest, SimulationStatus,
@@ -26,6 +27,7 @@ use std::{
 };
 
 use axum::{Json, Router, extract::State, http::StatusCode, response::Response, routing::post};
+use sqlx::PgPool;
 
 use crate::{
     AppState,
@@ -100,22 +102,33 @@ pub async fn simulate(
             StatusCode::SERVICE_UNAVAILABLE,
         ));
     };
-    let hardware = store::load_hardware(state.db(), &params.lines)
-        .await
-        .map_err(store_error)?;
-    let observations = store::direct_observations(state.db(), &params)
+    let report = estimate(state.db(), model, &params)
         .await
         .map_err(store_error)?;
 
-    Ok(Json(simulation::simulate(
-        model,
-        &hardware,
-        &params,
-        &observations,
-    )))
+    Ok(Json(report))
 }
 
-fn store_error(failure: store::StoreError) -> Response {
+/// Estima los FPS de una configuración para el costo-beneficio (spec 2.8).
+///
+/// Reutiliza la carga de piezas y de registros directos del simulador para que
+/// no exista un segundo cálculo de FPS en la API.
+pub(crate) async fn estimate(
+    db: &PgPool,
+    model: &FpsModel,
+    params: &SimulationParams,
+) -> Result<SimulationReport, store::StoreError> {
+    let hardware = store::load_hardware(db, &params.lines).await?;
+    let observations = store::direct_observations(db, params).await?;
+    Ok(simulation::simulate(
+        model,
+        &hardware,
+        params,
+        &observations,
+    ))
+}
+
+pub(crate) fn store_error(failure: store::StoreError) -> Response {
     match failure {
         store::StoreError::Invalid { code, message } => {
             error::response(ErrorBody::new(code, message), StatusCode::BAD_REQUEST)
