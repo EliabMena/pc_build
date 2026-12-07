@@ -186,6 +186,7 @@ struct Seed {
     cpu_intel: i64,
     mb_lga: i64,
     gpu: i64,
+    psu: i64,
     case: i64,
 }
 
@@ -502,6 +503,7 @@ async fn seed(pool: &PgPool) -> Result<Seed, Box<dyn Error>> {
         cpu_intel,
         mb_lga,
         gpu,
+        psu,
         case,
     })
 }
@@ -703,6 +705,63 @@ async fn el_detalle_muestra_especificaciones_modelo_y_faltantes() -> Result<(), 
     let (status, body) = get(&app, "/components/cero").await?;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["code"], "invalid_id");
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn el_detalle_marca_los_conectores_desconocidos_como_faltantes() -> Result<(), Box<dyn Error>>
+{
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let (_, body) = get(&app, &format!("/components/{}", seed.psu)).await?;
+    assert!(
+        text_list(&body["missing_fields"]).contains(&"power_connectors"),
+        "una fuente sin filas de conectores no declara ninguno; falta el dato, no es compatible"
+    );
+
+    let gpu = insert_component(
+        &db.pool,
+        seed.source,
+        NewComponent {
+            category: "gpu",
+            brand: "MSI",
+            name: "GeForce RTX 4060",
+            price: Some(299.00),
+            model_key: Some("gpu_nvidia"),
+            record: "gpu-2",
+        },
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO gpu_specs (component_id, chip_manufacturer, length_mm, power_consumption_w) \
+         VALUES ($1, 'nvidia', 200, 115)",
+    )
+    .bind(gpu)
+    .execute(&db.pool)
+    .await?;
+    let (_, body) = get(&app, &format!("/components/{gpu}")).await?;
+    assert!(
+        text_list(&body["missing_fields"]).contains(&"power_connectors"),
+        "una GPU sin filas de conectores no declara ninguno; falta el dato"
+    );
+
+    let (_, body) = get(&app, &format!("/components/{}", seed.gpu)).await?;
+    assert!(
+        !text_list(&body["missing_fields"]).contains(&"power_connectors"),
+        "una GPU con conectores declarados no los marca faltantes"
+    );
+
+    let (_, body) = get(&app, &format!("/components/{}", seed.case)).await?;
+    assert!(
+        !text_list(&body["missing_fields"]).contains(&"power_connectors"),
+        "el resto de categorías no declara conectores de energía"
+    );
 
     db.close().await?;
     Ok(())

@@ -71,16 +71,16 @@ export interface components {
              * Format: int32
              * @description Altura máxima del cooler en milímetros.
              */
-            max_cooler_height_mm?: number | null;
+            max_cooler_height_mm: number | null;
             /**
              * Format: int32
              * @description Longitud máxima de GPU en milímetros.
              */
-            max_gpu_length_mm?: number | null;
+            max_gpu_length_mm: number | null;
             /** @description Formatos de placa admitidos. */
-            supported_motherboard_form_factors?: string[] | null;
+            supported_motherboard_form_factors: string[] | null;
             /** @description Tamaños de radiador admitidos en milímetros. */
-            supported_radiators_mm?: number[] | null;
+            supported_radiators_mm: number[] | null;
         };
         /**
          * @description Categorías del catálogo.
@@ -163,28 +163,28 @@ export interface components {
              * Format: int32
              * @description Altura del cooler de aire en milímetros.
              */
-            air_height_mm?: number | null;
+            air_height_mm: number | null;
             /** @description Tipo de cooler: `air` o `liquid`. */
-            cooler_type?: string | null;
+            cooler_type: string | null;
             /**
              * Format: int32
              * @description Tamaño del radiador en milímetros.
              */
-            radiator_size_mm?: number | null;
+            radiator_size_mm: number | null;
             /** @description Sockets admitidos. */
-            supported_sockets?: string[] | null;
+            supported_sockets: string[] | null;
         };
         /** @description Especificaciones de un CPU. */
         CpuSpecs: {
             /** @description Modelo de gráficos integrados; `null` es desconocido. */
-            integrated_graphics?: string | null;
+            integrated_graphics: string | null;
             /** @description Socket del procesador. */
-            socket?: string | null;
+            socket: string | null;
             /**
              * Format: int32
              * @description Consumo típico en vatios.
              */
-            tdp_w?: number | null;
+            tdp_w: number | null;
         };
         /** @description Cuerpo uniforme de error. */
         ErrorBody: {
@@ -196,17 +196,17 @@ export interface components {
         /** @description Especificaciones de una GPU. */
         GpuSpecs: {
             /** @description Fabricante del chip, no de la ensambladora. */
-            chip_manufacturer?: string | null;
+            chip_manufacturer: string | null;
             /**
              * Format: int32
              * @description Longitud de la tarjeta en milímetros.
              */
-            length_mm?: number | null;
+            length_mm: number | null;
             /**
              * Format: int32
              * @description Consumo en vatios.
              */
-            power_consumption_w?: number | null;
+            power_consumption_w: number | null;
         };
         /** @description Respuesta de `GET /health`. */
         Health: {
@@ -221,50 +221,50 @@ export interface components {
              * Format: int32
              * @description Capacidad total del kit en GB.
              */
-            capacity_gb?: number | null;
+            capacity_gb: number | null;
             /** @description Iluminación RGB. */
-            lighting?: boolean | null;
+            lighting: boolean | null;
             /** @description Tipo de memoria. */
-            memory_type?: string | null;
+            memory_type: string | null;
             /**
              * Format: int32
              * @description Cantidad de módulos del kit.
              */
-            module_count?: number | null;
+            module_count: number | null;
             /**
              * Format: int32
              * @description Velocidad en MHz.
              */
-            speed_mhz?: number | null;
+            speed_mhz: number | null;
         };
         /** @description Especificaciones de una placa madre. */
         MotherboardSpecs: {
             /** @description Formato de la placa. */
-            form_factor?: string | null;
+            form_factor: string | null;
             /**
              * Format: int32
              * @description Ranuras M.2.
              */
-            m2_slots?: number | null;
+            m2_slots: number | null;
             /**
              * Format: int32
              * @description Capacidad máxima de memoria en GB.
              */
-            max_memory_gb?: number | null;
+            max_memory_gb: number | null;
             /**
              * Format: int32
              * @description Ranuras de memoria.
              */
-            memory_slots?: number | null;
+            memory_slots: number | null;
             /** @description Tipo de memoria admitido. */
-            memory_type?: string | null;
+            memory_type: string | null;
             /**
              * Format: int32
              * @description Puertos SATA.
              */
-            sata_ports?: number | null;
+            sata_ports: number | null;
             /** @description Socket del procesador. */
-            socket?: string | null;
+            socket: string | null;
         };
         /** @description Conector de energía de una GPU o de una fuente. */
         PowerConnector: {
@@ -279,19 +279,19 @@ export interface components {
         /** @description Especificaciones de una fuente. */
         PsuSpecs: {
             /** @description Certificación de eficiencia. */
-            efficiency_certification?: string | null;
+            efficiency_certification: string | null;
             /**
              * Format: int32
              * @description Potencia en vatios.
              */
-            wattage_w?: number | null;
+            wattage_w: number | null;
         };
         /** @description Especificaciones de una unidad de almacenamiento. */
         StorageSpecs: {
             /** @description Formato físico de la unidad. */
-            form_factor?: string | null;
+            form_factor: string | null;
             /** @description Interfaz de la unidad. */
-            interface?: string | null;
+            interface: string | null;
         };
     };
     responses: never;

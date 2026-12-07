@@ -140,7 +140,7 @@ impl CatalogQuery {
             }
         };
 
-        if clean(self.compatible.as_deref()).is_some() {
+        if self.compatible.is_some() {
             return Err(ErrorBody::new(
                 "filter_not_available",
                 "El filtro de compatibilidad todavía no está disponible.",
@@ -331,10 +331,13 @@ pub struct PowerConnector {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct CpuSpecs {
     /// Socket del procesador.
+    #[schema(required = true)]
     pub socket: Option<String>,
     /// Consumo típico en vatios.
+    #[schema(required = true)]
     pub tdp_w: Option<i32>,
     /// Modelo de gráficos integrados; `null` es desconocido.
+    #[schema(required = true)]
     pub integrated_graphics: Option<String>,
 }
 
@@ -342,18 +345,25 @@ pub struct CpuSpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct MotherboardSpecs {
     /// Socket del procesador.
+    #[schema(required = true)]
     pub socket: Option<String>,
     /// Tipo de memoria admitido.
+    #[schema(required = true)]
     pub memory_type: Option<String>,
     /// Formato de la placa.
+    #[schema(required = true)]
     pub form_factor: Option<String>,
     /// Ranuras de memoria.
+    #[schema(required = true)]
     pub memory_slots: Option<i16>,
     /// Capacidad máxima de memoria en GB.
+    #[schema(required = true)]
     pub max_memory_gb: Option<i32>,
     /// Ranuras M.2.
+    #[schema(required = true)]
     pub m2_slots: Option<i16>,
     /// Puertos SATA.
+    #[schema(required = true)]
     pub sata_ports: Option<i16>,
 }
 
@@ -361,14 +371,19 @@ pub struct MotherboardSpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct MemorySpecs {
     /// Tipo de memoria.
+    #[schema(required = true)]
     pub memory_type: Option<String>,
     /// Cantidad de módulos del kit.
+    #[schema(required = true)]
     pub module_count: Option<i16>,
     /// Capacidad total del kit en GB.
+    #[schema(required = true)]
     pub capacity_gb: Option<i32>,
     /// Velocidad en MHz.
+    #[schema(required = true)]
     pub speed_mhz: Option<i32>,
     /// Iluminación RGB.
+    #[schema(required = true)]
     pub lighting: Option<bool>,
 }
 
@@ -376,10 +391,13 @@ pub struct MemorySpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct GpuSpecs {
     /// Fabricante del chip, no de la ensambladora.
+    #[schema(required = true)]
     pub chip_manufacturer: Option<String>,
     /// Longitud de la tarjeta en milímetros.
+    #[schema(required = true)]
     pub length_mm: Option<i32>,
     /// Consumo en vatios.
+    #[schema(required = true)]
     pub power_consumption_w: Option<i32>,
 }
 
@@ -387,12 +405,16 @@ pub struct GpuSpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct CaseSpecs {
     /// Formatos de placa admitidos.
+    #[schema(required = true)]
     pub supported_motherboard_form_factors: Option<Vec<String>>,
     /// Longitud máxima de GPU en milímetros.
+    #[schema(required = true)]
     pub max_gpu_length_mm: Option<i32>,
     /// Altura máxima del cooler en milímetros.
+    #[schema(required = true)]
     pub max_cooler_height_mm: Option<i32>,
     /// Tamaños de radiador admitidos en milímetros.
+    #[schema(required = true)]
     pub supported_radiators_mm: Option<Vec<i32>>,
 }
 
@@ -400,8 +422,10 @@ pub struct CaseSpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct PsuSpecs {
     /// Potencia en vatios.
+    #[schema(required = true)]
     pub wattage_w: Option<i32>,
     /// Certificación de eficiencia.
+    #[schema(required = true)]
     pub efficiency_certification: Option<String>,
 }
 
@@ -409,12 +433,16 @@ pub struct PsuSpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct CoolerSpecs {
     /// Tipo de cooler: `air` o `liquid`.
+    #[schema(required = true)]
     pub cooler_type: Option<String>,
     /// Altura del cooler de aire en milímetros.
+    #[schema(required = true)]
     pub air_height_mm: Option<i32>,
     /// Tamaño del radiador en milímetros.
+    #[schema(required = true)]
     pub radiator_size_mm: Option<i32>,
     /// Sockets admitidos.
+    #[schema(required = true)]
     pub supported_sockets: Option<Vec<String>>,
 }
 
@@ -422,8 +450,10 @@ pub struct CoolerSpecs {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
 pub struct StorageSpecs {
     /// Interfaz de la unidad.
+    #[schema(required = true)]
     pub interface: Option<String>,
     /// Formato físico de la unidad.
+    #[schema(required = true)]
     pub form_factor: Option<String>,
 }
 
@@ -669,6 +699,19 @@ mod tests {
             query.validate().err().map(|body| body.code),
             Some("filter_not_available".to_owned())
         );
+    }
+
+    #[test]
+    fn el_filtro_de_compatibilidad_no_se_ignora_aunque_venga_en_blanco() {
+        for value in ["   ", ""] {
+            let mut query = filtro_base();
+            query.compatible = Some(value.to_owned());
+            assert_eq!(
+                query.validate().err().map(|body| body.code),
+                Some("filter_not_available".to_owned()),
+                "compatible={value:?} no puede ignorarse en silencio"
+            );
+        }
     }
 
     #[test]

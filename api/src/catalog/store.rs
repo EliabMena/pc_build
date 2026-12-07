@@ -226,6 +226,11 @@ pub(super) async fn detail(db: &PgPool, id: i64) -> Result<Option<ComponentDetai
         Category::Gpu | Category::Psu => fetch_connectors(db, id).await?,
         _ => Vec::new(),
     };
+    // La fuente no distingue "no necesita conectores" de "no los declaró": sin
+    // filas el dato es desconocido y no puede leerse como compatible.
+    if matches!(category, Category::Gpu | Category::Psu) && power_connectors.is_empty() {
+        missing_fields.push("power_connectors".to_owned());
+    }
 
     Ok(Some(ComponentDetail {
         id,
