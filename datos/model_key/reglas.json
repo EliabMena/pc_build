@@ -1,6 +1,6 @@
 {
   "schema": "1.7",
-  "version": 2,
+  "version": 3,
   "rules": [
     {
       "category": "motherboard",
@@ -91,14 +91,62 @@
       "priority": 10,
       "condition": { "interface": ["nvme"], "form_factor": ["m2"] },
       "model_key": "ssd_m2_nvme",
-      "notes": "M.2 NVMe: modelo M.2 del paquete. Solo coincidencia exacta; M.2 SATA no tiene modelo equivalente."
+      "notes": "M.2 NVMe: modelo M.2 del paquete."
     },
     {
       "category": "storage",
       "priority": 20,
       "condition": { "interface": ["sata"], "form_factor": ["2.5"] },
       "model_key": "ssd_sata_25",
-      "notes": "SATA 2.5\": modelo SATA 2.5\". HDD 3.5\" y otros formatos no tienen modelo equivalente."
+      "notes": "SATA 2.5\": modelo SATA 2.5\" del paquete."
+    },
+    {
+      "category": "motherboard",
+      "priority": 900,
+      "condition": {},
+      "model_key": "mobo_asus",
+      "is_fallback": true,
+      "notes": "Respaldo: marca sin modelo propio usa la placa ASUS como la más parecida. 1.7.1 incorporará modelos de otras marcas."
+    },
+    {
+      "category": "cpu",
+      "priority": 900,
+      "condition": {},
+      "model_key": "cpu_amd",
+      "is_fallback": true,
+      "notes": "Respaldo: fabricante sin modelo propio usa el CPU AMD como el más parecido."
+    },
+    {
+      "category": "gpu",
+      "priority": 900,
+      "condition": {},
+      "model_key": "gpu_nvidia",
+      "is_fallback": true,
+      "notes": "Respaldo: chip sin modelo propio (Intel Arc) usa la GPU NVIDIA como la más parecida. 1.7.1 incorporará GPU Intel."
+    },
+    {
+      "category": "memory",
+      "priority": 900,
+      "condition": {},
+      "model_key": "ram_norgb",
+      "is_fallback": true,
+      "notes": "Respaldo: iluminación no declarada usa la RAM sin RGB. Es representación visual, no afirma ausencia de RGB."
+    },
+    {
+      "category": "cooler",
+      "priority": 900,
+      "condition": {},
+      "model_key": "cooler_air",
+      "is_fallback": true,
+      "notes": "Respaldo: tipo no declarado usa el cooler de aire. Es representación visual, no afirma que sea de aire."
+    },
+    {
+      "category": "storage",
+      "priority": 900,
+      "condition": {},
+      "model_key": "ssd_sata_25",
+      "is_fallback": true,
+      "notes": "Respaldo: formato sin modelo propio usa el SSD SATA 2.5\" como el más parecido. 1.7.1 incorporará variantes."
     }
   ]
 }
