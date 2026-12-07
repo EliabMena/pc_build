@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/compatibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Valida una configuración completa o parcial
+         * @description Evalúa las piezas indicadas y devuelve un resultado por regla con su gravedad, las piezas involucradas y una explicación en español. Un dato faltante produce un resultado no verificable; nunca se supone compatible.
+         */
+        post: operations["check_compatibility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/components": {
         parameters: {
             query?: never;
@@ -84,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/configurations/{public_id}/compatibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Valida una configuración compartida
+         * @description Evalúa las piezas de una configuración guardada y devuelve el mismo informe que la validación en vivo. Es pública y de solo lectura.
+         */
+        get: operations["check_saved_compatibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/configurations/{public_id}/duplicate": {
         parameters: {
             query?: never;
@@ -147,6 +187,53 @@ export interface components {
          * @enum {string}
          */
         Category: "cpu" | "motherboard" | "memory" | "gpu" | "case" | "psu" | "cooler" | "storage";
+        /** @description Medidas que el visor 3D necesita para mostrar la configuración. */
+        CompatibilityMeasurements: {
+            /**
+             * Format: int32
+             * @description Holgura entre la GPU y el máximo del gabinete, en mm. Negativa si la
+             *     GPU no cabe; `null` si falta alguna de las dos medidas.
+             */
+            gpu_clearance_mm?: number | null;
+            /**
+             * Format: int32
+             * @description Margen entre la potencia de la fuente y el consumo estimado, en W.
+             *     Negativo si la fuente no alcanza; `null` si falta algún dato.
+             */
+            psu_margin_w?: number | null;
+        };
+        /** @description Informe completo del validador. */
+        CompatibilityReport: {
+            /** @description Medidas relevantes para el visor 3D. */
+            measurements: components["schemas"]["CompatibilityMeasurements"];
+            /** @description Resultados de las reglas aplicables, en orden de regla. */
+            results: components["schemas"]["CompatibilityResult"][];
+            /** @description Estado global de la configuración. */
+            status: components["schemas"]["OverallStatus"];
+        };
+        /** @description Cuerpo para validar una configuración sin guardarla. */
+        CompatibilityRequest: {
+            /** @description Piezas elegidas; puede ser una configuración parcial o vacía. */
+            components?: components["schemas"]["ComponentLineInput"][];
+        };
+        /** @description Resultado de una regla del validador. */
+        CompatibilityResult: {
+            /** @description Código estable de la comprobación, para clientes y pruebas. */
+            code: string;
+            /** @description Piezas involucradas en la comprobación. */
+            components: components["schemas"]["ComponentRef"][];
+            /** @description Explicación en lenguaje simple, en español. */
+            message: string;
+            /** @description Datos que faltan para verificar la regla; vacío si no falta ninguno. */
+            missing_data: string[];
+            /**
+             * Format: int32
+             * @description Número de la regla del spec 2.4 (1 a 11).
+             */
+            rule: number;
+            /** @description Gravedad del resultado. */
+            severity: components["schemas"]["Severity"];
+        };
         /** @description Detalle completo de una pieza. */
         ComponentDetail: {
             /** @description Marca de la pieza. */
@@ -209,6 +296,18 @@ export interface components {
              * @description Total de piezas que cumplen los filtros.
              */
             total: number;
+        };
+        /** @description Pieza involucrada en un resultado. */
+        ComponentRef: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
         };
         /** @description Especificaciones propias de la categoría de la pieza. */
         ComponentSpecs: components["schemas"]["CpuSpecs"] | components["schemas"]["MotherboardSpecs"] | components["schemas"]["MemorySpecs"] | components["schemas"]["GpuSpecs"] | components["schemas"]["CaseSpecs"] | components["schemas"]["PsuSpecs"] | components["schemas"]["CoolerSpecs"] | components["schemas"]["StorageSpecs"];
@@ -421,6 +520,11 @@ export interface components {
             /** @description Socket del procesador. */
             socket: string | null;
         };
+        /**
+         * @description Estado global de la configuración.
+         * @enum {string}
+         */
+        OverallStatus: "compatible" | "compatible_con_advertencias" | "incompatible" | "incompleta";
         /** @description Conector de energía de una GPU o de una fuente. */
         PowerConnector: {
             /** @description Tipo de conector. */
@@ -441,6 +545,11 @@ export interface components {
              */
             wattage_w: number | null;
         };
+        /**
+         * @description Gravedad de un resultado del validador.
+         * @enum {string}
+         */
+        Severity: "error" | "advertencia" | "informacion" | "no_verificable";
         /** @description Especificaciones de una unidad de almacenamiento. */
         StorageSpecs: {
             /** @description Formato físico de la unidad. */
@@ -457,6 +566,86 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    check_compatibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompatibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Informe de compatibilidad */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompatibilityReport"];
+                };
+            };
+            /** @description JSON sintácticamente inválido o configuración no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al evaluar la configuración */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_components: {
         parameters: {
             query: {
@@ -726,6 +915,67 @@ export interface operations {
                 };
             };
             /** @description Falla al consultar la configuración */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    check_saved_compatibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador público de la configuración */
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Informe de compatibilidad */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompatibilityReport"];
+                };
+            };
+            /** @description Enlace no válido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description La configuración no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al evaluar la configuración */
             500: {
                 headers: {
                     [name: string]: unknown;
