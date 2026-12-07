@@ -108,7 +108,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
 - [ ] **Fase 2 — API (Rust)**
   - [x] 2.1 Esqueleto de la API
   - [x] 2.2 Catálogo
-  - [ ] 2.3 Configuraciones
+  - [x] 2.3 Configuraciones
   - [ ] 2.4 Validador de compatibilidad
   - [ ] 2.5 Consumo y fuente recomendada
   - [ ] 2.6 Modelo de estimación de FPS (offline)

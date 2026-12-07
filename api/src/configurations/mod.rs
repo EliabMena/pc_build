@@ -1,0 +1,198 @@
+//! Configuraciones guardadas (spec 2.3).
+//!
+//! Se crean sin cuenta y se comparten por su `public_id`, que abre la misma
+//! configuración en cualquier navegador. Duplicar genera otro enlace sin
+//! alterar el original. El resumen suma precios y consumo conocidos y avisa
+//! de los datos que faltan.
+
+mod model;
+mod store;
+
+pub(crate) use model::normalize_public_id;
+pub use model::{
+    ComponentLineInput, Configuration, ConfigurationComponent, ConfigurationSummary,
+    CreateConfiguration, MissingComponent,
+};
+
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    response::Response,
+    routing::{get, post},
+};
+
+use crate::{
+    AppState,
+    error::{self, ErrorBody},
+};
+
+/// Enrutador de configuraciones.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/configurations", post(create))
+        .route("/configurations/{public_id}", get(detail))
+        .route("/configurations/{public_id}/duplicate", post(duplicate))
+}
+
+/// Guarda una configuración y genera su enlace público de solo lectura.
+#[utoipa::path(
+    post,
+    path = "/configurations",
+    tag = "configuraciones",
+    operation_id = "create_configuration",
+    summary = "Guarda una configuración y genera su enlace público",
+    description = "Acepta una configuración completa o parcial. La respuesta incluye un \
+                   public_id que abre la misma configuración en cualquier navegador, sin \
+                   cuenta. El resumen suma precios y consumo conocidos y avisa de los \
+                   datos faltantes.",
+    request_body = CreateConfiguration,
+    responses(
+        (status = 201, description = "Configuración guardada con su enlace público", body = Configuration),
+        (
+            status = 400,
+            description = "JSON sintácticamente inválido o configuración no válida",
+            body = ErrorBody
+        ),
+        (
+            status = 413,
+            description = "El cuerpo supera el tamaño máximo que acepta la API",
+            body = ErrorBody
+        ),
+        (
+            status = 415,
+            description = "El cuerpo no se envió como JSON (falta o no es application/json)",
+            body = ErrorBody
+        ),
+        (
+            status = 422,
+            description = "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            body = ErrorBody
+        ),
+        (
+            status = 429,
+            description = "Demasiadas peticiones desde el mismo origen",
+            body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))
+        ),
+        (status = 500, description = "Falla al guardar la configuración", body = ErrorBody)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    Json(body): Json<CreateConfiguration>,
+) -> Result<(StatusCode, Json<Configuration>), Response> {
+    let request = body
+        .validate()
+        .map_err(|body| error::response(body, StatusCode::BAD_REQUEST))?;
+    let configuration = store::create(state.db(), &request)
+        .await
+        .map_err(store_error)?;
+
+    Ok((StatusCode::CREATED, Json(configuration)))
+}
+
+/// Abre una configuración por su enlace público de solo lectura.
+#[utoipa::path(
+    get,
+    path = "/configurations/{public_id}",
+    tag = "configuraciones",
+    operation_id = "get_configuration",
+    summary = "Abre una configuración compartida",
+    description = "Devuelve exactamente la configuración guardada, con sus piezas y su \
+                   resumen. Es pública y de solo lectura.",
+    params(("public_id" = String, Path, description = "Identificador público de la configuración")),
+    responses(
+        (status = 200, description = "Configuración guardada", body = Configuration),
+        (status = 400, description = "Enlace no válido", body = ErrorBody),
+        (status = 404, description = "La configuración no existe", body = ErrorBody),
+        (
+            status = 429,
+            description = "Demasiadas peticiones desde el mismo origen",
+            body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))
+        ),
+        (status = 500, description = "Falla al consultar la configuración", body = ErrorBody)
+    )
+)]
+pub async fn detail(
+    State(state): State<AppState>,
+    Path(public_id): Path<String>,
+) -> Result<Json<Configuration>, Response> {
+    let public_id = valid_public_id(&public_id)?;
+
+    match store::read(state.db(), &public_id).await {
+        Ok(Some(configuration)) => Ok(Json(configuration)),
+        Ok(None) => Err(error::response(
+            ErrorBody::not_found(),
+            StatusCode::NOT_FOUND,
+        )),
+        Err(failure) => Err(store_error(failure)),
+    }
+}
+
+/// Duplica una configuración para comparar variantes.
+#[utoipa::path(
+    post,
+    path = "/configurations/{public_id}/duplicate",
+    tag = "configuraciones",
+    operation_id = "duplicate_configuration",
+    summary = "Duplica una configuración compartida",
+    description = "Copia las piezas de una configuración en otra con un enlace público \
+                   nuevo. El original no cambia.",
+    params(("public_id" = String, Path, description = "Identificador público de la configuración")),
+    responses(
+        (status = 201, description = "Copia de la configuración con su propio enlace", body = Configuration),
+        (status = 400, description = "Enlace no válido", body = ErrorBody),
+        (status = 404, description = "La configuración no existe", body = ErrorBody),
+        (
+            status = 429,
+            description = "Demasiadas peticiones desde el mismo origen",
+            body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))
+        ),
+        (status = 500, description = "Falla al duplicar la configuración", body = ErrorBody)
+    )
+)]
+pub async fn duplicate(
+    State(state): State<AppState>,
+    Path(public_id): Path<String>,
+) -> Result<(StatusCode, Json<Configuration>), Response> {
+    let public_id = valid_public_id(&public_id)?;
+
+    match store::duplicate(state.db(), &public_id).await {
+        Ok(Some(configuration)) => Ok((StatusCode::CREATED, Json(configuration))),
+        Ok(None) => Err(error::response(
+            ErrorBody::not_found(),
+            StatusCode::NOT_FOUND,
+        )),
+        Err(failure) => Err(store_error(failure)),
+    }
+}
+
+fn valid_public_id(value: &str) -> Result<String, Response> {
+    normalize_public_id(value).ok_or_else(|| {
+        error::response(
+            ErrorBody::new(
+                "invalid_public_id",
+                "El enlace de la configuración no es válido.",
+            ),
+            StatusCode::BAD_REQUEST,
+        )
+    })
+}
+
+fn store_error(failure: store::StoreError) -> Response {
+    match failure {
+        store::StoreError::Invalid { code, message } => {
+            error::response(ErrorBody::new(code, message), StatusCode::BAD_REQUEST)
+        }
+        store::StoreError::NotFound => {
+            error::response(ErrorBody::not_found(), StatusCode::NOT_FOUND)
+        }
+        other => {
+            tracing::error!(error = %other, "falló una consulta de configuraciones");
+            error::response(ErrorBody::internal(), StatusCode::INTERNAL_SERVER_ERROR)
+        }
+    }
+}

@@ -44,6 +44,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/configurations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Guarda una configuración y genera su enlace público
+         * @description Acepta una configuración completa o parcial. La respuesta incluye un public_id que abre la misma configuración en cualquier navegador, sin cuenta. El resumen suma precios y consumo conocidos y avisa de los datos faltantes.
+         */
+        post: operations["create_configuration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/configurations/{public_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Abre una configuración compartida
+         * @description Devuelve exactamente la configuración guardada, con sus piezas y su resumen. Es pública y de solo lectura.
+         */
+        get: operations["get_configuration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/configurations/{public_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplica una configuración compartida
+         * @description Copia las piezas de una configuración en otra con un enlace público nuevo. El original no cambia.
+         */
+        post: operations["duplicate_configuration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -114,6 +174,22 @@ export interface components {
             /** @description Especificaciones propias de la categoría. */
             specs: components["schemas"]["ComponentSpecs"];
         };
+        /** @description Una pieza elegida dentro de una configuración. */
+        ComponentLineInput: {
+            /** @description Categoría de la pieza: `cpu`, `motherboard`, `memory`, `gpu`, `case`, `psu`, `cooler` o `storage`. */
+            category?: string | null;
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id?: number | null;
+            /**
+             * Format: int64
+             * @description Unidades de la pieza. Para memoria son kits y para almacenamiento,
+             *     unidades. En el resto de categorías debe ser 1.
+             */
+            quantity?: number | null;
+        };
         /** @description Página del listado del catálogo. */
         ComponentPage: {
             /** @description Piezas de esta página. */
@@ -157,6 +233,68 @@ export interface components {
              */
             reference_price?: number | null;
         };
+        /** @description Configuración guardada y su resumen. */
+        Configuration: {
+            /** @description Piezas elegidas, una por categoría y varias de almacenamiento. */
+            components: components["schemas"]["ConfigurationComponent"][];
+            /** @description Enlace público de solo lectura de la configuración. */
+            public_id: string;
+            /** @description Precio total y consumo estimado con sus avisos de datos faltantes. */
+            summary: components["schemas"]["ConfigurationSummary"];
+        };
+        /** @description Una pieza dentro de la configuración guardada. */
+        ConfigurationComponent: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /** @description Datos públicos de la pieza tomados del catálogo. */
+            component: components["schemas"]["ComponentSummary"];
+            /**
+             * Format: int32
+             * @description Módulos totales de RAM (unidades por módulos del kit); `null` en el
+             *     resto de categorías o si la fuente no declara los módulos del kit.
+             */
+            modules?: number | null;
+            /**
+             * Format: int32
+             * @description Unidades de la pieza; para memoria, kits.
+             */
+            quantity: number;
+        };
+        /** @description Resumen de la configuración. */
+        ConfigurationSummary: {
+            /**
+             * @description `true` si todas las CPU y GPU presentes declaran su consumo. No implica
+             *     que el total cubra el resto de piezas.
+             */
+            consumption_complete: boolean;
+            /**
+             * @description `true` si la estimación no cubre todas las piezas ni el margen del spec
+             *     2.5. En 2.3 siempre es `true` porque solo se suman CPU y GPU.
+             */
+            consumption_partial: boolean;
+            /**
+             * Format: int32
+             * @description Consumo estimado de CPU y GPU con los datos del catálogo; `null` si no
+             *     hay ninguna pieza de esas categorías con consumo declarado. El spec 2.5
+             *     completará el cálculo con el resto de piezas y el margen.
+             */
+            estimated_consumption_w?: number | null;
+            /** @description Piezas de CPU o GPU cuyo consumo no está declarado. */
+            missing_consumption: components["schemas"]["MissingComponent"][];
+            /** @description Piezas sin precio de referencia. */
+            missing_prices: components["schemas"]["MissingComponent"][];
+            /**
+             * @description `true` si todas las piezas tienen precio de referencia. Con `false`,
+             *     `total_price` es parcial y `missing_prices` identifica lo que falta.
+             */
+            price_complete: boolean;
+            /**
+             * Format: double
+             * @description Suma parcial de los precios conocidos; `null` si hay piezas pero
+             *     ninguna tiene precio. Las piezas sin precio no suman cero.
+             */
+            total_price?: number | null;
+        };
         /** @description Especificaciones de un cooler. */
         CoolerSpecs: {
             /**
@@ -185,6 +323,11 @@ export interface components {
              * @description Consumo típico en vatios.
              */
             tdp_w: number | null;
+        };
+        /** @description Cuerpo para guardar una configuración. */
+        CreateConfiguration: {
+            /** @description Piezas elegidas; puede ser parcial o vacía mientras se arma la PC. */
+            components?: components["schemas"]["ComponentLineInput"][];
         };
         /** @description Cuerpo uniforme de error. */
         ErrorBody: {
@@ -236,6 +379,18 @@ export interface components {
              * @description Velocidad en MHz.
              */
             speed_mhz: number | null;
+        };
+        /** @description Referencia a una pieza con un dato faltante. */
+        MissingComponent: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza.
+             */
+            component_id: number;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
         };
         /** @description Especificaciones de una placa madre. */
         MotherboardSpecs: {
@@ -430,6 +585,208 @@ export interface operations {
                 };
             };
             /** @description Falla al consultar el catálogo */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConfiguration"];
+            };
+        };
+        responses: {
+            /** @description Configuración guardada con su enlace público */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Configuration"];
+                };
+            };
+            /** @description JSON sintácticamente inválido o configuración no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al guardar la configuración */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador público de la configuración */
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuración guardada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Configuration"];
+                };
+            };
+            /** @description Enlace no válido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description La configuración no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al consultar la configuración */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    duplicate_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador público de la configuración */
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Copia de la configuración con su propio enlace */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Configuration"];
+                };
+            };
+            /** @description Enlace no válido */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description La configuración no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al duplicar la configuración */
             500: {
                 headers: {
                     [name: string]: unknown;

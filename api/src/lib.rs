@@ -7,6 +7,7 @@
 
 pub mod catalog;
 pub mod config;
+pub mod configurations;
 pub mod docs;
 pub mod error;
 pub mod health;
@@ -51,6 +52,7 @@ pub fn app_with(db: PgPool, config: Config) -> Result<Router, config::ConfigErro
     let router = Router::new()
         .route("/health", get(health::health))
         .merge(catalog::router())
+        .merge(configurations::router())
         .merge(docs::router::<AppState>())
         .fallback(error::not_found)
         .method_not_allowed_fallback(error::method_not_allowed);
