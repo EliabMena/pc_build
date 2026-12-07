@@ -493,7 +493,9 @@ fn estimate_game(
     if hardware.cpu.is_none()
         && let Some(any_cpu) = direct.any_cpu.get(&(gpu.id, game.key.clone()))
     {
-        let confidence = if any_cpu.measured_n > 0 && any_cpu.cpu_count() <= 1 {
+        // Alta exige un único CPU identificado en el registro. Si la fuente no
+        // declara CPU, el FPS no incluye ajuste por CPU y no puede ser Alta.
+        let confidence = if any_cpu.measured_n > 0 && any_cpu.cpu_count() == 1 {
             Confidence::Alta
         } else {
             Confidence::Media
@@ -1000,6 +1002,50 @@ mod tests {
     }
 
     #[test]
+    fn medido_sin_cpu_identificada_no_alcanza_confianza_alta() -> Result<(), Box<dyn Error>> {
+        let model = model()?;
+        let hardware = gpu_only(19941);
+        let observations = vec![DirectObservation {
+            gpu_id: 19941,
+            cpu_id: None,
+            game_key: "apex legends".to_owned(),
+            fps_min: 90.0,
+            fps_max: 110.0,
+            measured: true,
+        }];
+
+        let report = simulate(&model, &hardware, &params("Apex Legends"), &observations);
+        let result = &report.results[0];
+
+        assert_eq!(result.origin, EstimateOrigin::Direct);
+        assert_eq!(result.confidence, Some(Confidence::Media));
+        assert!(result.bottleneck.is_none());
+        assert!(result.message.contains("Falta la CPU"));
+        Ok(())
+    }
+
+    #[test]
+    fn medido_con_una_cpu_identificada_mantiene_confianza_alta() -> Result<(), Box<dyn Error>> {
+        let model = model()?;
+        let hardware = gpu_only(19941);
+        let observations = vec![DirectObservation {
+            gpu_id: 19941,
+            cpu_id: Some(3),
+            game_key: "apex legends".to_owned(),
+            fps_min: 90.0,
+            fps_max: 110.0,
+            measured: true,
+        }];
+
+        let report = simulate(&model, &hardware, &params("Apex Legends"), &observations);
+        let result = &report.results[0];
+
+        assert_eq!(result.origin, EstimateOrigin::Direct);
+        assert_eq!(result.confidence, Some(Confidence::Alta));
+        Ok(())
+    }
+
+    #[test]
     fn extrapola_sin_modelo_de_la_celda() -> Result<(), Box<dyn Error>> {
         let model = model()?;
         let hardware = gpu_only(19942);
@@ -1022,7 +1068,9 @@ mod tests {
 
         assert_eq!(result.origin, EstimateOrigin::Extrapolated);
         assert_eq!(result.confidence, Some(Confidence::Baja));
-        assert!(result.fps.is_some());
+        let fps = result.fps.ok_or("debe traer rango")?;
+        assert!(fps.point > 0.0);
+        assert!(fps.min <= fps.point && fps.point <= fps.max);
         Ok(())
     }
 
