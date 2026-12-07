@@ -6,7 +6,8 @@
 //! límite de peticiones por origen; el catálogo (spec 2.2), las
 //! configuraciones (spec 2.3), el validador de compatibilidad (spec 2.4), el
 //! consumo con fuente recomendada (spec 2.5) y la carga del modelo de FPS
-//! precalculado (spec 2.6) con su simulador (spec 2.7).
+//! precalculado (spec 2.6) con su simulador (spec 2.7) y el costo-beneficio
+//! (spec 2.8).
 
 pub mod catalog;
 pub mod compatibility;
@@ -19,6 +20,7 @@ pub mod health;
 pub mod migrations;
 mod rate_limit;
 mod request_log;
+pub mod value;
 
 pub use config::Config;
 pub use migrations::MIGRATOR;
@@ -91,6 +93,7 @@ pub fn app_with_model(
         .merge(configurations::router())
         .merge(compatibility::router())
         .merge(fps::router())
+        .merge(value::router())
         .merge(docs::router::<AppState>())
         .fallback(error::not_found)
         .method_not_allowed_fallback(error::method_not_allowed);

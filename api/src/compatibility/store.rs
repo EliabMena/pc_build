@@ -20,7 +20,7 @@ use super::{
 
 /// Falla al cargar una configuración para el validador.
 #[derive(Debug)]
-pub(super) enum StoreError {
+pub(crate) enum StoreError {
     /// PostgreSQL no respondió o devolvió un dato inesperado.
     Sqlx(sqlx::Error),
     /// La base trae una categoría que el código no conoce.

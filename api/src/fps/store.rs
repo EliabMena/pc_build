@@ -15,7 +15,7 @@ use super::simulation::{DirectObservation, Hardware, HardwarePart, SimulationPar
 
 /// Falla al cargar datos para el simulador.
 #[derive(Debug)]
-pub(super) enum StoreError {
+pub(crate) enum StoreError {
     /// PostgreSQL no respondió o devolvió un dato inesperado.
     Sqlx(sqlx::Error),
     /// La base trae una categoría que el código no conoce.
