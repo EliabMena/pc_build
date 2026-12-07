@@ -204,6 +204,8 @@ export interface components {
         };
         /** @description Informe completo del validador. */
         CompatibilityReport: {
+            /** @description Consumo estimado y potencia recomendada de la fuente (spec 2.5). */
+            consumption: components["schemas"]["PowerConsumption"];
             /** @description Medidas relevantes para el visor 3D. */
             measurements: components["schemas"]["CompatibilityMeasurements"];
             /** @description Resultados de las reglas aplicables, en orden de regla. */
@@ -394,6 +396,30 @@ export interface components {
              */
             total_price?: number | null;
         };
+        /** @description Aporte de una pieza al consumo estimado. */
+        ConsumptionPart: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /**
+             * Format: int32
+             * @description Aporte al consumo en W; `null` si no se pudo determinar.
+             */
+            consumption_w?: number | null;
+            /** @description `true` si el aporte salió de la mediana de su categoría. */
+            estimated: boolean;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
+        };
+        /**
+         * @description Estado del cálculo de consumo (spec 2.5).
+         * @enum {string}
+         */
+        ConsumptionStatus: "completo" | "incompleto" | "no_verificable";
         /** @description Especificaciones de un cooler. */
         CoolerSpecs: {
             /**
@@ -491,6 +517,26 @@ export interface components {
             /** @description Nombre comercial de la pieza. */
             name: string;
         };
+        /** @description Pieza elegida sin el dato necesario para calcular su consumo. */
+        MissingConsumption: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /**
+             * Format: int32
+             * @description Consumo usado desde la mediana de la categoría, en W; `null` si no hay
+             *     mediana disponible y el consumo no se puede estimar.
+             */
+            estimated_w?: number | null;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
+            /** @description Dato que falta, en español. */
+            reason: string;
+        };
         /** @description Especificaciones de una placa madre. */
         MotherboardSpecs: {
             /** @description Formato de la placa. */
@@ -534,6 +580,57 @@ export interface components {
              * @description Cantidad de conectores de ese tipo.
              */
             quantity: number;
+        };
+        /**
+         * @description Consumo estimado y potencia recomendada de la fuente (spec 2.5).
+         *
+         *     Fórmula: TDP del CPU + consumo de la GPU + 50 W de placa + 5 W por módulo de
+         *     RAM + 5 W por unidad de almacenamiento + 5 W de cooler de aire o 15 W de
+         *     líquido. La mínima aplica 20 % de margen y la sugerida 50 %; ambas se
+         *     redondean hacia arriba a múltiplos de 50 W.
+         */
+        PowerConsumption: {
+            /**
+             * Format: int32
+             * @description Consumo base en W antes de márgenes; `null` si no es verificable.
+             */
+            base_w?: number | null;
+            /** @description `true` si el resultado usa medianas o le faltan piezas. */
+            estimated: boolean;
+            /**
+             * Format: int32
+             * @description Potencia mínima recomendada en W, múltiplo de 50; `null` si no es
+             *     verificable.
+             */
+            minimum_w?: number | null;
+            /** @description Piezas elegidas sin el dato necesario para su consumo. */
+            missing: components["schemas"]["MissingConsumption"][];
+            /** @description Avisos en español sobre piezas ausentes o datos insuficientes. */
+            notes: string[];
+            /** @description Aporte de cada pieza elegida al consumo. */
+            parts: components["schemas"]["ConsumptionPart"][];
+            /**
+             * Format: int32
+             * @description Margen de seguridad de la potencia mínima (20 %).
+             */
+            safety_margin_percent: number;
+            /** @description Estado del cálculo. */
+            status: components["schemas"]["ConsumptionStatus"];
+            /**
+             * Format: int32
+             * @description Margen de la potencia sugerida (50 %).
+             */
+            suggested_margin_percent: number;
+            /**
+             * Format: int32
+             * @description Potencia sugerida en W, múltiplo de 50; `null` si no es verificable.
+             */
+            suggested_w?: number | null;
+            /**
+             * Format: int32
+             * @description Margen extra por cada pieza sin dato (10 %, tope 30 %).
+             */
+            uncertainty_margin_percent: number;
         };
         /** @description Especificaciones de una fuente. */
         PsuSpecs: {

@@ -85,6 +85,84 @@ pub struct CompatibilityMeasurements {
     pub psu_margin_w: Option<i32>,
 }
 
+/// Estado del cálculo de consumo (spec 2.5).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConsumptionStatus {
+    /// Todas las piezas elegidas aportan un consumo conocido.
+    #[default]
+    Completo,
+    /// Se calculó con lo disponible, pero faltan piezas o algún consumo se
+    /// estimó con la mediana de su categoría.
+    Incompleto,
+    /// No hay mediana para una pieza sin dato: el consumo no es verificable.
+    NoVerificable,
+}
+
+/// Aporte de una pieza al consumo estimado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ConsumptionPart {
+    /// Categoría de la pieza.
+    pub category: Category,
+    /// Identificador de la pieza en el catálogo.
+    pub component_id: i64,
+    /// Nombre comercial de la pieza.
+    pub name: String,
+    /// Aporte al consumo en W; `null` si no se pudo determinar.
+    pub consumption_w: Option<i32>,
+    /// `true` si el aporte salió de la mediana de su categoría.
+    pub estimated: bool,
+}
+
+/// Pieza elegida sin el dato necesario para calcular su consumo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MissingConsumption {
+    /// Categoría de la pieza.
+    pub category: Category,
+    /// Identificador de la pieza en el catálogo.
+    pub component_id: i64,
+    /// Nombre comercial de la pieza.
+    pub name: String,
+    /// Dato que falta, en español.
+    pub reason: String,
+    /// Consumo usado desde la mediana de la categoría, en W; `null` si no hay
+    /// mediana disponible y el consumo no se puede estimar.
+    pub estimated_w: Option<i32>,
+}
+
+/// Consumo estimado y potencia recomendada de la fuente (spec 2.5).
+///
+/// Fórmula: TDP del CPU + consumo de la GPU + 50 W de placa + 5 W por módulo de
+/// RAM + 5 W por unidad de almacenamiento + 5 W de cooler de aire o 15 W de
+/// líquido. La mínima aplica 20 % de margen y la sugerida 50 %; ambas se
+/// redondean hacia arriba a múltiplos de 50 W.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PowerConsumption {
+    /// Estado del cálculo.
+    pub status: ConsumptionStatus,
+    /// Consumo base en W antes de márgenes; `null` si no es verificable.
+    pub base_w: Option<i32>,
+    /// Margen extra por cada pieza sin dato (10 %, tope 30 %).
+    pub uncertainty_margin_percent: u8,
+    /// Margen de seguridad de la potencia mínima (20 %).
+    pub safety_margin_percent: u8,
+    /// Margen de la potencia sugerida (50 %).
+    pub suggested_margin_percent: u8,
+    /// Potencia mínima recomendada en W, múltiplo de 50; `null` si no es
+    /// verificable.
+    pub minimum_w: Option<i32>,
+    /// Potencia sugerida en W, múltiplo de 50; `null` si no es verificable.
+    pub suggested_w: Option<i32>,
+    /// `true` si el resultado usa medianas o le faltan piezas.
+    pub estimated: bool,
+    /// Aporte de cada pieza elegida al consumo.
+    pub parts: Vec<ConsumptionPart>,
+    /// Piezas elegidas sin el dato necesario para su consumo.
+    pub missing: Vec<MissingConsumption>,
+    /// Avisos en español sobre piezas ausentes o datos insuficientes.
+    pub notes: Vec<String>,
+}
+
 /// Informe completo del validador.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CompatibilityReport {
@@ -94,4 +172,6 @@ pub struct CompatibilityReport {
     pub results: Vec<CompatibilityResult>,
     /// Medidas relevantes para el visor 3D.
     pub measurements: CompatibilityMeasurements,
+    /// Consumo estimado y potencia recomendada de la fuente (spec 2.5).
+    pub consumption: PowerConsumption,
 }

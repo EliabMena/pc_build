@@ -8,9 +8,12 @@ use std::collections::BTreeMap;
 
 use crate::catalog::Category;
 
-use super::model::{
-    CompatibilityMeasurements, CompatibilityReport, CompatibilityResult, ComponentRef,
-    OverallStatus, Severity,
+use super::{
+    consumption::{self, Medians},
+    model::{
+        CompatibilityMeasurements, CompatibilityReport, CompatibilityResult, ComponentRef,
+        OverallStatus, Severity,
+    },
 };
 
 /// Conectores por pieza: `(tipo, cantidad)`.
@@ -193,11 +196,12 @@ impl Storage {
     }
 }
 
-/// Margen de seguridad de la fuente: 20 % sobre el consumo estimado.
-const SAFETY_MARGIN_PERCENT: i64 = 20;
-
 /// Evalúa todas las reglas aplicables y arma el informe.
-pub(crate) fn evaluate(parts: &Parts, connectors: &Connectors) -> CompatibilityReport {
+pub(crate) fn evaluate(
+    parts: &Parts,
+    connectors: &Connectors,
+    medians: &Medians,
+) -> CompatibilityReport {
     let mut results = Vec::new();
 
     rule_socket(parts, &mut results);
@@ -239,6 +243,7 @@ pub(crate) fn evaluate(parts: &Parts, connectors: &Connectors) -> CompatibilityR
         status,
         results,
         measurements,
+        consumption: consumption::estimate(parts, medians),
     }
 }
 
@@ -706,7 +711,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         return;
     };
 
-    let consumption = match estimated_consumption(parts) {
+    let consumption = match consumption::exact(parts) {
         Ok(consumption) => consumption,
         Err(missing) => {
             out.push(unknown(
@@ -722,7 +727,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
 
     let wattage = i64::from(wattage);
     let margin = wattage - consumption;
-    let required = (consumption * (100 + SAFETY_MARGIN_PERCENT) + 99) / 100;
+    let required = (consumption * (100 + consumption::SAFETY_MARGIN_PERCENT) + 99) / 100;
 
     let result = if wattage < consumption {
         result(
@@ -740,7 +745,8 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
             components,
             format!(
                 "La fuente de {wattage} W deja {margin} W de margen sobre {consumption} W; con el \
-                 {SAFETY_MARGIN_PERCENT} % de seguridad faltan {} W.",
+                 {} % de seguridad faltan {} W.",
+                consumption::SAFETY_MARGIN_PERCENT,
                 required - wattage
             ),
         )
@@ -755,24 +761,6 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         )
     };
     out.push(result);
-}
-
-/// Consumo estimado de CPU y GPU; `Err` indica los datos que faltan.
-fn estimated_consumption(parts: &Parts) -> Result<i64, Vec<&'static str>> {
-    let Some(cpu) = parts.cpu.as_ref() else {
-        return Err(vec!["consumo del CPU"]);
-    };
-    let Some(tdp) = cpu.tdp_w else {
-        return Err(vec!["consumo (TDP) del CPU"]);
-    };
-    let mut total = i64::from(tdp);
-    if let Some(gpu) = parts.gpu.as_ref() {
-        let Some(power) = gpu.power_consumption_w else {
-            return Err(vec!["consumo de la GPU"]);
-        };
-        total += i64::from(power);
-    }
-    Ok(total)
 }
 
 /// Regla 9: la fuente tiene los conectores que pide la GPU.
@@ -987,7 +975,7 @@ fn measurements(parts: &Parts) -> CompatibilityMeasurements {
         _ => None,
     };
 
-    let psu_margin_w = match (parts.psu.as_ref(), estimated_consumption(parts)) {
+    let psu_margin_w = match (parts.psu.as_ref(), consumption::exact(parts)) {
         (Some(psu), Ok(consumption)) => psu.wattage_w.map(|wattage| {
             (i64::from(wattage) - consumption).clamp(i64::from(i32::MIN), i64::from(i32::MAX))
                 as i32
@@ -1146,7 +1134,7 @@ mod tests {
 
     #[test]
     fn una_configuracion_valida_es_compatible() {
-        let report = evaluate(&parts(), &connectors());
+        let report = evaluate(&parts(), &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Compatible);
         assert!(
@@ -1158,7 +1146,7 @@ mod tests {
             report.results
         );
         assert_eq!(report.measurements.gpu_clearance_mm, Some(100));
-        assert_eq!(report.measurements.psu_margin_w, Some(430));
+        assert_eq!(report.measurements.psu_margin_w, Some(335));
     }
 
     #[test]
@@ -1168,7 +1156,7 @@ mod tests {
             cpu.socket = Some("lga1700".to_owned());
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         let socket = result(&report, 1, "cpu_socket");
@@ -1184,7 +1172,7 @@ mod tests {
             motherboard.memory_type = Some("ddr4".to_owned());
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(result(&report, 2, "memory_type").severity, Severity::Error);
@@ -1198,7 +1186,7 @@ mod tests {
             motherboard.max_memory_gb = Some(32);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
@@ -1218,7 +1206,7 @@ mod tests {
             case.supported_motherboard_form_factors = Some(vec!["micro_atx".to_owned()]);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
@@ -1234,7 +1222,7 @@ mod tests {
             gpu.length_mm = Some(450);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(result(&report, 5, "gpu_length").severity, Severity::Error);
@@ -1248,7 +1236,7 @@ mod tests {
             cooler.air_height_mm = Some(180);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
@@ -1266,7 +1254,7 @@ mod tests {
             cooler.radiator_size_mm = Some(280);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
@@ -1282,7 +1270,7 @@ mod tests {
             cooler.supported_sockets = Some(vec!["lga1700".to_owned()]);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
@@ -1298,38 +1286,40 @@ mod tests {
             psu.wattage_w = Some(300);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(result(&report, 8, "psu_power").severity, Severity::Error);
-        assert_eq!(report.measurements.psu_margin_w, Some(-20));
+        assert_eq!(report.measurements.psu_margin_w, Some(-115));
     }
 
     #[test]
     fn un_margen_menor_al_veinte_por_ciento_es_advertencia() {
         let mut parts = parts();
         if let Some(psu) = parts.psu.as_mut() {
-            psu.wattage_w = Some(350);
+            // 415 W de consumo + 20 % exigen 498 W; 450 W queda por debajo.
+            psu.wattage_w = Some(450);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::CompatibleConAdvertencias);
         assert_eq!(
             result(&report, 8, "psu_power").severity,
             Severity::Advertencia
         );
-        assert_eq!(report.measurements.psu_margin_w, Some(30));
+        assert_eq!(report.measurements.psu_margin_w, Some(35));
     }
 
     #[test]
     fn el_margen_exacto_del_veinte_por_ciento_es_suficiente() {
         let mut parts = parts();
         if let Some(psu) = parts.psu.as_mut() {
-            psu.wattage_w = Some(384);
+            // 415 W × 1,20 = 498 W exactos.
+            psu.wattage_w = Some(498);
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Compatible);
         assert_eq!(
@@ -1343,7 +1333,7 @@ mod tests {
         let mut connectors = connectors();
         connectors.insert(6, vec![("6_pin_pcie".to_owned(), 1)]);
 
-        let report = evaluate(&parts(), &connectors);
+        let report = evaluate(&parts(), &connectors, &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         let connectors_result = result(&report, 9, "psu_connectors");
@@ -1356,7 +1346,7 @@ mod tests {
         let mut connectors = connectors();
         connectors.remove(&6);
 
-        let report = evaluate(&parts(), &connectors);
+        let report = evaluate(&parts(), &connectors, &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
         assert_eq!(
@@ -1376,7 +1366,7 @@ mod tests {
             sata.quantity = 5;
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(result(&report, 10, "m2_slots").severity, Severity::Error);
@@ -1391,7 +1381,7 @@ mod tests {
             cpu.integrated_graphics = Some("false".to_owned());
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         let graphics = result(&report, 11, "integrated_graphics");
@@ -1407,7 +1397,7 @@ mod tests {
             cpu.integrated_graphics = Some("true".to_owned());
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Compatible);
         assert_eq!(
@@ -1424,7 +1414,7 @@ mod tests {
             cpu.integrated_graphics = None;
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
         let graphics = result(&report, 11, "integrated_graphics");
@@ -1444,7 +1434,7 @@ mod tests {
             case.max_gpu_length_mm = None;
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
         let length = result(&report, 5, "gpu_length");
@@ -1469,7 +1459,7 @@ mod tests {
         parts.cooler = None;
         parts.storage.clear();
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
     }
@@ -1481,7 +1471,7 @@ mod tests {
             memory.module_count = None;
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
         let modules = result(&report, 3, "memory_modules");
@@ -1501,7 +1491,7 @@ mod tests {
             gpu.power_consumption_w = None;
         }
 
-        let report = evaluate(&parts, &connectors());
+        let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
         let power = result(&report, 8, "psu_power");
@@ -1517,7 +1507,7 @@ mod tests {
 
     #[test]
     fn los_tipos_de_memoria_y_socket_no_distinguen_mayusculas() {
-        let report = evaluate(&parts(), &connectors());
+        let report = evaluate(&parts(), &connectors(), &Medians::default());
         assert_eq!(
             result(&report, 1, "cpu_socket").severity,
             Severity::Informacion

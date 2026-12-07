@@ -864,9 +864,14 @@
         "required": [
           "status",
           "results",
-          "measurements"
+          "measurements",
+          "consumption"
         ],
         "properties": {
+          "consumption": {
+            "$ref": "#/components/schemas/PowerConsumption",
+            "description": "Consumo estimado y potencia recomendada de la fuente (spec 2.5)."
+          },
           "measurements": {
             "$ref": "#/components/schemas/CompatibilityMeasurements",
             "description": "Medidas relevantes para el visor 3D."
@@ -1281,6 +1286,52 @@
           }
         }
       },
+      "ConsumptionPart": {
+        "type": "object",
+        "description": "Aporte de una pieza al consumo estimado.",
+        "required": [
+          "category",
+          "component_id",
+          "name",
+          "estimated"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "consumption_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Aporte al consumo en W; `null` si no se pudo determinar."
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "`true` si el aporte salió de la mediana de su categoría."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
+          }
+        }
+      },
+      "ConsumptionStatus": {
+        "type": "string",
+        "description": "Estado del cálculo de consumo (spec 2.5).",
+        "enum": [
+          "completo",
+          "incompleto",
+          "no_verificable"
+        ]
+      },
       "CoolerSpecs": {
         "type": "object",
         "description": "Especificaciones de un cooler.",
@@ -1517,6 +1568,43 @@
           }
         }
       },
+      "MissingConsumption": {
+        "type": "object",
+        "description": "Pieza elegida sin el dato necesario para calcular su consumo.",
+        "required": [
+          "category",
+          "component_id",
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "estimated_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Consumo usado desde la mediana de la categoría, en W; `null` si no hay\nmediana disponible y el consumo no se puede estimar."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Dato que falta, en español."
+          }
+        }
+      },
       "MotherboardSpecs": {
         "type": "object",
         "description": "Especificaciones de una placa madre.",
@@ -1611,6 +1699,93 @@
             "type": "integer",
             "format": "int32",
             "description": "Cantidad de conectores de ese tipo."
+          }
+        }
+      },
+      "PowerConsumption": {
+        "type": "object",
+        "description": "Consumo estimado y potencia recomendada de la fuente (spec 2.5).\n\nFórmula: TDP del CPU + consumo de la GPU + 50 W de placa + 5 W por módulo de\nRAM + 5 W por unidad de almacenamiento + 5 W de cooler de aire o 15 W de\nlíquido. La mínima aplica 20 % de margen y la sugerida 50 %; ambas se\nredondean hacia arriba a múltiplos de 50 W.",
+        "required": [
+          "status",
+          "uncertainty_margin_percent",
+          "safety_margin_percent",
+          "suggested_margin_percent",
+          "estimated",
+          "parts",
+          "missing",
+          "notes"
+        ],
+        "properties": {
+          "base_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Consumo base en W antes de márgenes; `null` si no es verificable."
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "`true` si el resultado usa medianas o le faltan piezas."
+          },
+          "minimum_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Potencia mínima recomendada en W, múltiplo de 50; `null` si no es\nverificable."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingConsumption"
+            },
+            "description": "Piezas elegidas sin el dato necesario para su consumo."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Avisos en español sobre piezas ausentes o datos insuficientes."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsumptionPart"
+            },
+            "description": "Aporte de cada pieza elegida al consumo."
+          },
+          "safety_margin_percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Margen de seguridad de la potencia mínima (20 %).",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConsumptionStatus",
+            "description": "Estado del cálculo."
+          },
+          "suggested_margin_percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Margen de la potencia sugerida (50 %).",
+            "minimum": 0
+          },
+          "suggested_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Potencia sugerida en W, múltiplo de 50; `null` si no es verificable."
+          },
+          "uncertainty_margin_percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Margen extra por cada pieza sin dato (10 %, tope 30 %).",
+            "minimum": 0
           }
         }
       },

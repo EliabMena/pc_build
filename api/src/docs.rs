@@ -61,7 +61,11 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::compatibility::CompatibilityMeasurements,
         crate::compatibility::ComponentRef,
         crate::compatibility::Severity,
-        crate::compatibility::OverallStatus
+        crate::compatibility::OverallStatus,
+        crate::compatibility::PowerConsumption,
+        crate::compatibility::ConsumptionPart,
+        crate::compatibility::MissingConsumption,
+        crate::compatibility::ConsumptionStatus
     )),
     modifiers(&SinLicencia)
 )]
@@ -357,6 +361,10 @@ mod tests {
             "ComponentRef",
             "Severity",
             "OverallStatus",
+            "PowerConsumption",
+            "ConsumptionPart",
+            "MissingConsumption",
+            "ConsumptionStatus",
         ] {
             assert!(
                 document["components"]["schemas"][schema].is_object(),
