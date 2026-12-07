@@ -100,6 +100,9 @@ def test_condicion_igualdad_sin_distinguir_mayusculas_y_nulos() -> None:
     assert _matches({"lighting": None}, {"lighting": None})
     assert not _matches({"lighting": None}, {"lighting": True})
     assert _matches({"lighting": False}, {"lighting": False})
+    # Ausencia conocida (False) no es dato desconocido (None) ni al revés.
+    assert not _matches({"lighting": False}, {"lighting": None})
+    assert not _matches({"lighting": True}, {"lighting": None})
     assert _matches({"brand": ["asus", "msi"]}, {"brand": "MSI"})
     assert _matches({}, {})
     with pytest.raises(ModelKeyRulesError, match="campo"):
@@ -144,6 +147,84 @@ def test_reglas_invalidas_se_rechazan_antes_de_asignar() -> None:
         )
     with pytest.raises(ModelKeyRulesError, match="faltan reglas"):
         _validate_rules([rule()], require_all_categories=True)
+
+
+def test_claves_fuera_del_anexo_se_rechazan() -> None:
+    cases = (
+        ({"category": "gpu"}, "gpu_intel"),
+        ({"category": "cpu", "condition": {"brand": ["amd"]}}, "gpu_amd"),
+        (
+            {"category": "memory", "condition": {"lighting": True}},
+            "ram_generic",
+        ),
+        (
+            {"category": "storage", "condition": {"interface": ["sata"]}},
+            "ssd_m2",
+        ),
+    )
+    for overrides, model_key in cases:
+        with pytest.raises(ModelKeyRulesError, match="fuera del anexo"):
+            _validate_rules(
+                [rule(model_key=model_key, **overrides)],
+                require_all_categories=False,
+            )
+    # El respaldo también queda sujeto al anexo de su categoría.
+    with pytest.raises(ModelKeyRulesError, match="gpu_intel"):
+        _validate_rules(
+            [
+                rule(
+                    is_fallback=True,
+                    condition={},
+                    model_key="gpu_intel",
+                )
+            ],
+            require_all_categories=False,
+        )
+
+
+def test_ausencia_de_lighting_conocida_es_explicita() -> None:
+    rules = (
+        rule(
+            id=1,
+            category="memory",
+            priority=10,
+            condition={"lighting": True},
+            model_key="ram_rgb",
+        ),
+        rule(
+            id=2,
+            category="memory",
+            priority=20,
+            condition={"lighting": False},
+            model_key="ram_norgb",
+        ),
+        rule(
+            id=3,
+            category="memory",
+            priority=900,
+            condition={},
+            model_key="ram_norgb",
+            is_fallback=True,
+        ),
+    )
+    rows = [
+        ComponentValues(1, "memory", {"lighting": True}),
+        ComponentValues(2, "memory", {"lighting": False}),
+        ComponentValues(3, "memory", {"lighting": None}),
+    ]
+    assignments, unassigned = assign_components(rows, rules)
+    assert unassigned == []
+    by_id = {
+        assignment.component.component_id: assignment
+        for assignment in assignments
+    }
+    assert by_id[1].model_key == "ram_rgb"
+    assert not by_id[1].rule.is_fallback
+    assert by_id[2].model_key == "ram_norgb"
+    assert not by_id[2].rule.is_fallback
+    # La ausencia no declarada usa respaldo y no se interpreta como False.
+    assert by_id[3].model_key == "ram_norgb"
+    assert by_id[3].rule.is_fallback
 
 
 def test_reglas_aplican_directas_y_luego_respaldo() -> None:
@@ -388,6 +469,52 @@ def test_respaldo_guardado_en_la_base_se_aplica(
                 "WHERE category = 'gpu' AND is_fallback"
             )
         assign_model_keys(connection, ROOT)
+
+
+def test_clave_fuera_del_anexo_bloquea_sin_escribir(
+    assigned: dict[str, Any],
+) -> None:
+    connection = assigned["connection"]
+
+    class Rollback(Exception):
+        pass
+
+    # Regla directa con una clave que no existe en el anexo A.
+    with pytest.raises(Rollback):
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO model_key_rules "
+                    "(category, priority, condition, model_key, is_fallback, "
+                    "notes) VALUES ('gpu', 950, "
+                    "'{\"chip_manufacturer\": [\"intel\"]}'::jsonb, "
+                    "'gpu_intel', false, 'prueba de clave inválida')"
+                )
+            with pytest.raises(ModelKeyRulesError, match="fuera del anexo"):
+                assign_model_keys(connection, ROOT)
+            raise Rollback
+
+    # Regla de respaldo con una clave que no existe en el anexo A.
+    with pytest.raises(Rollback):
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE model_key_rules SET model_key = 'gpu_intel' "
+                    "WHERE category = 'gpu' AND is_fallback"
+                )
+            with pytest.raises(ModelKeyRulesError, match="fuera del anexo"):
+                assign_model_keys(connection, ROOT)
+            raise Rollback
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT count(*) FROM components WHERE model_key = 'gpu_intel'"
+        )
+        assert cursor.fetchone()[0] == 0
+        cursor.execute(
+            "SELECT count(*) FROM model_key_rules WHERE model_key = 'gpu_intel'"
+        )
+        assert cursor.fetchone()[0] == 0
 
 
 def test_asignacion_repetida_no_cambia(assigned: dict[str, Any]) -> None:

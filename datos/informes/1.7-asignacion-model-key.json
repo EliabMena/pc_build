@@ -706,6 +706,7 @@
     "Las reglas se leen de model_key_rules y se editan en PostgreSQL sin tocar código. model_key/reglas.json solo siembra reglas cuando la tabla está vacía o se pide con --seed-rules.",
     "model_key es solo representación visual: no afirma compatibilidad, consumo ni FPS. Esos datos salen del catálogo y los calcula el backend.",
     "Se aplican primero las reglas directas y, si ninguna coincide, la regla de respaldo is_fallback de la categoría: el 100 % de las piezas queda con model_key y el respaldo se cuenta aquí.",
+    "Solo se aceptan las claves del anexo A para cada categoría. Una regla con otra clave bloquea la asignación sin escribir nada.",
     "Respaldo: 20025 piezas. Placas 2842, CPU 0, GPU 48, RAM 13553, cooler 1558 y almacenamiento 2024. Fuente y gabinete son genéricos por regla, no por respaldo.",
     "El respaldo elige el modelo más parecido del paquete y no inventa datos: no afirma compatibilidad, consumo ni FPS. 1.7.1 incorporará modelos propios para placas de otras marcas, GPU Intel y variantes de almacenamiento, y revisará los datos desconocidos.",
     "No se inventa ningún dato ni modelo: todos los conteos salen de la base y de las reglas aplicadas."

@@ -43,6 +43,20 @@ CATEGORY_FIELDS = {
 }
 CATEGORY_BY_ID = {spec.category: spec for spec in CATEGORY_SPECS}
 
+# Claves del anexo A permitidas para cada categoría (spec 1.7). Ninguna regla,
+# directa o de respaldo, puede asignar una clave que no pertenezca a su
+# categoría: el paquete 3D solo tiene estos modelos.
+CATEGORY_MODEL_KEYS = {
+    "motherboard": frozenset({"mobo_asus", "mobo_msi"}),
+    "cpu": frozenset({"cpu_amd", "cpu_intel"}),
+    "gpu": frozenset({"gpu_nvidia", "gpu_amd"}),
+    "memory": frozenset({"ram_rgb", "ram_norgb"}),
+    "cooler": frozenset({"cooler_air", "cooler_liquid"}),
+    "psu": frozenset({"psu_generic"}),
+    "case": frozenset({"case_midtower"}),
+    "storage": frozenset({"ssd_m2_nvme", "ssd_sata_25"}),
+}
+
 # Campos que deciden el modelo de cada categoría. Se usan para agrupar y
 # describir las piezas que caen en el respaldo; nunca para inferir un valor.
 DECISION_FIELDS = {
@@ -144,8 +158,9 @@ def _validate_rules(
 ) -> None:
     """Valida reglas antes de sembrar o asignar.
 
-    Un campo de condición desconocido o una regla de respaldo con condición
-    se rechazan: una regla mal escrita no debe asignar modelos en silencio.
+    Un campo de condición desconocido, una clave fuera del anexo A o una
+    regla de respaldo con condición se rechazan: una regla mal escrita no
+    debe asignar modelos en silencio.
     """
 
     seen: set[tuple[str, int]] = set()
@@ -173,6 +188,14 @@ def _validate_rules(
         if not isinstance(rule.model_key, str) or not rule.model_key.strip():
             raise ModelKeyRulesError(
                 f"model_key vacío para {rule.category} prioridad {rule.priority}"
+            )
+        model_key = rule.model_key.strip()
+        allowed_keys = CATEGORY_MODEL_KEYS[rule.category]
+        if model_key not in allowed_keys:
+            raise ModelKeyRulesError(
+                f"model_key fuera del anexo para {rule.category}: "
+                f"{model_key!r}. Claves permitidas: "
+                f"{', '.join(sorted(allowed_keys))}"
             )
         if not isinstance(rule.condition, Mapping):
             raise ModelKeyRulesError(
@@ -424,7 +447,11 @@ def assign_components(
     ``unassigned`` para que la asignación se bloquee.
     """
 
-    grouped = _rules_by_category(rules)
+    rule_list = tuple(rules)
+    # Ninguna regla inválida debe llegar a escribir claves: se valida aquí
+    # además de al sembrar y al leer la base.
+    _validate_rules(rule_list, require_all_categories=False)
+    grouped = _rules_by_category(rule_list)
     assignments: list[ComponentAssignment] = []
     unassigned: list[ComponentValues] = []
     for row in rows:
@@ -636,6 +663,8 @@ def build_report(
         "Se aplican primero las reglas directas y, si ninguna coincide, la "
         "regla de respaldo is_fallback de la categoría: el 100 % de las "
         "piezas queda con model_key y el respaldo se cuenta aquí.",
+        "Solo se aceptan las claves del anexo A para cada categoría. Una "
+        "regla con otra clave bloquea la asignación sin escribir nada.",
         f"Respaldo: {fallback_total} piezas. Placas "
         f"{fallback_by_category['motherboard']}, CPU "
         f"{fallback_by_category['cpu']}, GPU {fallback_by_category['gpu']}, "
