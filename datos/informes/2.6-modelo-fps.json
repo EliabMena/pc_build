@@ -1,0 +1,110 @@
+{
+  "artifacts": {
+    "model": "modelo_fps.json"
+  },
+  "evaluation": {
+    "cpu_model": {
+      "mape": 0.1164,
+      "median_ape": 0.1113,
+      "n": 2880,
+      "p90_ape": 0.23,
+      "ratio_p10": 0.8814,
+      "ratio_p90": 1.2964,
+      "within_range": 0.8
+    },
+    "extrapolation": {
+      "mape": 0.1803,
+      "median_ape": 0.1263,
+      "n": 156,
+      "p90_ape": 0.3811,
+      "ratio_p10": 1.0,
+      "ratio_p90": 1.6159,
+      "within_range": 0.8526
+    },
+    "gpu_model": {
+      "mape": 0.2203,
+      "median_ape": 0.218,
+      "n": 7103,
+      "p90_ape": 0.3902,
+      "ratio_p10": 0.7426,
+      "ratio_p90": 1.5114,
+      "within_range": 0.7998
+    },
+    "holdout": {
+      "every": 5,
+      "train_gpus": 104,
+      "unseen_count": 7
+    },
+    "notes": [
+      "Las GPUs de `unseen_gpus` se excluyen por completo del entrenamiento; el error se mide contra sus datos directos.",
+      "El modelo se reajusta con todas las GPUs después de medir."
+    ],
+    "unseen_gpus": [
+      {
+        "component_id": 20061,
+        "name": "GeForce GTX 1660 SUPER",
+        "score": 682.94
+      },
+      {
+        "component_id": 20149,
+        "name": "GeForce GTX 1080 Ti",
+        "score": 469.31
+      },
+      {
+        "component_id": 20213,
+        "name": "GeForce RTX 3070 Ti",
+        "score": 3661.54
+      },
+      {
+        "component_id": 20294,
+        "name": "GeForce RTX 2060 SUPER",
+        "score": 2122.38
+      },
+      {
+        "component_id": 20397,
+        "name": "GeForce GTX 1080",
+        "score": 563.23
+      },
+      {
+        "component_id": 20542,
+        "name": "Radeon RX 5700 XT",
+        "score": 641.27
+      },
+      {
+        "component_id": 20671,
+        "name": "GeForce RTX 2070",
+        "score": 2141.67
+      }
+    ]
+  },
+  "method": {
+    "bottleneck": "Compara la mejora de FPS al subir la GPU o la CPU al máximo puntaje observado en la celda; empate con margen relativo 0.10 y piso 0.05.",
+    "model": "Los puntajes de rendimiento de 1.6 son la variable del modelo. No se usan especificaciones de pieza como sustituto porque no son comparables entre fabricantes sin inventar equivalencias.",
+    "priority": [
+      "dato directo del dataset (promedio si hay varios)",
+      "modelo desde puntajes de rendimiento",
+      "extrapolación desde GPU similar por puntaje",
+      "sin datos suficientes"
+    ],
+    "range": "Dato directo: mínimo y máximo observados. Modelo: cociente real/estimado p10-p90 medido con GPUs no vistas. Extrapolación: el mismo criterio sobre las extrapolaciones medidas."
+  },
+  "notes": [
+    "Los puntajes de Blender son orientativos (miden render, no juegos); el error real se documenta con las GPUs apartadas.",
+    "Ningún FPS se completa a mano: si falta puntaje o dato directo, la respuesta es 'sin datos suficientes'.",
+    "El proceso se re-ejecuta con los datos ya cargados por 1.6."
+  ],
+  "schema": "2.6",
+  "title": "Modelo de estimación de FPS (offline)",
+  "totals": {
+    "cpu_cells": 48,
+    "cpus_with_fps": 19,
+    "direct_exact_cells": 19152,
+    "direct_gpu_cells": 97521,
+    "fps_records": 116845,
+    "gpus_with_fps": 111,
+    "gpus_with_fps_and_score": 39,
+    "modeled_cells": 1222,
+    "scored_cpus": 143,
+    "scored_gpus": 83
+  }
+}
