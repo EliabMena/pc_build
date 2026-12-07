@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Estado del servicio y de la base de datos. */
+        /** Estado del servicio y de la base de datos */
         get: operations["health"];
         put?: never;
         post?: never;
@@ -25,24 +25,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Cuerpo uniforme de las respuestas de error. */
+        /** @description Cuerpo uniforme de error. */
         ErrorBody: {
-            /** @description Código estable que el cliente puede interpretar. */
+            /** @description Código estable para clientes y pruebas. */
             code: string;
-            /** @description Mensaje en español, sin detalle técnico. */
+            /** @description Mensaje legible en español; nunca incluye detalle técnico. */
             message: string;
         };
         /** @description Respuesta de `GET /health`. */
         Health: {
-            /**
-             * @description Estado de la base de datos (`ok` o `error`).
-             * @example ok
-             */
+            /** @description Estado de PostgreSQL. */
             database: string;
-            /**
-             * @description Estado general del servicio (`ok` o `degraded`).
-             * @example ok
-             */
+            /** @description Estado general del servicio. */
             status: string;
         };
     };
@@ -63,7 +57,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Servicio y base de datos disponibles */
+            /** @description API y base de datos operativas */
             200: {
                 headers: {
                     [name: string]: unknown;
