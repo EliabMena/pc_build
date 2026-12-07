@@ -18,10 +18,14 @@ from pc_builder_data.juegos import (
     build_proposal,
     download_requirements,
     fetch_with_retry,
+    load_proposal,
     normalize_name,
+    source_snapshot,
     steam_search,
     validate_proposal,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def appdetails(
@@ -73,6 +77,21 @@ def proposal(games: int = 30, *, approved: bool = False) -> dict[str, Any]:
 def write_proposal(root: Path, payload: dict[str, Any]) -> None:
     (root / "juegos.json").write_text(
         json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def write_fuentes(root: Path, sources: dict[str, dict[str, Any]]) -> None:
+    (root / "fuentes.json").write_text(
+        json.dumps(
+            {
+                "sources": [
+                    {"id": source_id, **source}
+                    for source_id, source in sources.items()
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
     )
 
 
@@ -228,6 +247,26 @@ def test_429_pausa_y_reintenta() -> None:
 
 
 def test_propuesta_recalcula_puntos_sin_red(tmp_path: Path, monkeypatch: Any) -> None:
+    write_fuentes(
+        tmp_path,
+        {
+            "fps-openml": {
+                "license": "CC BY",
+                "license_verification": "verified",
+                "license_obligations": ["citar al autor"],
+                "approved_for_load": True,
+                "state": "congelada",
+            },
+            "fps-gpucheck": {
+                "license": "Licencia declarada de prueba",
+                "license_verification": "unverified",
+                "license_obligations": ["uso solo académico, no comercial"],
+                "approved_for_load": True,
+                "state": "aprobada_academico",
+                "license_observed": "CC0: Public Domain",
+            },
+        },
+    )
     write_proposal(
         tmp_path,
         {
@@ -254,6 +293,30 @@ def test_propuesta_recalcula_puntos_sin_red(tmp_path: Path, monkeypatch: Any) ->
     assert payload["status"] == "propuesta_pendiente_aprobacion"
     assert payload["games"][0]["data_points"] == 42
     assert payload["approval"]["games_approved"] is False
+    assert payload["sources"]["fps-gpucheck"] == {
+        "license": "Licencia declarada de prueba",
+        "license_verification": "unverified",
+        "license_obligations": ["uso solo académico, no comercial"],
+        "approved_for_load": True,
+        "state": "aprobada_academico",
+        "license_observed": "CC0: Public Domain",
+        "license_observed_url": None,
+        "authorization": None,
+        "cita_informe": None,
+    }
+    assert "sin_verificar" not in json.dumps(payload["sources"], ensure_ascii=False)
+
+
+def test_sources_de_juegos_copian_fuentes_json() -> None:
+    proposal = load_proposal(ROOT)
+    assert proposal["sources"] == source_snapshot(ROOT)
+    gpucheck = proposal["sources"]["fps-gpucheck"]
+    assert gpucheck["approved_for_load"] is True
+    assert gpucheck["state"] == "aprobada_academico"
+    assert "CC0" in gpucheck["license"]
+    assert gpucheck["license_verification"] == "unverified"
+    assert "académico" in " ".join(gpucheck["license_obligations"])
+    assert gpucheck["cita_informe"].startswith("Dataset de Kaggle")
 
 
 def test_confirmacion_rechaza_dlc_nombre_incorrecto_y_sin_requisitos() -> None:

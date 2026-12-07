@@ -1,7 +1,7 @@
 {
   "schema": "1.6",
   "status": "aprobada",
-  "generated_at": "2026-12-07T16:24:36Z",
+  "generated_at": "2026-12-07T16:36:17Z",
   "criteria": {
     "min_games": 30,
     "max_games": 60,
@@ -17,14 +17,33 @@
   },
   "sources": {
     "fps-openml": {
+      "license": "CC BY",
+      "license_verification": "verified",
+      "license_obligations": [
+        "citar al autor",
+        "indicar la licencia CC BY",
+        "indicar cambios si se modifican los datos"
+      ],
       "approved_for_load": true,
-      "license": "CC BY"
+      "state": "congelada",
+      "license_observed": null,
+      "license_observed_url": null,
+      "authorization": null,
+      "cita_informe": null
     },
     "fps-gpucheck": {
-      "approved_for_load": false,
-      "license": "sin_verificar",
-      "observed_license": "CC0: Public Domain (Kaggle)",
-      "requires_approval": true
+      "license": "CC0 (declarada en Kaggle); términos sin verificar",
+      "license_verification": "unverified",
+      "license_obligations": [
+        "uso solo académico, no comercial",
+        "citar la fuente Kaggle y procedencia gpucheck.com"
+      ],
+      "approved_for_load": true,
+      "state": "aprobada_academico",
+      "license_observed": "CC0: Public Domain",
+      "license_observed_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
+      "authorization": "solo académico, no comercial",
+      "cita_informe": "Dataset de Kaggle (baraazaid/gpus-fps-on-games), extraído de gpucheck.com"
     }
   },
   "games": [

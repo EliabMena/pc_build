@@ -68,6 +68,17 @@ RETRY_PAUSE = 30.0
 STATUS_PROPOSAL = "propuesta_pendiente_aprobacion"
 STATUS_APPROVED = "aprobada"
 GAME_SOURCES = ("fps-openml", "fps-gpucheck")
+SOURCE_VIEW_FIELDS = (
+    "license",
+    "license_verification",
+    "license_obligations",
+    "approved_for_load",
+    "state",
+    "license_observed",
+    "license_observed_url",
+    "authorization",
+    "cita_informe",
+)
 
 
 class ProposalError(RuntimeError):
@@ -130,6 +141,30 @@ def proposal_status(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
         "games": len(games),
         "note": approval.get("notes") if isinstance(approval, dict) else None,
     }
+
+
+def source_snapshot(root: Path = DEFAULT_ROOT) -> dict[str, dict[str, Any]]:
+    """Vista de las fuentes de juegos tomada de `fuentes.json`.
+
+    `juegos.json` no repite licencias ni aprobaciones: esta vista se recalcula
+    desde la fuente única de verdad para que no pueda quedar desactualizada.
+    """
+
+    payload = _read_json(Path(root) / FUENTES_PATH)
+    by_id = {
+        source.get("id"): source
+        for source in payload.get("sources", [])
+        if isinstance(source, dict)
+    }
+    snapshot: dict[str, dict[str, Any]] = {}
+    for source_id in GAME_SOURCES:
+        record = by_id.get(source_id)
+        if record is None:
+            raise ProposalError(f"fuentes.json no registra la fuente {source_id}")
+        snapshot[source_id] = {
+            field: record.get(field) for field in SOURCE_VIEW_FIELDS
+        }
+    return snapshot
 
 
 def approved_game_mapping(
@@ -328,18 +363,37 @@ def build_proposal(
 
     root = Path(root)
     points = game_points(root)
-    previous: list[dict[str, Any]] = []
+    existing: dict[str, Any] | None = None
     try:
         existing = load_proposal(root)
-        previous = [
+    except ProposalError:
+        existing = None
+    previous = (
+        [
             entry
             for entry in existing.get("games") or []
             if isinstance(entry, dict)
             and entry.get("app_id_confirmed") is True
             and isinstance(entry.get("steam_app_id"), int)
         ]
-    except ProposalError:
-        previous = []
+        if existing is not None
+        else []
+    )
+    approved = existing is not None and is_approved(existing)
+    approval = (
+        existing["approval"]
+        if approved and isinstance(existing.get("approval"), dict)
+        else {
+            "games_approved": False,
+            "approved_by": None,
+            "approved_at": None,
+            "steam_terms_accepted": False,
+            "notes": (
+                "Pendiente de aprobación explícita del usuario. Sin ella no se "
+                "descargan requisitos ni se cargan fuentes sin verificar."
+            ),
+        }
+    )
 
     covered: set[tuple[str, str]] = set()
     for entry in previous:
@@ -383,7 +437,7 @@ def build_proposal(
 
     return {
         "schema": "1.6",
-        "status": STATUS_PROPOSAL,
+        "status": STATUS_APPROVED if approved else STATUS_PROPOSAL,
         "generated_at": datetime.now(timezone.utc)
         .replace(microsecond=0)
         .isoformat()
@@ -396,28 +450,8 @@ def build_proposal(
                 "búsqueda pública de Steam Store; se guarda la URL de evidencia"
             ),
         },
-        "approval": {
-            "games_approved": False,
-            "approved_by": None,
-            "approved_at": None,
-            "steam_terms_accepted": False,
-            "notes": (
-                "Pendiente de aprobación explícita del usuario. Sin ella no se "
-                "descargan requisitos ni se cargan fuentes sin verificar."
-            ),
-        },
-        "sources": {
-            "fps-openml": {
-                "approved_for_load": True,
-                "license": "CC BY",
-            },
-            "fps-gpucheck": {
-                "approved_for_load": False,
-                "license": "sin_verificar",
-                "observed_license": "CC0: Public Domain (Kaggle)",
-                "requires_approval": True,
-            },
-        },
+        "approval": approval,
+        "sources": source_snapshot(root),
         "games": entries,
     }
 
