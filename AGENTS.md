@@ -113,7 +113,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 2.5 Consumo y fuente recomendada
   - [x] 2.6 Modelo de estimación de FPS (offline)
   - [x] 2.7 Simulador de FPS
-  - [ ] 2.8 Costo-beneficio
+  - [x] 2.8 Costo-beneficio
   - [ ] 2.9 Reportes y dashboard
 
 - [ ] **Fase 3 — Frontend**
