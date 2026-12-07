@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T12:36:05Z",
+  "generated_at": "2026-12-07T16:24:36Z",
   "sources": [
     {
       "id": "pcpart",
@@ -63,29 +63,32 @@
     {
       "id": "fps-gpucheck",
       "name": "GPUs FPS Benchmarks",
-      "state": "congelada",
+      "state": "aprobada_academico",
       "registered_at": "2026-12-06T04:23:01Z",
       "downloaded_at": "2026-12-06T12:31:18Z",
       "source_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
       "format": "JSON",
-      "license": "sin_verificar",
+      "license": "CC0 (declarada en Kaggle); términos sin verificar",
       "license_verification": "unverified",
       "license_obligations": [
-        "no cargar hasta que el usuario apruebe la licencia"
+        "uso solo académico, no comercial",
+        "citar la fuente Kaggle y procedencia gpucheck.com"
       ],
-      "license_detail": "La tabla del spec 1.1 marca la licencia como sin verificar. El usuario debe descargar el archivo manualmente desde Kaggle.",
-      "license_url": null,
+      "license_detail": "Kaggle declara CC0: Public Domain. Los datos provienen de gpucheck.com; los términos de ese origen no se verificaron. Aprobados solo para uso académico, no comercial.",
+      "license_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
       "license_observed": "CC0: Public Domain",
       "license_observed_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
-      "approved_for_load": false,
+      "approved_for_load": true,
       "hash": "538b3f27bd81e5eb88709f124904fffc154a15b63b43cb4cc0887b6896908e8f",
       "hash_algorithm": "sha256",
       "hash_scope": "tree",
       "path": "congelado/fps-gpucheck",
       "commit": null,
       "version": null,
-      "notes": "Descarga manual: el usuario deja el archivo en datos/congelado/fps-gpucheck/. El proceso registra fecha y hash.",
-      "reason": null
+      "notes": "Descarga manual: el usuario deja el archivo en datos/congelado/fps-gpucheck/. El proceso registra fecha y hash. Procedencia: gpucheck.com.",
+      "reason": null,
+      "authorization": "solo académico, no comercial",
+      "cita_informe": "Dataset de Kaggle (baraazaid/gpus-fps-on-games), extraído de gpucheck.com"
     },
     {
       "id": "perf-blender",
@@ -140,6 +143,35 @@
       "version": null,
       "notes": "No se descarga.",
       "reason": "Bloqueada por licencia comercial sin confirmar (spec 1.1)."
+    },
+    {
+      "id": "steam-req",
+      "name": "Steam Store appdetails (requisitos de sistema)",
+      "state": "congelada",
+      "registered_at": "2026-12-07T16:17:39Z",
+      "downloaded_at": "2026-12-07T16:24:36Z",
+      "source_url": "https://store.steampowered.com/api/appdetails?appids=<steam_appid>",
+      "format": "JSON",
+      "license": "Términos de Steam (API no oficial)",
+      "license_verification": "unverified",
+      "license_obligations": [
+        "cumplir los términos de Steam y el límite de 1 petición cada 2 segundos",
+        "usar los datos solo dentro del fin académico del proyecto"
+      ],
+      "license_detail": "El endpoint appdetails no es una API oficial de Steam; su uso queda sujeto a los términos de Steam. El usuario aprobó la descarga al aprobar la lista de juegos.",
+      "license_url": "https://store.steampowered.com/legal/",
+      "license_observed": null,
+      "license_observed_url": null,
+      "approved_for_load": true,
+      "authorization": "aprobación explícita del usuario de la lista de juegos",
+      "hash": "c30197b0da124c37ceae8afa09be27dff79e62604218041847c1f2b520ceb707",
+      "hash_algorithm": "sha256",
+      "hash_scope": "tree",
+      "path": "congelado/steam-req",
+      "commit": null,
+      "version": null,
+      "notes": "Respuestas crudas por appid, fuera de Git por decisión del usuario. No se sobrescriben: la copia congelada es la única recuperable.",
+      "reason": null
     }
   ]
 }

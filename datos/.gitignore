@@ -1,2 +1,4 @@
 # Carpetas temporales de la adquisición (spec 1.1).
 congelado/.*/
+# Respuestas crudas de Steam: aprobadas para uso académico, fuera de Git (spec 1.6).
+congelado/steam-req/
