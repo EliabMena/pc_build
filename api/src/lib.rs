@@ -51,7 +51,11 @@ pub fn app_with_rate_limit(db: PgPool, limits: RateLimit) -> Router {
         .with_state(AppState { db });
 
     // `SwaggerUi` publica `/openapi.json` y la página navegable en `/docs`.
-    let router = router.merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()));
+    // Su comodín de recursos atiende también rutas inexistentes; la capa de
+    // respuesta convierte ese 404 en el cuerpo uniforme.
+    let docs = Router::from(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()))
+        .layer(middleware::map_response(error::uniform_docs_not_found));
+    let router = router.merge(docs);
 
     // Los fallbacks se aplican después del merge: sus rutas (`/openapi.json` y
     // `/docs`) solo admiten GET y también deben responder con el error uniforme.

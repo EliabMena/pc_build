@@ -105,6 +105,19 @@ pub async fn not_found() -> ApiError {
     ApiError::not_found()
 }
 
+/// Normaliza el 404 de Swagger UI cuando falta un recurso de `/docs`.
+///
+/// La página de documentación registra un comodín que atiende cualquier ruta
+/// bajo `/docs`; sin esta capa, un recurso inexistente respondería con un 404
+/// sin cuerpo y rompería el contrato de errores uniformes.
+pub async fn uniform_docs_not_found(response: Response) -> Response {
+    if response.status() == StatusCode::NOT_FOUND {
+        ApiError::not_found().into_response()
+    } else {
+        response
+    }
+}
+
 /// Manejador para métodos no permitidos en una ruta existente.
 pub async fn method_not_allowed() -> ApiError {
     ApiError::new(

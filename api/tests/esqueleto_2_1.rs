@@ -226,6 +226,36 @@ async fn las_rutas_desconocidas_responden_con_el_error_uniforme() -> TestResult 
 }
 
 #[tokio::test]
+async fn los_recursos_inexistentes_de_la_documentacion_usan_el_error_uniforme() -> TestResult {
+    let app = test_app()?;
+    let (status, headers, body) = get(&app, "/docs/noexiste").await?;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(
+        is_json(&headers),
+        "el 404 de la documentación debe ser JSON uniforme"
+    );
+    let error = parse(&body)?;
+    assert_eq!(error["code"], "not_found");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("No se encontró")),
+        "el mensaje debe estar en español"
+    );
+
+    // Los recursos reales de Swagger UI siguen sirviéndose con normalidad.
+    let (status, _, body) = get(&app, "/docs/swagger-ui.css").await?;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !body.is_empty(),
+        "el recurso de Swagger UI no debe vaciarse"
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
 async fn los_metodos_no_permitidos_responden_con_el_error_uniforme() -> TestResult {
     let app = test_app()?;
     let (status, headers, body) = send_from(&app, "POST", "/health", peer(ORIGIN)?).await?;
@@ -248,7 +278,7 @@ async fn el_contrato_y_la_documentacion_rechazan_otros_metodos_con_el_error_unif
 {
     let app = test_app()?;
 
-    for uri in ["/openapi.json", "/docs", "/docs/"] {
+    for uri in ["/openapi.json", "/docs", "/docs/", "/docs/swagger-ui.css"] {
         let (status, headers, body) = send_from(&app, "POST", uri, peer(ORIGIN)?).await?;
 
         assert_eq!(
