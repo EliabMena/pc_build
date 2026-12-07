@@ -102,7 +102,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 1.4 Modelo de datos y migraciones
   - [x] 1.5 Carga del catálogo
   - [x] 1.6 Carga de benchmarks y puntajes
-  - [ ] 1.7 Asignación de `model_key`
+  - [x] 1.7 Asignación de `model_key`
   - [ ] 1.7.1 Incorporar modelos 3D faltantes y completar asignaciones pendientes (placas de otras marcas, GPU Intel y variantes de almacenamiento; revisar piezas con atributos desconocidos).
 
 - [ ] **Fase 2 — API (Rust)**
