@@ -9,6 +9,7 @@ use sqlx::{PgPool, Row};
 
 use crate::{
     catalog::Category,
+    compatibility::is_canonical_code,
     usage::{COMPATIBILITY_ERROR, COMPONENT_SELECTED, FPS_ESTIMATE},
 };
 
@@ -16,6 +17,9 @@ use super::model::{
     BUDGET_BANDS, BudgetRangeCount, CompatibilityErrorCount, DASHBOARD_TOP, DashboardReport,
     DataCoverage, GameQueryCount, SelectedComponent,
 };
+
+/// Máximo de elementos por lista, ya convertido para truncar en memoria.
+const TOP: usize = DASHBOARD_TOP as usize;
 
 /// Falla al agregar los eventos de uso.
 #[derive(Debug)]
@@ -80,6 +84,10 @@ pub(super) async fn dashboard(db: &PgPool) -> Result<DashboardReport, StoreError
 }
 
 /// Piezas más elegidas al guardar configuraciones.
+///
+/// Se agrupa sin límite y se descartan las categorías que no pertenecen al
+/// catálogo antes de recortar el TOP 10: un valor heredado no puede desplazar
+/// a una categoría válida.
 async fn selected_components(db: &PgPool) -> Result<Vec<SelectedComponent>, StoreError> {
     let rows = sqlx::query(
         "SELECT e.payload->>'category' AS category, \
@@ -96,19 +104,17 @@ async fn selected_components(db: &PgPool) -> Result<Vec<SelectedComponent>, Stor
            AND e.payload ? 'category' \
            AND (e.payload->>'component_id') ~ '^[0-9]{1,18}$' \
          GROUP BY 1, 2, 3 \
-         ORDER BY selections DESC, component_id ASC \
-         LIMIT $2",
+         ORDER BY selections DESC, component_id ASC",
     )
     .bind(COMPONENT_SELECTED)
-    .bind(DASHBOARD_TOP)
     .fetch_all(db)
     .await?;
 
-    let mut components = Vec::with_capacity(rows.len());
+    let mut components = Vec::with_capacity(rows.len().min(TOP));
     for row in &rows {
         let code: String = row.try_get("category")?;
         let Some(category) = Category::from_code(&code) else {
-            tracing::debug!(category = %code, "categoría desconocida en los eventos de uso");
+            tracing::debug!("se omite una categoría desconocida en los eventos de uso");
             continue;
         };
         components.push(SelectedComponent {
@@ -117,14 +123,18 @@ async fn selected_components(db: &PgPool) -> Result<Vec<SelectedComponent>, Stor
             name: row.try_get("name")?,
             selections: row.try_get("selections")?,
         });
+        if components.len() == TOP {
+            break;
+        }
     }
     Ok(components)
 }
 
 /// Reglas de compatibilidad que fallaron con gravedad de error.
 ///
-/// El código debe tener la forma de un identificador estable; así un evento
-/// heredado con texto libre no publica datos personales.
+/// Solo se publica un par `(regla, código)` que emita el validador de
+/// compatibilidad. Un evento heredado con texto libre nunca se imprime ni se
+/// cuenta, aunque su forma parezca un identificador.
 async fn compatibility_errors(db: &PgPool) -> Result<Vec<CompatibilityErrorCount>, StoreError> {
     let rows = sqlx::query(
         "SELECT (e.payload->>'rule')::smallint AS rule, \
@@ -134,27 +144,32 @@ async fn compatibility_errors(db: &PgPool) -> Result<Vec<CompatibilityErrorCount
          WHERE e.event_type = $1 \
            AND (e.payload->>'rule') ~ '^[0-9]{1,3}$' \
            AND e.payload ? 'code' \
-           AND (e.payload->>'code') ~ '^[a-z][a-z0-9_]{0,63}$' \
          GROUP BY 1, 2 \
-         ORDER BY occurrences DESC, rule ASC, code ASC \
-         LIMIT $2",
+         ORDER BY occurrences DESC, rule ASC, code ASC",
     )
     .bind(COMPATIBILITY_ERROR)
-    .bind(DASHBOARD_TOP)
     .fetch_all(db)
     .await?;
 
-    let mut errors = Vec::with_capacity(rows.len());
+    let mut errors = Vec::with_capacity(rows.len().min(TOP));
     for row in &rows {
         let rule: i16 = row.try_get("rule")?;
         let Ok(rule) = u8::try_from(rule) else {
             continue;
         };
+        let code: String = row.try_get("code")?;
+        if !is_canonical_code(rule, &code) {
+            tracing::debug!("se omite un error de compatibilidad con un par no canónico");
+            continue;
+        }
         errors.push(CompatibilityErrorCount {
             rule,
-            code: row.try_get("code")?,
+            code,
             occurrences: row.try_get("occurrences")?,
         });
+        if errors.len() == TOP {
+            break;
+        }
     }
     Ok(errors)
 }
@@ -252,8 +267,11 @@ async fn data_coverage(db: &PgPool) -> Result<DataCoverage, StoreError> {
             "estimated" => coverage.estimated += occurrences,
             "extrapolated" => coverage.extrapolated += occurrences,
             "insufficient" => coverage.insufficient += occurrences,
-            other => {
-                tracing::debug!(origin = %other, "origen desconocido en los eventos de uso");
+            _ => {
+                tracing::debug!(
+                    occurrences,
+                    "se omite un origen desconocido en los eventos de uso"
+                );
             }
         }
     }

@@ -16,6 +16,50 @@ use super::{
     },
 };
 
+/// Códigos estables de cada comprobación, tal como los publica el validador.
+const CPU_SOCKET: &str = "cpu_socket";
+const MEMORY_TYPE: &str = "memory_type";
+const MEMORY_MODULES: &str = "memory_modules";
+const MEMORY_CAPACITY: &str = "memory_capacity";
+const CASE_FORM_FACTOR: &str = "case_form_factor";
+const GPU_LENGTH: &str = "gpu_length";
+const COOLER_CLEARANCE: &str = "cooler_clearance";
+const COOLER_SOCKET: &str = "cooler_socket";
+const PSU_POWER: &str = "psu_power";
+const PSU_CONNECTORS: &str = "psu_connectors";
+const STORAGE_SLOTS: &str = "storage_slots";
+const M2_SLOTS: &str = "m2_slots";
+const SATA_PORTS: &str = "sata_ports";
+const INTEGRATED_GRAPHICS: &str = "integrated_graphics";
+
+/// Pares `(regla, código)` que emite este validador.
+///
+/// El dashboard solo publica errores de esta lista (spec 2.9). Un evento con
+/// otro par se descarta: el formato del texto no basta para decidir.
+pub(crate) const CANONICAL_CODES: &[(u8, &str)] = &[
+    (1, CPU_SOCKET),
+    (2, MEMORY_TYPE),
+    (3, MEMORY_MODULES),
+    (3, MEMORY_CAPACITY),
+    (4, CASE_FORM_FACTOR),
+    (5, GPU_LENGTH),
+    (6, COOLER_CLEARANCE),
+    (7, COOLER_SOCKET),
+    (8, PSU_POWER),
+    (9, PSU_CONNECTORS),
+    (10, STORAGE_SLOTS),
+    (10, M2_SLOTS),
+    (10, SATA_PORTS),
+    (11, INTEGRATED_GRAPHICS),
+];
+
+/// Indica si el par pertenece al conjunto canónico del validador.
+pub(crate) fn is_canonical_code(rule: u8, code: &str) -> bool {
+    CANONICAL_CODES
+        .iter()
+        .any(|&(canonical_rule, canonical_code)| canonical_rule == rule && canonical_code == code)
+}
+
 /// Conectores por pieza: `(tipo, cantidad)`.
 pub(crate) type Connectors = BTreeMap<i64, Vec<(String, i16)>>;
 
@@ -299,13 +343,13 @@ fn rule_socket(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let result = match (cpu.socket.as_deref(), motherboard.socket.as_deref()) {
         (Some(cpu_socket), Some(board_socket)) if same(cpu_socket, board_socket) => info(
             1,
-            "cpu_socket",
+            CPU_SOCKET,
             components,
             format!("El CPU y la placa comparten el socket {board_socket}."),
         ),
         (Some(cpu_socket), Some(board_socket)) => result(
             1,
-            "cpu_socket",
+            CPU_SOCKET,
             Severity::Error,
             components,
             format!(
@@ -314,14 +358,14 @@ fn rule_socket(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (None, _) => unknown(
             1,
-            "cpu_socket",
+            CPU_SOCKET,
             components,
             vec!["socket del CPU"],
             "No se puede verificar el socket: falta el socket del CPU.".to_owned(),
         ),
         (_, None) => unknown(
             1,
-            "cpu_socket",
+            CPU_SOCKET,
             components,
             vec!["socket de la placa"],
             "No se puede verificar el socket: falta el socket de la placa.".to_owned(),
@@ -344,20 +388,20 @@ fn rule_memory_type(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     ) {
         (Some(board_type), Some(memory_type)) if same(board_type, memory_type) => info(
             2,
-            "memory_type",
+            MEMORY_TYPE,
             components,
             format!("La memoria es {memory_type} y la placa la admite."),
         ),
         (Some(board_type), Some(memory_type)) => result(
             2,
-            "memory_type",
+            MEMORY_TYPE,
             Severity::Error,
             components,
             format!("La memoria es {memory_type} y la placa admite {board_type}."),
         ),
         (None, _) => unknown(
             2,
-            "memory_type",
+            MEMORY_TYPE,
             components,
             vec!["tipo de memoria de la placa"],
             "No se puede verificar el tipo de memoria: falta el tipo que admite la placa."
@@ -365,7 +409,7 @@ fn rule_memory_type(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (_, None) => unknown(
             2,
-            "memory_type",
+            MEMORY_TYPE,
             components,
             vec!["tipo de memoria del kit"],
             "No se puede verificar el tipo de memoria: falta el tipo del kit.".to_owned(),
@@ -388,7 +432,7 @@ fn rule_memory_capacity(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let modules_result = match (modules, motherboard.memory_slots) {
         (Some(modules), Some(slots)) if modules > i32::from(slots) => result(
             3,
-            "memory_modules",
+            MEMORY_MODULES,
             Severity::Error,
             components.clone(),
             format!(
@@ -397,13 +441,13 @@ fn rule_memory_capacity(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (Some(modules), Some(slots)) => info(
             3,
-            "memory_modules",
+            MEMORY_MODULES,
             components.clone(),
             format!("Los {modules} módulos de RAM caben en las {slots} ranuras de la placa."),
         ),
         (None, _) => unknown(
             3,
-            "memory_modules",
+            MEMORY_MODULES,
             components.clone(),
             vec!["cantidad de módulos del kit de memoria"],
             "No se puede verificar la cantidad de módulos: falta la cantidad de módulos del kit."
@@ -411,7 +455,7 @@ fn rule_memory_capacity(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (_, None) => unknown(
             3,
-            "memory_modules",
+            MEMORY_MODULES,
             components.clone(),
             vec!["ranuras de memoria de la placa"],
             "No se puede verificar la cantidad de módulos: faltan las ranuras de la placa."
@@ -426,7 +470,7 @@ fn rule_memory_capacity(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let capacity_result = match (capacity, motherboard.max_memory_gb) {
         (Some(capacity), Some(maximum)) if capacity > i64::from(maximum) => result(
             3,
-            "memory_capacity",
+            MEMORY_CAPACITY,
             Severity::Error,
             components.clone(),
             format!(
@@ -435,7 +479,7 @@ fn rule_memory_capacity(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (Some(capacity), Some(maximum)) => info(
             3,
-            "memory_capacity",
+            MEMORY_CAPACITY,
             components,
             format!(
                 "La capacidad total de {capacity} GB no supera el máximo de {maximum} GB de la placa."
@@ -443,14 +487,14 @@ fn rule_memory_capacity(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (None, _) => unknown(
             3,
-            "memory_capacity",
+            MEMORY_CAPACITY,
             components.clone(),
             vec!["capacidad del kit de memoria"],
             "No se puede verificar la capacidad: falta la capacidad del kit.".to_owned(),
         ),
         (_, None) => unknown(
             3,
-            "memory_capacity",
+            MEMORY_CAPACITY,
             components,
             vec!["capacidad máxima de memoria de la placa"],
             "No se puede verificar la capacidad: falta el máximo de memoria de la placa."
@@ -475,14 +519,14 @@ fn rule_form_factor(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
             if supported.iter().any(|value| same(value, form_factor)) {
                 info(
                     4,
-                    "case_form_factor",
+                    CASE_FORM_FACTOR,
                     components,
                     format!("El gabinete admite el formato {form_factor} de la placa."),
                 )
             } else {
                 result(
                     4,
-                    "case_form_factor",
+                    CASE_FORM_FACTOR,
                     Severity::Error,
                     components,
                     format!("El gabinete no admite el formato {form_factor} de la placa."),
@@ -491,14 +535,14 @@ fn rule_form_factor(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         }
         (None, _) => unknown(
             4,
-            "case_form_factor",
+            CASE_FORM_FACTOR,
             components,
             vec!["formato de la placa"],
             "No se puede verificar el formato: falta el formato de la placa.".to_owned(),
         ),
         (_, None) => unknown(
             4,
-            "case_form_factor",
+            CASE_FORM_FACTOR,
             components,
             vec!["formatos de placa admitidos por el gabinete"],
             "No se puede verificar el formato: faltan los formatos que admite el gabinete."
@@ -518,7 +562,7 @@ fn rule_gpu_length(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let result = match (gpu.length_mm, case.max_gpu_length_mm) {
         (Some(length), Some(maximum)) if length > maximum => result(
             5,
-            "gpu_length",
+            GPU_LENGTH,
             Severity::Error,
             components,
             format!(
@@ -528,7 +572,7 @@ fn rule_gpu_length(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (Some(length), Some(maximum)) => info(
             5,
-            "gpu_length",
+            GPU_LENGTH,
             components,
             format!(
                 "La GPU mide {length} mm y el gabinete admite hasta {maximum} mm: deja {} mm de holgura.",
@@ -537,14 +581,14 @@ fn rule_gpu_length(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         (None, _) => unknown(
             5,
-            "gpu_length",
+            GPU_LENGTH,
             components,
             vec!["longitud de la GPU"],
             "No se puede verificar la longitud: falta la longitud de la GPU.".to_owned(),
         ),
         (_, None) => unknown(
             5,
-            "gpu_length",
+            GPU_LENGTH,
             components,
             vec!["longitud máxima de la GPU del gabinete"],
             "No se puede verificar la longitud: falta la longitud máxima del gabinete.".to_owned(),
@@ -564,7 +608,7 @@ fn rule_cooler_space(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         Some("air") => match (cooler.air_height_mm, case.max_cooler_height_mm) {
             (Some(height), Some(maximum)) if height > maximum => result(
                 6,
-                "cooler_clearance",
+                COOLER_CLEARANCE,
                 Severity::Error,
                 components,
                 format!(
@@ -573,7 +617,7 @@ fn rule_cooler_space(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
             ),
             (Some(height), Some(maximum)) => info(
                 6,
-                "cooler_clearance",
+                COOLER_CLEARANCE,
                 components,
                 format!(
                     "El cooler de aire mide {height} mm y cabe en los {maximum} mm del gabinete."
@@ -581,14 +625,14 @@ fn rule_cooler_space(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
             ),
             (None, _) => unknown(
                 6,
-                "cooler_clearance",
+                COOLER_CLEARANCE,
                 components,
                 vec!["altura del cooler de aire"],
                 "No se puede verificar la altura: falta la altura del cooler.".to_owned(),
             ),
             (_, None) => unknown(
                 6,
-                "cooler_clearance",
+                COOLER_CLEARANCE,
                 components,
                 vec!["altura máxima de cooler del gabinete"],
                 "No se puede verificar la altura: falta la altura máxima del gabinete.".to_owned(),
@@ -602,14 +646,14 @@ fn rule_cooler_space(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
                 if supported.contains(&size) {
                     info(
                         6,
-                        "cooler_clearance",
+                        COOLER_CLEARANCE,
                         components,
                         format!("El gabinete admite el radiador de {size} mm."),
                     )
                 } else {
                     result(
                         6,
-                        "cooler_clearance",
+                        COOLER_CLEARANCE,
                         Severity::Error,
                         components,
                         format!("El gabinete no admite un radiador de {size} mm."),
@@ -618,14 +662,14 @@ fn rule_cooler_space(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
             }
             (None, _) => unknown(
                 6,
-                "cooler_clearance",
+                COOLER_CLEARANCE,
                 components,
                 vec!["tamaño del radiador del cooler"],
                 "No se puede verificar el radiador: falta su tamaño.".to_owned(),
             ),
             (_, None) => unknown(
                 6,
-                "cooler_clearance",
+                COOLER_CLEARANCE,
                 components,
                 vec!["tamaños de radiador admitidos por el gabinete"],
                 "No se puede verificar el radiador: faltan los tamaños que admite el gabinete."
@@ -634,7 +678,7 @@ fn rule_cooler_space(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         },
         _ => unknown(
             6,
-            "cooler_clearance",
+            COOLER_CLEARANCE,
             components,
             vec!["tipo de cooler"],
             "No se puede verificar el espacio del cooler: falta su tipo.".to_owned(),
@@ -655,14 +699,14 @@ fn rule_cooler_socket(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
             if supported.iter().any(|value| same(value, socket)) {
                 info(
                     7,
-                    "cooler_socket",
+                    COOLER_SOCKET,
                     components,
                     format!("El cooler admite el socket {socket}."),
                 )
             } else {
                 result(
                     7,
-                    "cooler_socket",
+                    COOLER_SOCKET,
                     Severity::Error,
                     components,
                     format!("El cooler no admite el socket {socket}."),
@@ -671,14 +715,14 @@ fn rule_cooler_socket(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         }
         (None, _) => unknown(
             7,
-            "cooler_socket",
+            COOLER_SOCKET,
             components,
             vec!["sockets admitidos por el cooler"],
             "No se puede verificar el socket del cooler: faltan los sockets que admite.".to_owned(),
         ),
         (_, None) => unknown(
             7,
-            "cooler_socket",
+            COOLER_SOCKET,
             components,
             vec!["socket del CPU"],
             "No se puede verificar el socket del cooler: falta el socket del CPU.".to_owned(),
@@ -703,7 +747,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let Some(wattage) = psu.wattage_w else {
         out.push(unknown(
             8,
-            "psu_power",
+            PSU_POWER,
             components,
             vec!["potencia de la fuente"],
             "No se puede verificar la potencia: falta la potencia de la fuente.".to_owned(),
@@ -716,7 +760,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         Err(missing) => {
             out.push(unknown(
                 8,
-                "psu_power",
+                PSU_POWER,
                 components,
                 missing,
                 "No se puede verificar la potencia: falta el consumo estimado.".to_owned(),
@@ -732,7 +776,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let result = if wattage < consumption {
         result(
             8,
-            "psu_power",
+            PSU_POWER,
             Severity::Error,
             components,
             format!("La fuente de {wattage} W no alcanza el consumo estimado de {consumption} W."),
@@ -740,7 +784,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     } else if wattage < required {
         result(
             8,
-            "psu_power",
+            PSU_POWER,
             Severity::Advertencia,
             components,
             format!(
@@ -753,7 +797,7 @@ fn rule_psu_power(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     } else {
         info(
             8,
-            "psu_power",
+            PSU_POWER,
             components,
             format!(
                 "La fuente de {wattage} W deja {margin} W de margen sobre {consumption} W estimados."
@@ -774,7 +818,7 @@ fn rule_psu_connectors(parts: &Parts, connectors: &Connectors, out: &mut Vec<Com
     if requested.is_empty() {
         out.push(unknown(
             9,
-            "psu_connectors",
+            PSU_CONNECTORS,
             components,
             vec!["conectores de energía que pide la GPU"],
             "No se puede verificar los conectores: falta lo que pide la GPU.".to_owned(),
@@ -786,7 +830,7 @@ fn rule_psu_connectors(parts: &Parts, connectors: &Connectors, out: &mut Vec<Com
     if offered.is_empty() {
         out.push(unknown(
             9,
-            "psu_connectors",
+            PSU_CONNECTORS,
             components,
             vec!["conectores de energía que ofrece la fuente"],
             "No se puede verificar los conectores: falta lo que ofrece la fuente.".to_owned(),
@@ -810,14 +854,14 @@ fn rule_psu_connectors(parts: &Parts, connectors: &Connectors, out: &mut Vec<Com
     let result = if missing.is_empty() {
         info(
             9,
-            "psu_connectors",
+            PSU_CONNECTORS,
             components,
             "La fuente tiene los conectores que pide la GPU.".to_owned(),
         )
     } else {
         result(
             9,
-            "psu_connectors",
+            PSU_CONNECTORS,
             Severity::Error,
             components,
             format!(
@@ -856,7 +900,7 @@ fn rule_storage_slots(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         components.extend(unknown_kind.iter().map(|storage| storage.reference()));
         out.push(unknown(
             10,
-            "storage_slots",
+            STORAGE_SLOTS,
             components,
             vec!["formato o interfaz de la unidad de almacenamiento"],
             "No se puede verificar el almacenamiento: falta el formato o la interfaz de una unidad."
@@ -871,7 +915,7 @@ fn rule_storage_slots(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         out.push(slots_result(
             motherboard.m2_slots.map(i64::from),
             units,
-            "m2_slots",
+            M2_SLOTS,
             components,
             "M.2",
             "ranuras M.2 de la placa",
@@ -885,7 +929,7 @@ fn rule_storage_slots(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         out.push(slots_result(
             motherboard.sata_ports.map(i64::from),
             units,
-            "sata_ports",
+            SATA_PORTS,
             components,
             "SATA",
             "puertos SATA de la placa",
@@ -901,7 +945,7 @@ fn slots_result(
     kind: &str,
     missing: &str,
 ) -> CompatibilityResult {
-    let slots = if code == "m2_slots" {
+    let slots = if code == M2_SLOTS {
         "ranuras M.2"
     } else {
         "puertos SATA"
@@ -943,7 +987,7 @@ fn rule_integrated_graphics(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
     let result = match cpu.integrated_graphics.as_deref() {
         Some(value) if value.trim().eq_ignore_ascii_case("false") => result(
             11,
-            "integrated_graphics",
+            INTEGRATED_GRAPHICS,
             Severity::Error,
             components,
             "No hay GPU dedicada y el CPU no tiene gráficos integrados: no habrá imagen."
@@ -951,13 +995,13 @@ fn rule_integrated_graphics(parts: &Parts, out: &mut Vec<CompatibilityResult>) {
         ),
         Some(value) if !value.trim().is_empty() => info(
             11,
-            "integrated_graphics",
+            INTEGRATED_GRAPHICS,
             components,
             "No hay GPU dedicada; se usarán los gráficos integrados del CPU.".to_owned(),
         ),
         _ => unknown(
             11,
-            "integrated_graphics",
+            INTEGRATED_GRAPHICS,
             components,
             vec!["gráficos integrados del CPU"],
             "No se puede verificar la imagen: faltan los gráficos integrados del CPU.".to_owned(),
@@ -1159,7 +1203,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        let socket = result(&report, 1, "cpu_socket");
+        let socket = result(&report, 1, CPU_SOCKET);
         assert_eq!(socket.severity, Severity::Error);
         assert!(socket.message.contains("lga1700"));
         assert_eq!(socket.components.len(), 2);
@@ -1175,7 +1219,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        assert_eq!(result(&report, 2, "memory_type").severity, Severity::Error);
+        assert_eq!(result(&report, 2, MEMORY_TYPE).severity, Severity::Error);
     }
 
     #[test]
@@ -1189,12 +1233,9 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
+        assert_eq!(result(&report, 3, MEMORY_MODULES).severity, Severity::Error);
         assert_eq!(
-            result(&report, 3, "memory_modules").severity,
-            Severity::Error
-        );
-        assert_eq!(
-            result(&report, 3, "memory_capacity").severity,
+            result(&report, 3, MEMORY_CAPACITY).severity,
             Severity::Error
         );
     }
@@ -1210,7 +1251,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
-            result(&report, 4, "case_form_factor").severity,
+            result(&report, 4, CASE_FORM_FACTOR).severity,
             Severity::Error
         );
     }
@@ -1225,7 +1266,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        assert_eq!(result(&report, 5, "gpu_length").severity, Severity::Error);
+        assert_eq!(result(&report, 5, GPU_LENGTH).severity, Severity::Error);
         assert_eq!(report.measurements.gpu_clearance_mm, Some(-50));
     }
 
@@ -1240,7 +1281,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
-            result(&report, 6, "cooler_clearance").severity,
+            result(&report, 6, COOLER_CLEARANCE).severity,
             Severity::Error
         );
     }
@@ -1258,7 +1299,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::Incompatible);
         assert_eq!(
-            result(&report, 6, "cooler_clearance").severity,
+            result(&report, 6, COOLER_CLEARANCE).severity,
             Severity::Error
         );
     }
@@ -1273,10 +1314,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        assert_eq!(
-            result(&report, 7, "cooler_socket").severity,
-            Severity::Error
-        );
+        assert_eq!(result(&report, 7, COOLER_SOCKET).severity, Severity::Error);
     }
 
     #[test]
@@ -1289,7 +1327,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        assert_eq!(result(&report, 8, "psu_power").severity, Severity::Error);
+        assert_eq!(result(&report, 8, PSU_POWER).severity, Severity::Error);
         assert_eq!(report.measurements.psu_margin_w, Some(-115));
     }
 
@@ -1305,7 +1343,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::CompatibleConAdvertencias);
         assert_eq!(
-            result(&report, 8, "psu_power").severity,
+            result(&report, 8, PSU_POWER).severity,
             Severity::Advertencia
         );
         assert_eq!(report.measurements.psu_margin_w, Some(35));
@@ -1323,7 +1361,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::Compatible);
         assert_eq!(
-            result(&report, 8, "psu_power").severity,
+            result(&report, 8, PSU_POWER).severity,
             Severity::Informacion
         );
     }
@@ -1336,7 +1374,7 @@ mod tests {
         let report = evaluate(&parts(), &connectors, &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        let connectors_result = result(&report, 9, "psu_connectors");
+        let connectors_result = result(&report, 9, PSU_CONNECTORS);
         assert_eq!(connectors_result.severity, Severity::Error);
         assert!(connectors_result.message.contains("8_pin_pcie"));
     }
@@ -1350,7 +1388,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::Incompleta);
         assert_eq!(
-            result(&report, 9, "psu_connectors").severity,
+            result(&report, 9, PSU_CONNECTORS).severity,
             Severity::NoVerificable
         );
     }
@@ -1369,8 +1407,8 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        assert_eq!(result(&report, 10, "m2_slots").severity, Severity::Error);
-        assert_eq!(result(&report, 10, "sata_ports").severity, Severity::Error);
+        assert_eq!(result(&report, 10, M2_SLOTS).severity, Severity::Error);
+        assert_eq!(result(&report, 10, SATA_PORTS).severity, Severity::Error);
     }
 
     #[test]
@@ -1384,7 +1422,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompatible);
-        let graphics = result(&report, 11, "integrated_graphics");
+        let graphics = result(&report, 11, INTEGRATED_GRAPHICS);
         assert_eq!(graphics.severity, Severity::Error);
         assert!(graphics.message.contains("no habrá imagen"));
     }
@@ -1401,7 +1439,7 @@ mod tests {
 
         assert_eq!(report.status, OverallStatus::Compatible);
         assert_eq!(
-            result(&report, 11, "integrated_graphics").severity,
+            result(&report, 11, INTEGRATED_GRAPHICS).severity,
             Severity::Informacion
         );
     }
@@ -1417,7 +1455,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
-        let graphics = result(&report, 11, "integrated_graphics");
+        let graphics = result(&report, 11, INTEGRATED_GRAPHICS);
         assert_eq!(graphics.severity, Severity::NoVerificable);
         assert!(
             graphics
@@ -1437,7 +1475,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
-        let length = result(&report, 5, "gpu_length");
+        let length = result(&report, 5, GPU_LENGTH);
         assert_eq!(length.severity, Severity::NoVerificable);
         assert!(
             length
@@ -1474,7 +1512,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
-        let modules = result(&report, 3, "memory_modules");
+        let modules = result(&report, 3, MEMORY_MODULES);
         assert_eq!(modules.severity, Severity::NoVerificable);
         assert!(
             modules
@@ -1494,7 +1532,7 @@ mod tests {
         let report = evaluate(&parts, &connectors(), &Medians::default());
 
         assert_eq!(report.status, OverallStatus::Incompleta);
-        let power = result(&report, 8, "psu_power");
+        let power = result(&report, 8, PSU_POWER);
         assert_eq!(power.severity, Severity::NoVerificable);
         assert!(
             power
@@ -1509,8 +1547,37 @@ mod tests {
     fn los_tipos_de_memoria_y_socket_no_distinguen_mayusculas() {
         let report = evaluate(&parts(), &connectors(), &Medians::default());
         assert_eq!(
-            result(&report, 1, "cpu_socket").severity,
+            result(&report, 1, CPU_SOCKET).severity,
             Severity::Informacion
         );
+    }
+
+    #[test]
+    fn los_pares_canonicos_no_se_repiten_y_cubren_las_reglas() {
+        let mut seen = std::collections::BTreeSet::new();
+        for &(rule, code) in CANONICAL_CODES {
+            assert!((1..=11).contains(&rule), "regla fuera de rango: {rule}");
+            assert!(seen.insert((rule, code)), "par repetido: {rule}/{code}");
+        }
+
+        assert!(is_canonical_code(5, GPU_LENGTH));
+        assert!(!is_canonical_code(5, "ana_perez"));
+        assert!(
+            !is_canonical_code(5, PSU_POWER),
+            "un código válido con otra regla no es canónico"
+        );
+    }
+
+    #[test]
+    fn los_resultados_del_validador_usan_pares_canonicos() {
+        let report = evaluate(&parts(), &connectors(), &Medians::default());
+        for result in &report.results {
+            assert!(
+                is_canonical_code(result.rule, &result.code),
+                "par no canónico publicado: {}/{}",
+                result.rule,
+                result.code
+            );
+        }
     }
 }

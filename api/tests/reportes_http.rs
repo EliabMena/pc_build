@@ -8,10 +8,11 @@
 
 use std::{
     error::Error,
+    io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -131,6 +132,35 @@ fn router(pool: PgPool, model: Option<Arc<FpsModel>>) -> Result<Router, Box<dyn 
         Some(model) => Ok(app_with_model(pool, config, Some(model))?),
         None => Ok(app_with(pool, config)?),
     }
+}
+
+/// Escritor en memoria para inspeccionar los logs de una prueba.
+#[derive(Clone)]
+struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for LogBuffer {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        if let Ok(mut logs) = self.0.lock() {
+            logs.extend_from_slice(buffer);
+        }
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Captura los logs del hilo actual durante la prueba.
+fn capture_logs() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
+    let logs = Arc::new(Mutex::new(Vec::new()));
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(move || LogBuffer(writer.clone()))
+        .finish();
+    (logs, tracing::subscriber::set_default(subscriber))
 }
 
 fn json_request(
@@ -649,6 +679,159 @@ async fn duplicar_una_configuracion_tambien_cuenta_para_el_dashboard() -> Result
         .filter_map(|range| range["configurations"].as_i64())
         .sum();
     assert_eq!(total, 2, "la copia también observa su presupuesto");
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_solo_publica_pares_canonicos_y_conserva_el_top_10()
+-> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+
+    let canonical = [
+        (1, "cpu_socket"),
+        (2, "memory_type"),
+        (3, "memory_modules"),
+        (3, "memory_capacity"),
+        (4, "case_form_factor"),
+        (5, "gpu_length"),
+        (6, "cooler_clearance"),
+        (7, "cooler_socket"),
+        (8, "psu_power"),
+        (9, "psu_connectors"),
+        (10, "storage_slots"),
+        (10, "m2_slots"),
+        (10, "sata_ports"),
+        (11, "integrated_graphics"),
+    ];
+    for (rule, code) in canonical {
+        sqlx::query(
+            "INSERT INTO usage_events (event_type, payload) \
+             VALUES ('compatibility_error', $1::jsonb)",
+        )
+        .bind(json!({ "rule": rule, "code": code }))
+        .execute(&db.pool)
+        .await?;
+    }
+
+    // Heredados con forma de identificador que no son pares del validador.
+    for (rule, code) in [(5, "ana_perez"), (5, "psu_power")] {
+        sqlx::query(
+            "INSERT INTO usage_events (event_type, payload) \
+             SELECT 'compatibility_error', $1::jsonb FROM generate_series(1, 50)",
+        )
+        .bind(json!({ "rule": rule, "code": code }))
+        .execute(&db.pool)
+        .await?;
+    }
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let errors = dashboard["compatibility_errors"]
+        .as_array()
+        .ok_or("falta compatibility_errors")?;
+    assert_eq!(errors.len(), 10, "el TOP 10 se aplica después de filtrar");
+    assert_eq!(errors[0]["rule"], 1);
+    assert_eq!(errors[0]["code"], "cpu_socket");
+    assert!(
+        !errors.iter().any(|entry| entry["rule"] == 11),
+        "los pares canónicos sobrantes quedan fuera del TOP 10"
+    );
+
+    let published = errors
+        .iter()
+        .map(|entry| {
+            (
+                entry["rule"].as_u64().unwrap_or_default() as u8,
+                entry["code"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect::<Vec<_>>();
+    for pair in &published {
+        assert!(
+            canonical.contains(&(pair.0, pair.1.as_str())),
+            "par no canónico publicado: {}/{}",
+            pair.0,
+            pair.1
+        );
+    }
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_omite_categorias_y_origenes_heredados_sin_loguearlos()
+-> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+    let (logs, guard) = capture_logs();
+
+    // Categorías heredadas con forma válida pero fuera del catálogo.
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) \
+         SELECT 'component_selected', $1::jsonb FROM generate_series(1, 50)",
+    )
+    .bind(json!({ "category": "ana_perez", "component_id": 99 }))
+    .execute(&db.pool)
+    .await?;
+    for (category, component_id) in [("cpu", 10), ("gpu", 20)] {
+        sqlx::query(
+            "INSERT INTO usage_events (event_type, payload) VALUES ('component_selected', $1::jsonb)",
+        )
+        .bind(json!({ "category": category, "component_id": component_id }))
+        .execute(&db.pool)
+        .await?;
+    }
+
+    // Orígenes heredados con forma válida pero fuera del conjunto conocido.
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) \
+         SELECT 'fps_estimate', $1::jsonb FROM generate_series(1, 50)",
+    )
+    .bind(json!({ "game": "ana_perez", "origin": "ana_perez" }))
+    .execute(&db.pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('fps_estimate', $1::jsonb)",
+    )
+    .bind(json!({ "game": "Apex Legends", "origin": "direct" }))
+    .execute(&db.pool)
+    .await?;
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    assert!(
+        !dashboard.to_string().contains("ana_perez"),
+        "ningún campo del dashboard publica valores heredados"
+    );
+
+    let components = dashboard["most_selected_components"]
+        .as_array()
+        .ok_or("falta most_selected_components")?;
+    assert_eq!(components.len(), 2);
+    assert_eq!(components[0]["category"], "cpu");
+    assert_eq!(components[1]["category"], "gpu");
+
+    let coverage = &dashboard["data_coverage"];
+    assert_eq!(coverage["total"], 1);
+    assert_eq!(coverage["direct"], 1);
+
+    drop(guard);
+    let captured = logs
+        .lock()
+        .map(|logs| String::from_utf8_lossy(&logs).to_string())
+        .unwrap_or_default();
+    assert!(
+        !captured.contains("ana_perez"),
+        "los logs no escriben valores crudos desconocidos"
+    );
 
     db.close().await
 }

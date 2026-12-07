@@ -16,6 +16,7 @@ pub use model::{
     ComponentRef, ConsumptionPart, ConsumptionStatus, MissingConsumption, OverallStatus,
     PowerConsumption, Severity,
 };
+pub(crate) use rules::is_canonical_code;
 pub(crate) use store::StoreError;
 
 use axum::{
