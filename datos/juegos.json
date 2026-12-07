@@ -1,0 +1,1022 @@
+{
+  "schema": "1.6",
+  "status": "aprobada",
+  "generated_at": "2026-12-07T16:36:17Z",
+  "criteria": {
+    "min_games": 30,
+    "max_games": 60,
+    "ranking": "puntos de datos de FPS en fps-openml y fps-gpucheck",
+    "steam_confirmation": "búsqueda pública de Steam Store; se guarda la URL de evidencia"
+  },
+  "approval": {
+    "games_approved": true,
+    "approved_by": "usuario (decisión explícita en T3)",
+    "approved_at": "2026-12-07",
+    "steam_terms_accepted": true,
+    "notes": "43 juegos aprobados. La autorización cubre solo estas identidades; quitar juegos que fallen está permitido, añadir o sustituir exige aprobación nueva. Steam appdetails solo para estos appids.",
+    "authorized_games": [
+      {
+        "steam_app_id": 730,
+        "name": "Counter-Strike 2",
+        "digest": "aa6b16b4416f46ab8d4ac99facd9a26954062f30593c4ef5c3aab26c6e355876"
+      },
+      {
+        "steam_app_id": 271590,
+        "name": "Grand Theft Auto V",
+        "digest": "09ea0ed339fc4b0e1cc16dc7beb22ee998cd4e978b991b2bce839fb9a94ae5e7"
+      },
+      {
+        "steam_app_id": 304390,
+        "name": "For Honor",
+        "digest": "98e03dbca78dbfbabfcb71a77a806d4ba6a4b9136fbd176cf057e66da5707047"
+      },
+      {
+        "steam_app_id": 312670,
+        "name": "Strange Brigade",
+        "digest": "2b3ff8d6eb4da1e7ca5ac5944ec1d81307e9e8e9ff553dbd29cf619a8e3bd191"
+      },
+      {
+        "steam_app_id": 337000,
+        "name": "Deus Ex: Mankind Divided",
+        "digest": "6f26cc302324763c835d6e6bece0cc3cf839538a8b23a0f9242d513ca2904372"
+      },
+      {
+        "steam_app_id": 359550,
+        "name": "Rainbow Six Siege",
+        "digest": "42af8950f5c6bbce0ed35a45703af4dc9bc0e9c437bf411dfff729b2dbff6457"
+      },
+      {
+        "steam_app_id": 397540,
+        "name": "Borderlands 3",
+        "digest": "06463ef72e8ae87b0653ce45439b82565035f09ce34246db4565489565838d7d"
+      },
+      {
+        "steam_app_id": 403640,
+        "name": "Dishonored 2",
+        "digest": "7e815cff0c16aa38f73bea94346c5ee15130c576b9a2e6c167343f42ebb5b829"
+      },
+      {
+        "steam_app_id": 412020,
+        "name": "Metro Exodus",
+        "digest": "6911362de478217e100fbbb6d0a84e55d0c11d887b1043ef687b4088a1e03c62"
+      },
+      {
+        "steam_app_id": 460930,
+        "name": "Ghost Recon Wildlands",
+        "digest": "0beee969d0c0e75fa13f5174b5ec9dc2ddb86983ea80d8e80200a706ee5f22c1"
+      },
+      {
+        "steam_app_id": 507490,
+        "name": "Ashes of the Singularity: Escalation",
+        "digest": "d81af1ca5051def68c16e36929520bdd0e17b9051359e5f6876bc65bd0b657fd"
+      },
+      {
+        "steam_app_id": 517630,
+        "name": "Just Cause 4",
+        "digest": "166c728c2378ad781375b643debffa6a6d19414f143e81ad5f4382862ab894f9"
+      },
+      {
+        "steam_app_id": 578080,
+        "name": "PlayerUnknown's Battlegrounds",
+        "digest": "15bad6cb5151d2e8f6d525c93a714119033f55a207f0f13748d5413a3db4c342"
+      },
+      {
+        "steam_app_id": 582010,
+        "name": "Monster Hunter: World",
+        "digest": "c66b23819e5802027e5a23da807fa0722bb0d04e6878cc925749add710081cba"
+      },
+      {
+        "steam_app_id": 582160,
+        "name": "Assassin's Creed Origins",
+        "digest": "193cb29421a5c70452362a8f13bae1d0d02cc862e23ddca2d525916a7ac01cec"
+      },
+      {
+        "steam_app_id": 606880,
+        "name": "GreedFall",
+        "digest": "4f075885e9b537461e2c2ad7e8c50960d444489e25cf91454caf21652cd766ce"
+      },
+      {
+        "steam_app_id": 637650,
+        "name": "Final Fantasy XV",
+        "digest": "556e71f857ff511f4997e7a4c459e88dc8cfe446bcc8659ab616e20bcec0332e"
+      },
+      {
+        "steam_app_id": 699130,
+        "name": "World War Z",
+        "digest": "b9384177ae2dd04da8f5f7c62bc24ebf83966ea2c22d0a840511e0d265ad1df0"
+      },
+      {
+        "steam_app_id": 750920,
+        "name": "Shadow of the Tomb Raider",
+        "digest": "89597943d1c4873900f46072a6811436dde473f94d88c6ffbd8cfd47fd175ecf"
+      },
+      {
+        "steam_app_id": 812140,
+        "name": "Assassin's Creed Odyssey",
+        "digest": "58f79e2269087439e00c87b18721a48dd0a7cb8b74d1f0ef67c608047a656ba0"
+      },
+      {
+        "steam_app_id": 883710,
+        "name": "Resident Evil 2",
+        "digest": "d8dd2d9a6569acd7613fdd90180db159e19361944442a2accb1cab0d91295cd3"
+      },
+      {
+        "steam_app_id": 939960,
+        "name": "Far Cry New Dawn",
+        "digest": "bc3114ae0251bf4f372ba8440ff9a92567219d4f2e130308137d573e9634c9a9"
+      },
+      {
+        "steam_app_id": 1085660,
+        "name": "Destiny 2",
+        "digest": "64bd860b4b7ffe6ca33a23f1c7db07d6a2246e6e346e352e711286c0de2f6022"
+      },
+      {
+        "steam_app_id": 1091500,
+        "name": "Cyberpunk 2077",
+        "digest": "6075d8659d331cc4f4c7856c772eeefec58a4322de611d2d09b25fb7492d4c1f"
+      },
+      {
+        "steam_app_id": 1151340,
+        "name": "Fallout 76",
+        "digest": "d8fd4affecdecf5a6bd0be27f10efd8f7a08bd0a9e52a2b90807bca045336f53"
+      },
+      {
+        "steam_app_id": 1172470,
+        "name": "Apex Legends",
+        "digest": "2595365eb2a4ba17cb707253862002e833ff9afc84b63e5ae071854d5535af93"
+      },
+      {
+        "steam_app_id": 1174180,
+        "name": "Red Dead Redemption 2",
+        "digest": "04ed7e7558cb7ec879b0e719776ccbe69efe486706f7864b0b20aa966379070a"
+      },
+      {
+        "steam_app_id": 1222680,
+        "name": "Need For Speed: Heat",
+        "digest": "61896ec0a7f7d40f797c4f5641d158b64f13885af7019b05cb2407c72dee4341"
+      },
+      {
+        "steam_app_id": 1238810,
+        "name": "Battlefield V",
+        "digest": "11bd243f339e5d57b41c0d595c1269c1f9ed298497f206b615c1178587252e0f"
+      },
+      {
+        "steam_app_id": 1238840,
+        "name": "Battlefield 1",
+        "digest": "9188459e15ea94f9397f127f720399cb4dbf971d24906f1bf2da83e49ea6ca74"
+      },
+      {
+        "steam_app_id": 1240440,
+        "name": "Halo Infinite",
+        "digest": "06674a3ae497c848bdf6cdcdc8cc9f4bdb9dfb803737308cc1745e4d244e1f76"
+      },
+      {
+        "steam_app_id": 1245620,
+        "name": "Elden Ring",
+        "digest": "73ff2bc994e60b6166cc37db72ebcd9d9fd293f489b2c952407cbbdff96949d2"
+      },
+      {
+        "steam_app_id": 1250410,
+        "name": "Microsoft Flight Simulator",
+        "digest": "a13d83ca14bc1292089eb161271f14142306fb0dbd0f31e33211d2e76d5b8d71"
+      },
+      {
+        "steam_app_id": 1262540,
+        "name": "Need for Speed",
+        "digest": "5ece56bb36042ec3bcf7a11ae0c67f11d4dba53a80c39775abefe04fc84130a5"
+      },
+      {
+        "steam_app_id": 1262580,
+        "name": "Need For Speed: Payback",
+        "digest": "18a99010fbb1ab435c8111149b0fac5ac183d63b5ed8db9452a5154a8e8509b5"
+      },
+      {
+        "steam_app_id": 1517290,
+        "name": "Battlefield 2042",
+        "digest": "0e047b77ae1b1844cd626bee58aea9ff75142184a002439573a38a7c11101d26"
+      },
+      {
+        "steam_app_id": 1551360,
+        "name": "Forza Horizon 5",
+        "digest": "53960ccd52b786ccd6c0d019f71b94a4f84d851f079d28e45bea0048b98221be"
+      },
+      {
+        "steam_app_id": 1593500,
+        "name": "God of War",
+        "digest": "91b6ce554aaa32f02776b090b3df6e08d749886f24d73897c78b3bca270985c6"
+      },
+      {
+        "steam_app_id": 1850570,
+        "name": "Death Stranding",
+        "digest": "89add116eb873d07a871d8b5bf3614f259c8fb9e72522662bca18eb670a892c0"
+      },
+      {
+        "steam_app_id": 1985810,
+        "name": "Call of Duty: Black Ops Cold War",
+        "digest": "127a17e510d71bdcbd80127d9d1b7b74bd7edc2f525c7be63bf71fb5a877c136"
+      },
+      {
+        "steam_app_id": 2000950,
+        "name": "Call of Duty Modern Warfare",
+        "digest": "740b4e31b9ffd66f73026b2ad4fce0db91ac83ccffa9502e54a8f7b4653d9091"
+      },
+      {
+        "steam_app_id": 2208920,
+        "name": "Assassin's Creed Valhalla",
+        "digest": "f0b7a50d09063f4da9d0c9fd3b9d2df936151f8a1f2f6feeb03c5b6b0212b3ab"
+      },
+      {
+        "steam_app_id": 2357570,
+        "name": "Overwatch",
+        "digest": "1419e76fad6331fb010b0c6861f1727e327fdf7f81ee9c46ab0b7f02d6772454"
+      }
+    ]
+  },
+  "sources": {
+    "fps-openml": {
+      "license": "CC BY",
+      "license_verification": "verified",
+      "license_obligations": [
+        "citar al autor",
+        "indicar la licencia CC BY",
+        "indicar cambios si se modifican los datos"
+      ],
+      "approved_for_load": true,
+      "state": "congelada",
+      "license_observed": null,
+      "license_observed_url": null,
+      "authorization": null,
+      "cita_informe": null
+    },
+    "fps-gpucheck": {
+      "license": "CC0 (declarada en Kaggle); términos sin verificar",
+      "license_verification": "unverified",
+      "license_obligations": [
+        "uso solo académico, no comercial",
+        "citar la fuente Kaggle y procedencia gpucheck.com"
+      ],
+      "approved_for_load": true,
+      "state": "aprobada_academico",
+      "license_observed": "CC0: Public Domain",
+      "license_observed_url": "https://www.kaggle.com/datasets/baraazaid/gpus-fps-on-games",
+      "authorization": "solo académico, no comercial",
+      "cita_informe": "Dataset de Kaggle (baraazaid/gpus-fps-on-games), extraído de gpucheck.com"
+    }
+  },
+  "games": [
+    {
+      "name": "Overwatch",
+      "steam_name": "Overwatch®",
+      "steam_app_id": 2357570,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Overwatch&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Overwatch",
+          "Overwatch 2"
+        ],
+        "fps-openml": [
+          "overwatch"
+        ]
+      },
+      "data_points": 5314,
+      "steam_confirmed_name": "Overwatch®",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Apex Legends",
+      "steam_name": "Apex Legends™",
+      "steam_app_id": 1172470,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Apex%20Legends&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Apex Legends"
+        ],
+        "fps-openml": [
+          "apexLegends"
+        ]
+      },
+      "data_points": 3766,
+      "steam_confirmed_name": "Apex Legends™",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Counter-Strike 2",
+      "steam_name": "Counter-Strike 2",
+      "steam_app_id": 730,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Counter-Strike%202&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Counter-Strike: Global Offensive"
+        ],
+        "fps-openml": [
+          "counterStrikeGlobalOffensive"
+        ]
+      },
+      "note": "El appid 730 es el mismo de CS:GO, hoy Counter-Strike 2.",
+      "data_points": 3766,
+      "steam_confirmed_name": "Counter-Strike 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Rainbow Six Siege",
+      "steam_name": "Tom Clancy's Rainbow Six Siege",
+      "steam_app_id": 359550,
+      "app_id_confirmed": true,
+      "app_id_score": 0.92,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Rainbow%20Six%20Siege&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Rainbow Six Siege"
+        ],
+        "fps-openml": [
+          "rainbowSixSiege"
+        ]
+      },
+      "data_points": 3766,
+      "steam_confirmed_name": "Tom Clancy's Rainbow Six Siege",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "PlayerUnknown's Battlegrounds",
+      "steam_name": "PUBG: BATTLEGROUNDS",
+      "steam_app_id": 578080,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=PUBG%3A%20BATTLEGROUNDS&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "PlayerUnknown's Battlegrounds"
+        ],
+        "fps-openml": [
+          "playerUnknownsBattlegrounds"
+        ]
+      },
+      "data_points": 3142,
+      "steam_confirmed_name": "PUBG: BATTLEGROUNDS",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Grand Theft Auto V",
+      "steam_name": "Grand Theft Auto V Legacy",
+      "steam_app_id": 271590,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/app/271590/",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Grand Theft Auto V"
+        ],
+        "fps-openml": [
+          "grandTheftAuto5"
+        ]
+      },
+      "data_points": 2862,
+      "steam_confirmed_name": "Grand Theft Auto V Legacy",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Borderlands 3",
+      "steam_name": "Borderlands 3",
+      "steam_app_id": 397540,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Borderlands%203&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Borderlands 3"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Borderlands 3",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Call of Duty Modern Warfare",
+      "steam_name": "Call of Duty®: Modern Warfare®",
+      "steam_app_id": 2000950,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Call%20of%20Duty%20Modern%20Warfare&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Call of Duty Modern Warfare"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Call of Duty®: Modern Warfare®",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Dishonored 2",
+      "steam_name": "Dishonored 2",
+      "steam_app_id": 403640,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Dishonored%202&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Dishonored 2"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Dishonored 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Far Cry New Dawn",
+      "steam_name": "Far Cry® New Dawn",
+      "steam_app_id": 939960,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Far%20Cry%20New%20Dawn&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Far Cry New Dawn"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Far Cry® New Dawn",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "For Honor",
+      "steam_name": "FOR HONOR™",
+      "steam_app_id": 304390,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=For%20Honor&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "For Honor"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "FOR HONOR™",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "GreedFall",
+      "steam_name": "GreedFall",
+      "steam_app_id": 606880,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=GreedFall&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "GreedFall"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "GreedFall",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Just Cause 4",
+      "steam_name": "Just Cause 4 Reloaded",
+      "steam_app_id": 517630,
+      "app_id_confirmed": true,
+      "app_id_score": 0.92,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Just%20Cause%204&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Just Cause 4"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Just Cause 4 Reloaded",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Metro Exodus",
+      "steam_name": "Metro Exodus",
+      "steam_app_id": 412020,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Metro%20Exodus&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Metro Exodus"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Metro Exodus",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Monster Hunter: World",
+      "steam_name": "Monster Hunter: World",
+      "steam_app_id": 582010,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Monster%20Hunter%3A%20World&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Monster Hunter: World"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Monster Hunter: World",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Need For Speed: Heat",
+      "steam_name": "Need for Speed™ Heat",
+      "steam_app_id": 1222680,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Need%20for%20Speed%20Heat&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Need For Speed: Heat"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Need for Speed™ Heat",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Need For Speed: Payback",
+      "steam_name": "Need for Speed™ Payback",
+      "steam_app_id": 1262580,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Need%20for%20Speed%20Payback&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Need For Speed: Payback"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Need for Speed™ Payback",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Need for Speed",
+      "steam_name": "Need for Speed™",
+      "steam_app_id": 1262540,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/app/1262540/",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Need For Speed"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Need for Speed™",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Red Dead Redemption 2",
+      "steam_name": "Red Dead Redemption 2",
+      "steam_app_id": 1174180,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Red%20Dead%20Redemption%202&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Red Dead Redemption 2"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Red Dead Redemption 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Resident Evil 2",
+      "steam_name": "Resident Evil 2",
+      "steam_app_id": 883710,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Resident%20Evil%202&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Resident Evil 2"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Resident Evil 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Strange Brigade",
+      "steam_name": "Strange Brigade",
+      "steam_app_id": 312670,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Strange%20Brigade&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Strange Brigade"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "Strange Brigade",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "World War Z",
+      "steam_name": "World War Z",
+      "steam_app_id": 699130,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=World%20War%20Z&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "World War Z"
+        ]
+      },
+      "data_points": 2740,
+      "steam_confirmed_name": "World War Z",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Destiny 2",
+      "steam_name": "Destiny 2",
+      "steam_app_id": 1085660,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Destiny%202&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Destiny 2"
+        ],
+        "fps-openml": [
+          "destiny2"
+        ]
+      },
+      "data_points": 2670,
+      "steam_confirmed_name": "Destiny 2",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Assassin's Creed Valhalla",
+      "steam_name": "Assassin's Creed Valhalla",
+      "steam_app_id": 2208920,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Assassin%27s%20Creed%20Valhalla&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Assassin's Creed Valhalla"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Assassin's Creed Valhalla",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Battlefield 2042",
+      "steam_name": "Battlefield™ 2042",
+      "steam_app_id": 1517290,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Battlefield%202042&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Battlefield 2042"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Battlefield™ 2042",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Call of Duty: Black Ops Cold War",
+      "steam_name": "Call of Duty®: Black Ops Cold War",
+      "steam_app_id": 1985810,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Call%20of%20Duty%3A%20Black%20Ops%20Cold%20War&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Call of Duty: Black Ops Cold War"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Call of Duty®: Black Ops Cold War",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Cyberpunk 2077",
+      "steam_name": "Cyberpunk 2077",
+      "steam_app_id": 1091500,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Cyberpunk%202077&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Cyberpunk 2077"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Cyberpunk 2077",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Death Stranding",
+      "steam_name": "DEATH STRANDING DIRECTOR'S CUT",
+      "steam_app_id": 1850570,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=DEATH%20STRANDING%20DIRECTOR%27S%20CUT&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Death Stranding"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "DEATH STRANDING DIRECTOR'S CUT",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Elden Ring",
+      "steam_name": "ELDEN RING",
+      "steam_app_id": 1245620,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Elden%20Ring&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Elden Ring"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "ELDEN RING",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Forza Horizon 5",
+      "steam_name": "Forza Horizon 5",
+      "steam_app_id": 1551360,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Forza%20Horizon%205&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Forza Horizon 5"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Forza Horizon 5",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "God of War",
+      "steam_name": "God of War",
+      "steam_app_id": 1593500,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=God%20of%20War&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "God of War"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "God of War",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Halo Infinite",
+      "steam_name": "Halo Infinite",
+      "steam_app_id": 1240440,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Halo%20Infinite&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Halo Infinite"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Halo Infinite",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Microsoft Flight Simulator",
+      "steam_name": "Microsoft Flight Simulator (2020) 40th Anniversary Edition",
+      "steam_app_id": 1250410,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Microsoft%20Flight%20Simulator&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Microsoft Flight Simulator"
+        ]
+      },
+      "data_points": 2244,
+      "steam_confirmed_name": "Microsoft Flight Simulator (2020) 40th Anniversary Edition",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Fallout 76",
+      "steam_name": "Fallout 76",
+      "steam_app_id": 1151340,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Fallout%2076&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Fallout 76"
+        ]
+      },
+      "data_points": 1756,
+      "steam_confirmed_name": "Fallout 76",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Battlefield V",
+      "steam_name": "Battlefield™ V",
+      "steam_app_id": 1238810,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Battlefield%20V&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Battlefield V"
+        ]
+      },
+      "data_points": 1652,
+      "steam_confirmed_name": "Battlefield™ V",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Assassin's Creed Odyssey",
+      "steam_name": "Assassin's Creed® Odyssey",
+      "steam_app_id": 812140,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Assassin%27s%20Creed%20Odyssey&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Assassin's Creed Odyssey"
+        ]
+      },
+      "data_points": 1644,
+      "steam_confirmed_name": "Assassin's Creed® Odyssey",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Assassin's Creed Origins",
+      "steam_name": "Assassin's Creed® Origins",
+      "steam_app_id": 582160,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Assassin%27s%20Creed%20Origins&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Assassin's Creed Origins"
+        ]
+      },
+      "data_points": 1644,
+      "steam_confirmed_name": "Assassin's Creed® Origins",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Final Fantasy XV",
+      "steam_name": "FINAL FANTASY XV WINDOWS EDITION",
+      "steam_app_id": 637650,
+      "app_id_confirmed": true,
+      "app_id_score": 0.92,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Final%20Fantasy%20XV&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Final Fantasy XV"
+        ]
+      },
+      "data_points": 1644,
+      "steam_confirmed_name": "FINAL FANTASY XV WINDOWS EDITION",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Shadow of the Tomb Raider",
+      "steam_name": "Shadow of the Tomb Raider: Definitive Edition",
+      "steam_app_id": 750920,
+      "app_id_confirmed": true,
+      "app_id_score": 0.92,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Shadow%20of%20the%20Tomb%20Raider&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Shadow of the Tomb Raider"
+        ]
+      },
+      "data_points": 1644,
+      "steam_confirmed_name": "Shadow of the Tomb Raider: Definitive Edition",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Ashes of the Singularity: Escalation",
+      "steam_name": "Ashes of the Singularity: Escalation",
+      "steam_app_id": 507490,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Ashes%20of%20the%20Singularity%3A%20Escalation&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Ashes of the Singularity: Escalation"
+        ]
+      },
+      "data_points": 1448,
+      "steam_confirmed_name": "Ashes of the Singularity: Escalation",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Battlefield 1",
+      "steam_name": "Battlefield™ 1",
+      "steam_app_id": 1238840,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Battlefield%201&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Battlefield 1"
+        ]
+      },
+      "data_points": 1448,
+      "steam_confirmed_name": "Battlefield™ 1",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Deus Ex: Mankind Divided",
+      "steam_name": "Deus Ex: Mankind Divided",
+      "steam_app_id": 337000,
+      "app_id_confirmed": true,
+      "app_id_score": 1.0,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Deus%20Ex%3A%20Mankind%20Divided&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Deus Ex: Mankind Divided"
+        ]
+      },
+      "data_points": 1080,
+      "steam_confirmed_name": "Deus Ex: Mankind Divided",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    },
+    {
+      "name": "Ghost Recon Wildlands",
+      "steam_name": "Tom Clancy's Ghost Recon® Wildlands",
+      "steam_app_id": 460930,
+      "app_id_confirmed": true,
+      "app_id_score": 0.92,
+      "app_id_source": "https://store.steampowered.com/api/storesearch/?term=Ghost%20Recon%20Wildlands&cc=US&l=english",
+      "benchmark_names": {
+        "fps-gpucheck": [
+          "Ghost Recon Wildlands"
+        ]
+      },
+      "data_points": 1080,
+      "steam_confirmed_name": "Tom Clancy's Ghost Recon® Wildlands",
+      "steam_type": "game",
+      "steam_name_score": 1.0
+    }
+  ]
+}

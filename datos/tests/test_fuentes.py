@@ -248,7 +248,7 @@ def test_fps_gpucheck_es_manual_y_no_se_descarga(tmp_path: Path) -> None:
 
     assert record["state"] == "pendiente_manual"
     assert record["hash"] is None
-    assert record["license"] == "sin_verificar"
+    assert record["license"] == "CC0 (declarada en Kaggle); términos sin verificar"
     assert record["approved_for_load"] is False
     assert calls == []
 
@@ -274,7 +274,7 @@ def test_fps_gpucheck_registra_archivo_manual(tmp_path: Path) -> None:
     assert record["state"] == "congelada"
     assert record["hash"] == fuentes.sha256_tree(target)
     assert record["hash_scope"] == "tree"
-    assert record["license"] == "sin_verificar"
+    assert record["license"] == "CC0 (declarada en Kaggle); términos sin verificar"
     assert record["license_observed"] == "CC0: Public Domain"
     assert record["approved_for_load"] is False
     assert calls == []
@@ -698,7 +698,7 @@ def test_fps_gpucheck_relee_sin_red_y_conserva_licencia_observada(
 
     assert segundo["state"] == "congelada"
     assert segundo["hash"] == first["hash"]
-    assert segundo["license"] == "sin_verificar"
+    assert segundo["license"] == "CC0 (declarada en Kaggle); términos sin verificar"
     assert segundo["license_observed"] == "CC0: Public Domain"
     assert segundo["approved_for_load"] is False
 
@@ -972,3 +972,14 @@ def test_fps_gpucheck_sin_licencia_observada_no_repite_la_red(
     assert segundo["state"] == "congelada"
     assert segundo["hash"] == first["hash"]
     assert segundo["license_observed"] is None
+
+
+def test_regenerar_fuentes_conserva_registros_de_otros_specs() -> None:
+    previous = {
+        "pcpart": {"id": "pcpart", "state": "congelada"},
+        "steam-req": {"id": "steam-req", "hash": "abc"},
+    }
+    records = [{"id": "pcpart", "state": "aprobada_academico"}]
+    preserved = fuentes._preserve_external_records(previous, records)
+    assert [record["id"] for record in preserved] == ["pcpart", "steam-req"]
+    assert preserved[1]["hash"] == "abc"

@@ -38,6 +38,13 @@ PCPART_AUTHORIZATION = "solo académico, no comercial"
 PCPART_CITATION = (
     "Dataset público de GitHub (docyx/pc-part-dataset), extraído de PCPartPicker"
 )
+GPUCHECK_APPROVED_HASH = (
+    "538b3f27bd81e5eb88709f124904fffc154a15b63b43cb4cc0887b6896908e8f"
+)
+GPUCHECK_AUTHORIZATION = "solo académico, no comercial"
+GPUCHECK_CITATION = (
+    "Dataset de Kaggle (baraazaid/gpus-fps-on-games), extraído de gpucheck.com"
+)
 OPENML_METADATA_44992 = "https://www.openml.org/api/v1/json/data/44992"
 OPENML_METADATA_42737 = "https://www.openml.org/api/v1/json/data/42737"
 BLENDER_QUERY_URL = (
@@ -152,21 +159,31 @@ SOURCES: tuple[SourceDef, ...] = (
         name="GPUs FPS Benchmarks",
         source_url=KAGGLE_URL,
         format="JSON",
-        license="sin_verificar",
+        license="CC0 (declarada en Kaggle); términos sin verificar",
         license_verification="unverified",
         license_obligations=(
-            "no cargar hasta que el usuario apruebe la licencia",
+            "uso solo académico, no comercial",
+            "citar la fuente Kaggle y procedencia gpucheck.com",
         ),
         mode="manual",
         license_detail=(
-            "La tabla del spec 1.1 marca la licencia como sin verificar. El "
-            "usuario debe descargar el archivo manualmente desde Kaggle."
+            "Kaggle declara CC0: Public Domain. Los datos provienen de "
+            "gpucheck.com; los términos de ese origen no se verificaron. "
+            "Aprobados solo para uso académico, no comercial."
         ),
+        license_url=KAGGLE_URL,
         notes=(
             "Descarga manual: el usuario deja el archivo en "
-            "datos/congelado/fps-gpucheck/. El proceso registra fecha y hash."
+            "datos/congelado/fps-gpucheck/. El proceso registra fecha y hash. "
+            "Procedencia: gpucheck.com."
         ),
         approved_for_load=False,
+        approval=Approval(
+            fingerprint=GPUCHECK_APPROVED_HASH,
+            state="aprobada_academico",
+            authorization=GPUCHECK_AUTHORIZATION,
+            cita_informe=GPUCHECK_CITATION,
+        ),
     ),
     SourceDef(
         id="perf-blender",
@@ -488,6 +505,25 @@ def _records_need_write(
     return any(
         record != previous.get(record.get("id")) for record in effective
     )
+
+
+def _preserve_external_records(
+    previous: dict[str, dict], records: Sequence[dict]
+) -> list[dict]:
+    """Conserva fuentes registradas por otros specs (p. ej. `steam-req`).
+
+    La lista cerrada de 1.1 no incluye las fuentes que agrega 1.6; regenerar
+    `fuentes.json` no debe borrar sus registros.
+    """
+
+    known = {record.get("id") for record in records}
+    preserved = list(records)
+    preserved.extend(
+        record
+        for source_id, record in previous.items()
+        if source_id not in known
+    )
+    return preserved
 
 
 def install_new(staging: Path, destination: Path) -> None:
@@ -1095,7 +1131,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if _records_need_write(previous_records, records):
         write_fuentes_json(
             root / FUENTES_NAME,
-            _effective_records(previous_records, records),
+            _preserve_external_records(
+                previous_records, _effective_records(previous_records, records)
+            ),
         )
 
     for record in records:

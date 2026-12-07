@@ -359,7 +359,7 @@ def test_licencias_y_atribucion(analysis) -> None:
     assert "citar al autor" in sources["fps-openml"]["license_obligations"]
     assert "CC BY" in sources["fps-openml"]["attribution"]
 
-    assert sources["fps-gpucheck"]["approved_for_load"] is False
+    assert sources["fps-gpucheck"]["approved_for_load"] is True
     assert sources["fps-gpucheck"]["license_observed"] == "CC0: Public Domain"
 
     assert "PCPartPicker" in sources["pcpart"]["attribution"]
