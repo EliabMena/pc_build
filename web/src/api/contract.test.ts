@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { fetchLiveContract, generateTypes, readContractFile } from '../../scripts/generate-api-client'
-import { canonicalJson, contractDigest, typesPath } from './contract'
+import { apiUrlConfigured, fetchLiveContract, generateTypes, readContractFile } from '../../scripts/generate-api-client'
+import { canonicalJson, contractDigest, readContractLock, typesPath } from './contract'
 import type { components, paths } from './schema'
 
 interface RespuestaContrato {
@@ -62,12 +62,15 @@ describe('origen del contrato del cliente tipado', () => {
     expect(saludEsquema?.properties['database']?.type).toBe('string')
   })
 
-  it('no se edita a mano: la huella es la del contrato publicado', async () => {
-    // Se actualiza con `bun run gen:api` cuando la API publica otro contrato.
-    const huellaEsperada = 'b9553e286f983845758d1a9652d8f9aa5815c438994222d268ba779a83c0616d'
+  it('la huella registrada la actualiza gen:api y encaja con el contrato versionado', async () => {
+    // `bun run gen:api` regenera la huella junto al contrato: no hay una
+    // huella fija escrita a mano en el código.
+    const bloqueo = await readContractLock()
     const huella = await contractDigest(await readContractFile())
 
-    expect(huella).toBe(huellaEsperada)
+    expect(bloqueo).not.toBeNull()
+    expect(bloqueo?.contract).toBe('openapi.json')
+    expect(bloqueo?.digest).toBe(huella)
   })
 
   it('los tipos se regeneran igual a partir del contrato', async () => {
@@ -89,13 +92,13 @@ describe('origen del contrato del cliente tipado', () => {
   })
 
   it('coincide con el contrato publicado por la API en vivo', async () => {
-    let enVivo: Record<string, unknown>
-    try {
-      enVivo = await fetchLiveContract()
-    } catch (fallo) {
-      console.log(`la API no está en vivo (${(fallo as Error).message}): se omite la comparación`)
+    if (!apiUrlConfigured()) {
+      // Sin API_URL no hay ninguna API que comparar: offline explícito.
+      console.log('sin API_URL configurada: se omite la comparación con la API en vivo')
       return
     }
+
+    const enVivo = await fetchLiveContract()
 
     expect(canonicalJson(enVivo)).toBe(canonicalJson(await readContractFile()))
   })

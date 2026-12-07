@@ -15,7 +15,8 @@
     "test": "bun test",
     "gen:api": "bun scripts/generate-api-client.ts",
     "gen:api:contract": "bun scripts/generate-api-client.ts --from-contract",
-    "check:api": "bun scripts/generate-api-client.ts --check"
+    "check:api": "bun scripts/generate-api-client.ts --check",
+    "check:api:offline": "bun scripts/generate-api-client.ts --check --offline"
   },
   "dependencies": {
     "@tanstack/react-router": "1.170.46",
