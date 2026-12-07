@@ -1,6 +1,6 @@
 use std::{env, net::SocketAddr, process::ExitCode, time::Duration};
 
-use pc_builder_api::{MIGRATOR, app};
+use pc_builder_api::{Config, MIGRATOR, app_with};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing::{error, info};
@@ -31,6 +31,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Err(_) => DEFAULT_PORT,
     };
     let address = SocketAddr::from(([0, 0, 0, 0], port));
+    let config = Config::from_env()?;
 
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -44,9 +45,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(address).await?;
     info!(%address, "API escuchando");
 
-    axum::serve(listener, app(db))
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app_with(db, config)?.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     Ok(())
 }

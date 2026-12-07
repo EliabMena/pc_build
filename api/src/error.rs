@@ -1,0 +1,166 @@
+//! Errores uniformes de la API (spec 2.1).
+//!
+//! Toda respuesta de error usa un cuerpo con `code` estable y `message` en
+//! español. El detalle técnico se registra solo en los logs.
+
+use axum::{
+    Json,
+    extract::Request,
+    http::{StatusCode, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+/// Cuerpo uniforme de error.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ErrorBody {
+    /// Código estable para clientes y pruebas.
+    pub code: String,
+    /// Mensaje legible en español; nunca incluye detalle técnico.
+    pub message: String,
+}
+
+impl ErrorBody {
+    /// Construye un cuerpo de error a partir de su código y mensaje.
+    pub fn new(code: &'static str, message: &'static str) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.to_owned(),
+        }
+    }
+
+    /// El recurso solicitado no existe.
+    pub fn not_found() -> Self {
+        Self::new("not_found", "No se encontró el recurso solicitado.")
+    }
+
+    /// El método HTTP no está permitido para esta ruta.
+    pub fn method_not_allowed() -> Self {
+        Self::new(
+            "method_not_allowed",
+            "El método HTTP no está permitido para esta ruta.",
+        )
+    }
+
+    /// Se superó el límite de peticiones por origen.
+    pub fn rate_limited() -> Self {
+        Self::new(
+            "rate_limited",
+            "Demasiadas peticiones. Intenta de nuevo en unos segundos.",
+        )
+    }
+
+    /// Falla interna sin detalle expuesto al cliente.
+    pub fn internal() -> Self {
+        Self::new(
+            "internal_error",
+            "Ocurrió un error interno. Intenta de nuevo más tarde.",
+        )
+    }
+}
+
+/// Respuesta JSON con el estado HTTP indicado.
+pub fn response(body: ErrorBody, status: StatusCode) -> Response {
+    (status, Json(body)).into_response()
+}
+
+/// Normaliza los 404 y 405 que no sean JSON, como los de Swagger UI, para que
+/// toda la API use el mismo cuerpo de error.
+pub async fn normalize(request: Request, next: Next) -> Response {
+    let current = next.run(request).await;
+    let status = current.status();
+
+    if !matches!(
+        status,
+        StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
+    ) {
+        return current;
+    }
+
+    let already_json = current
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"application/json"));
+    if already_json {
+        return current;
+    }
+
+    tracing::debug!(
+        status = status.as_u16(),
+        "respuesta sin cuerpo uniforme convertida"
+    );
+
+    if status == StatusCode::NOT_FOUND {
+        response(ErrorBody::not_found(), status)
+    } else {
+        response(ErrorBody::method_not_allowed(), status)
+    }
+}
+
+/// Ruta desconocida.
+pub async fn not_found() -> Response {
+    response(ErrorBody::not_found(), StatusCode::NOT_FOUND)
+}
+
+/// Método no permitido en una ruta existente.
+pub async fn method_not_allowed() -> Response {
+    response(
+        ErrorBody::method_not_allowed(),
+        StatusCode::METHOD_NOT_ALLOWED,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode, header},
+    };
+    use tower::ServiceExt;
+
+    use super::ErrorBody;
+
+    #[tokio::test]
+    async fn la_ruta_desconocida_responde_error_uniforme() -> Result<(), Box<dyn Error>> {
+        let router = axum::Router::new().fallback(super::not_found);
+        let response = router
+            .oneshot(Request::builder().uri("/desconocida").body(Body::empty())?)
+            .await?;
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE),
+            Some(&header::HeaderValue::from_static("application/json"))
+        );
+
+        let body = to_bytes(response.into_body(), 4096).await?;
+        let parsed: serde_json::Value = serde_json::from_slice(&body)?;
+        assert_eq!(parsed["code"], "not_found");
+        assert!(
+            parsed["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("recurso")),
+            "el mensaje debe estar en español"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn los_mensajes_no_exponen_detalle_tecnico() {
+        for body in [
+            ErrorBody::not_found(),
+            ErrorBody::method_not_allowed(),
+            ErrorBody::rate_limited(),
+            ErrorBody::internal(),
+        ] {
+            assert!(!body.message.contains("sqlx"));
+            assert!(!body.message.contains("panic"));
+            assert!(!body.message.contains("stack"));
+            assert!(!body.message.is_empty());
+        }
+    }
+}
