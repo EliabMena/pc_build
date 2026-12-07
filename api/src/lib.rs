@@ -1,16 +1,26 @@
 //! Núcleo de la API de PC Builder.
 //!
-//! Incluye las migraciones del esquema (spec 1.4) y lo mínimo para el
-//! entorno local: `GET /health` con el estado de PostgreSQL. El contrato
-//! OpenAPI y el resto de las rutas llegan en el spec 2.1.
+//! Incluye las migraciones del esquema (spec 1.4) y el esqueleto del servicio
+//! (spec 2.1): `GET /health` con el estado de PostgreSQL, errores uniformes,
+//! contrato OpenAPI publicado en `/openapi.json`, documentación navegable en
+//! `/docs`, un log por petición y límite de peticiones por origen.
 
+pub mod error;
 pub mod migrations;
+pub mod openapi;
+pub mod ratelimit;
+pub mod telemetry;
 
+pub use error::{ApiError, ErrorBody};
 pub use migrations::MIGRATOR;
+pub use openapi::ApiDoc;
+pub use ratelimit::RateLimit;
 
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{Json, Router, extract::State, http::StatusCode, middleware, routing::get};
 use serde::Serialize;
 use sqlx::PgPool;
+use utoipa::{OpenApi, ToSchema};
+use utoipa_swagger_ui::SwaggerUi;
 
 /// Estado compartido por los manejadores HTTP.
 #[derive(Clone)]
@@ -19,22 +29,58 @@ pub struct AppState {
 }
 
 /// Respuesta de `GET /health`.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Health {
-    pub status: &'static str,
-    pub database: &'static str,
+    /// Estado general del servicio (`ok` o `degraded`).
+    #[schema(example = "ok")]
+    pub status: String,
+    /// Estado de la base de datos (`ok` o `error`).
+    #[schema(example = "ok")]
+    pub database: String,
 }
 
-/// Construye el enrutador de la API.
+/// Construye el enrutador de la API con la configuración del entorno.
 pub fn app(db: PgPool) -> Router {
-    Router::new()
-        .route("/health", get(health))
-        .with_state(AppState { db })
+    app_with_rate_limit(db, RateLimit::from_env())
 }
 
-async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
-    let database_ok = sqlx::query("SELECT 1").execute(&state.db).await.is_ok();
-    health_response(database_ok)
+/// Construye el enrutador de la API con un límite de peticiones explícito.
+pub fn app_with_rate_limit(db: PgPool, limits: RateLimit) -> Router {
+    let router = Router::new()
+        .route("/health", get(health))
+        .fallback(error::not_found)
+        .method_not_allowed_fallback(error::method_not_allowed)
+        .with_state(AppState { db });
+
+    // `SwaggerUi` publica `/openapi.json` y la página navegable en `/docs`.
+    let router = router.merge(SwaggerUi::new("/docs").url("/openapi.json", ApiDoc::openapi()));
+
+    limits
+        .apply(router)
+        .layer(middleware::from_fn(telemetry::log_request))
+}
+
+/// Estado del servicio y de la base de datos.
+#[utoipa::path(
+    get,
+    path = "/health",
+    tag = "salud",
+    responses(
+        (status = 200, description = "Servicio y base de datos disponibles", body = Health),
+        (status = 503, description = "La base de datos no está disponible", body = Health)
+    )
+)]
+pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
+    match sqlx::query("SELECT 1").execute(&state.db).await {
+        Ok(_) => health_response(true),
+        Err(failure) => {
+            tracing::error!(
+                detail = %failure,
+                "la base de datos no respondió al chequeo de salud"
+            );
+            health_response(false)
+        }
+    }
 }
 
 fn health_response(database_ok: bool) -> (StatusCode, Json<Health>) {
@@ -42,16 +88,16 @@ fn health_response(database_ok: bool) -> (StatusCode, Json<Health>) {
         (
             StatusCode::OK,
             Json(Health {
-                status: "ok",
-                database: "ok",
+                status: "ok".to_owned(),
+                database: "ok".to_owned(),
             }),
         )
     } else {
         (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(Health {
-                status: "degraded",
-                database: "error",
+                status: "degraded".to_owned(),
+                database: "error".to_owned(),
             }),
         )
     }
@@ -74,8 +120,8 @@ mod tests {
         assert_eq!(
             body.0,
             Health {
-                status: "ok",
-                database: "ok",
+                status: "ok".to_owned(),
+                database: "ok".to_owned(),
             }
         );
     }
@@ -87,8 +133,8 @@ mod tests {
         assert_eq!(
             body.0,
             Health {
-                status: "degraded",
-                database: "error",
+                status: "degraded".to_owned(),
+                database: "error".to_owned(),
             }
         );
     }
