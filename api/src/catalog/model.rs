@@ -9,7 +9,7 @@ use crate::error::ErrorBody;
 pub const MAX_PAGE_SIZE: i64 = 100;
 
 /// Categorías del catálogo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
     Cpu,

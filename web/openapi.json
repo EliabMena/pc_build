@@ -266,6 +266,244 @@
         }
       }
     },
+    "/configurations": {
+      "post": {
+        "tags": [
+          "configuraciones"
+        ],
+        "summary": "Guarda una configuración y genera su enlace público",
+        "description": "Acepta una configuración completa o parcial. La respuesta incluye un public_id que abre la misma configuración en cualquier navegador, sin cuenta. El resumen suma precios y consumo conocidos y avisa de los datos faltantes.",
+        "operationId": "create_configuration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConfiguration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Configuración guardada con su enlace público",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al guardar la configuración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/configurations/{public_id}": {
+      "get": {
+        "tags": [
+          "configuraciones"
+        ],
+        "summary": "Abre una configuración compartida",
+        "description": "Devuelve exactamente la configuración guardada, con sus piezas y su resumen. Es pública y de solo lectura.",
+        "operationId": "get_configuration",
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "description": "Identificador público de la configuración",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enlace no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La configuración no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al consultar la configuración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/configurations/{public_id}/duplicate": {
+      "post": {
+        "tags": [
+          "configuraciones"
+        ],
+        "summary": "Duplica una configuración compartida",
+        "description": "Copia las piezas de una configuración en otra con un enlace público nuevo. El original no cambia.",
+        "operationId": "duplicate_configuration",
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "description": "Identificador público de la configuración",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Copia de la configuración con su propio enlace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enlace no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La configuración no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al duplicar la configuración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -448,6 +686,35 @@
           }
         }
       },
+      "ComponentLineInput": {
+        "type": "object",
+        "description": "Una pieza elegida dentro de una configuración.",
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Categoría de la pieza: `cpu`, `motherboard`, `memory`, `gpu`, `case`, `psu`, `cooler` o `storage`."
+          },
+          "component_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "quantity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Unidades de la pieza. Para memoria son kits y para almacenamiento,\nunidades. En el resto de categorías debe ser 1."
+          }
+        }
+      },
       "ComponentPage": {
         "type": "object",
         "description": "Página del listado del catálogo.",
@@ -555,6 +822,114 @@
           }
         }
       },
+      "Configuration": {
+        "type": "object",
+        "description": "Configuración guardada y su resumen.",
+        "required": [
+          "public_id",
+          "components",
+          "summary"
+        ],
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationComponent"
+            },
+            "description": "Piezas elegidas, una por categoría y varias de almacenamiento."
+          },
+          "public_id": {
+            "type": "string",
+            "description": "Enlace público de solo lectura de la configuración."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ConfigurationSummary",
+            "description": "Precio total y consumo estimado con sus avisos de datos faltantes."
+          }
+        }
+      },
+      "ConfigurationComponent": {
+        "type": "object",
+        "description": "Una pieza dentro de la configuración guardada.",
+        "required": [
+          "category",
+          "component",
+          "quantity"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component": {
+            "$ref": "#/components/schemas/ComponentSummary",
+            "description": "Datos públicos de la pieza tomados del catálogo."
+          },
+          "modules": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Módulos totales de RAM (unidades por módulos del kit); `null` en el\nresto de categorías o si la fuente no declara los módulos del kit."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Unidades de la pieza; para memoria, kits."
+          }
+        }
+      },
+      "ConfigurationSummary": {
+        "type": "object",
+        "description": "Resumen de la configuración.",
+        "required": [
+          "price_complete",
+          "missing_prices",
+          "consumption_complete",
+          "missing_consumption"
+        ],
+        "properties": {
+          "consumption_complete": {
+            "type": "boolean",
+            "description": "`true` si todas las CPU y GPU presentes declaran su consumo."
+          },
+          "estimated_consumption_w": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Consumo estimado de CPU y GPU con los datos del catálogo; `null` si no\nhay ninguna pieza de esas categorías con consumo declarado. El spec 2.5\ncompletará el cálculo con el resto de piezas y el margen."
+          },
+          "missing_consumption": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingComponent"
+            },
+            "description": "Piezas de CPU o GPU cuyo consumo no está declarado."
+          },
+          "missing_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingComponent"
+            },
+            "description": "Piezas sin precio de referencia."
+          },
+          "price_complete": {
+            "type": "boolean",
+            "description": "`true` si todas las piezas tienen precio de referencia."
+          },
+          "total_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Suma de precios conocidos; `null` si hay piezas pero ninguna tiene\nprecio. Las piezas sin precio no suman cero."
+          }
+        }
+      },
       "CoolerSpecs": {
         "type": "object",
         "description": "Especificaciones de un cooler.",
@@ -630,6 +1005,19 @@
             ],
             "format": "int32",
             "description": "Consumo típico en vatios."
+          }
+        }
+      },
+      "CreateConfiguration": {
+        "type": "object",
+        "description": "Cuerpo para guardar una configuración.",
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLineInput"
+            },
+            "description": "Piezas elegidas; puede ser parcial o vacía mientras se arma la PC."
           }
         }
       },
@@ -751,6 +1139,30 @@
             ],
             "format": "int32",
             "description": "Velocidad en MHz."
+          }
+        }
+      },
+      "MissingComponent": {
+        "type": "object",
+        "description": "Referencia a una pieza con un dato faltante.",
+        "required": [
+          "category",
+          "component_id",
+          "name"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
           }
         }
       },

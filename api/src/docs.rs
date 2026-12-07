@@ -22,7 +22,14 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         description = "Catálogo, configuraciones y compatibilidad. \
                        Los errores usan un cuerpo uniforme con código y mensaje en español."
     ),
-    paths(crate::health::health, crate::catalog::list, crate::catalog::detail),
+    paths(
+        crate::health::health,
+        crate::catalog::list,
+        crate::catalog::detail,
+        crate::configurations::create,
+        crate::configurations::detail,
+        crate::configurations::duplicate
+    ),
     components(schemas(
         crate::error::ErrorBody,
         crate::health::Health,
@@ -39,7 +46,13 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::catalog::CaseSpecs,
         crate::catalog::PsuSpecs,
         crate::catalog::CoolerSpecs,
-        crate::catalog::StorageSpecs
+        crate::catalog::StorageSpecs,
+        crate::configurations::CreateConfiguration,
+        crate::configurations::ComponentLineInput,
+        crate::configurations::Configuration,
+        crate::configurations::ConfigurationComponent,
+        crate::configurations::ConfigurationSummary,
+        crate::configurations::MissingComponent
     )),
     modifiers(&SinLicencia)
 )]
