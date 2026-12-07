@@ -1,13 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
+import { createApiClient } from '../api/client'
+import { resolveApiBaseUrl } from '../api/config'
 import { APP_NAME } from '../config'
-import { isApiConnected } from '../health'
 
 const fetchHealth = createServerFn({ method: 'GET' }).handler(async () => {
-  const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:8080'
   try {
-    const response = await fetch(`${apiUrl}/health`)
-    return { connected: response.ok && isApiConnected(await response.json()) }
+    const { data, error } = await createApiClient(resolveApiBaseUrl()).GET('/health')
+    return { connected: error === undefined && data?.status === 'ok' && data.database === 'ok' }
   } catch {
     return { connected: false }
   }
