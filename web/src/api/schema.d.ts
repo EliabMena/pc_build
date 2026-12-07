@@ -66,6 +66,17 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description La base de datos no está disponible */
             503: {
                 headers: {

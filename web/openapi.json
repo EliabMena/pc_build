@@ -24,6 +24,26 @@
               }
             }
           },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "503": {
             "description": "La base de datos no está disponible",
             "content": {
