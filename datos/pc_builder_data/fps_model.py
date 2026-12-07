@@ -40,7 +40,7 @@ DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = Path("modelo_fps.json")
 REPORT_PATH = Path("informes") / "2.6-modelo-fps.json"
 MODEL_SCHEMA = "2.6"
-MODEL_VERSION = "2.6.0"
+MODEL_VERSION = "2.6.1"
 
 GPU_SCORE_HINT = "blender_opendata"
 CPU_SCORE_BENCHMARK = "blender_opendata_cpu"
@@ -532,20 +532,27 @@ def _apply_measured_ranges(model: FpsModel) -> None:
     """Usa el rango medido con GPUs no vistas para las estimaciones.
 
     Los residuos por celda describen el ajuste, pero el error que importa
-    es el de una GPU nueva. Si la evaluación existe, sus cuantiles p10-p90
-    del cociente real/estimado fijan el rango publicado.
+    es el de una GPU nueva. El rango publicado se calibra solo con el
+    subconjunto de calibración; la cobertura se mide en el subconjunto de
+    evaluación, disjunto del anterior. Ninguno de los dos entra al
+    entrenamiento.
     """
 
     evaluation = model.evaluation
-    gpu_metrics = evaluation.get("gpu_model", {}) if evaluation else {}
+    calibration = evaluation.get("calibration", {}) if evaluation else {}
+    gpu_metrics = calibration.get("gpu_model", {})
     if gpu_metrics.get("n", 0):
         model.global_residual_p10 = float(gpu_metrics["ratio_p10"])
         model.global_residual_p90 = float(gpu_metrics["ratio_p90"])
-    cpu_metrics = evaluation.get("cpu_model", {}) if evaluation else {}
+    cpu_metrics = calibration.get("cpu_model", {})
     if cpu_metrics.get("n", 0):
         model.cpu_residual_p10 = float(cpu_metrics["ratio_p10"])
         model.cpu_residual_p90 = float(cpu_metrics["ratio_p90"])
-    extrapolation = evaluation.get("extrapolation", {}) if evaluation else {}
+    else:
+        model.cpu_residual_p10, model.cpu_residual_p90 = _fallback_cpu_residuals(
+            model.cells
+        )
+    extrapolation = calibration.get("extrapolation", {})
     if extrapolation.get("n", 0):
         model.extrapolation_residual_p10 = float(extrapolation["ratio_p10"])
         model.extrapolation_residual_p90 = float(extrapolation["ratio_p90"])
@@ -839,20 +846,20 @@ def _extrapolate(
     target = model.gpu_scores.get(gpu_id)
     if target is None or target.score <= 0 or model.global_gpu_slope <= 0:
         return None
-    neighbors: list[tuple[float, float]] = []
+    neighbors: list[tuple[float, float, int]] = []
     for (neighbor_id, n_game, n_res, n_quality), direct in model.direct.any_cpu.items():
         if (n_game, n_res, n_quality) != (game, resolution, quality):
             continue
         info = model.gpu_scores.get(neighbor_id)
         if info is None or info.score <= 0:
             continue
-        neighbors.append((info.score, direct.point))
+        neighbors.append((info.score, direct.point, neighbor_id))
     if not neighbors:
         return None
 
-    neighbor_score, neighbor_fps = min(
+    neighbor_score, neighbor_fps, neighbor_id = min(
         neighbors,
-        key=lambda item: (abs(math.log(target.score / item[0])), item[0]),
+        key=lambda item: (abs(math.log(target.score / item[0])), item[0], item[2]),
     )
     ratio = target.score / neighbor_score
     point = neighbor_fps * ratio**model.global_gpu_slope
@@ -952,7 +959,7 @@ def _evaluate(
         {record.gpu_id for record in observations if record.gpu_id in gpu_scores}
     )
     if len(ids) < 3:
-        return {"unseen_gpus": [], "gpu_model": _empty_metrics(), "cpu_model": _empty_metrics()}
+        return _empty_evaluation(holdout_every)
 
     unseen = [
         gpu_id
@@ -969,7 +976,12 @@ def _evaluate(
         if candidates:
             unseen[0] = candidates[0]
 
+    # Dos subconjuntos disjuntos: uno calibra el rango y el otro mide la
+    # cobertura. Ambos quedan fuera del entrenamiento.
+    calibration = unseen[0::2]
+    measured = unseen[1::2]
     unseen_set = set(unseen)
+
     train = [record for record in observations if record.gpu_id not in unseen_set]
     cells, _slope, p10, p90 = _fit_cells(
         train, gpu_scores, cpu_scores, min_gpus=min_gpus
@@ -986,45 +998,63 @@ def _evaluate(
     )
     full_direct = aggregate_direct(observations)
 
-    gpu_pairs: list[tuple[float, float, float, float]] = []
-    cpu_pairs: list[tuple[float, float, float, float]] = []
-    extrapolation_pairs: list[tuple[float, float, float, float]] = []
-    for gpu_id in unseen:
-        for (key_id, game, resolution, quality), direct in full_direct.any_cpu.items():
-            if key_id != gpu_id:
-                continue
-            verified = _verify_gpu_only(
-                train_model, gpu_id, game, resolution, quality, direct
-            )
-            if verified is None:
-                continue
-            actual, point, low, high, method = verified
-            target = (
-                extrapolation_pairs if method == "extrapolation" else gpu_pairs
-            )
-            target.append((actual, point, low, high))
-        for (key_id, cpu_id, game, resolution, quality), direct in full_direct.exact.items():
-            if key_id != gpu_id:
-                continue
-            cpu_score = cpu_scores.get(cpu_id)
-            cell = cells.get((game, resolution, quality))
-            if cpu_score is None or cell is None or cell.cpu is None:
-                continue
-            gpu_score = gpu_scores[gpu_id]
-            predicted = _cpu_model_estimate(
-                train_model,
-                cell,
-                gpu_score,
-                cpu_score,
-                game,
-                resolution,
-                quality,
-            )
-            if predicted is None:
-                continue
-            cpu_pairs.append(
-                (direct.point, predicted.point, predicted.fps_min, predicted.fps_max)
-            )
+    def collect(
+        gpu_ids: Sequence[int],
+    ) -> tuple[
+        list[tuple[float, float, float, float]],
+        list[tuple[float, float, float, float]],
+        list[tuple[float, float, float, float]],
+    ]:
+        gpu_pairs: list[tuple[float, float, float, float]] = []
+        cpu_pairs: list[tuple[float, float, float, float]] = []
+        extrapolation_pairs: list[tuple[float, float, float, float]] = []
+        for gpu_id in gpu_ids:
+            for (key_id, game, resolution, quality), direct in full_direct.any_cpu.items():
+                if key_id != gpu_id:
+                    continue
+                verified = _verify_gpu_only(
+                    train_model, gpu_id, game, resolution, quality, direct
+                )
+                if verified is None:
+                    continue
+                actual, point, low, high, method = verified
+                target = (
+                    extrapolation_pairs if method == "extrapolation" else gpu_pairs
+                )
+                target.append((actual, point, low, high))
+            for (key_id, cpu_id, game, resolution, quality), direct in full_direct.exact.items():
+                if key_id != gpu_id:
+                    continue
+                cpu_score = cpu_scores.get(cpu_id)
+                cell = cells.get((game, resolution, quality))
+                if cpu_score is None or cell is None or cell.cpu is None:
+                    continue
+                gpu_score = gpu_scores[gpu_id]
+                predicted = _cpu_model_estimate(
+                    train_model,
+                    cell,
+                    gpu_score,
+                    cpu_score,
+                    game,
+                    resolution,
+                    quality,
+                )
+                if predicted is None:
+                    continue
+                cpu_pairs.append(
+                    (direct.point, predicted.point, predicted.fps_min, predicted.fps_max)
+                )
+        return gpu_pairs, cpu_pairs, extrapolation_pairs
+
+    calib_gpu, calib_cpu, calib_extrapolation = collect(calibration)
+    eval_gpu, eval_cpu, eval_extrapolation = collect(measured)
+
+    cpu_p10, cpu_p90 = _fallback_cpu_residuals(cells)
+    gpu_factors = _calibration_factors(calib_gpu, p10, p90)
+    cpu_factors = _calibration_factors(calib_cpu, cpu_p10, cpu_p90)
+    extrapolation_factors = _calibration_factors(
+        calib_extrapolation, p10, p90
+    )
 
     return {
         "unseen_gpus": [
@@ -1032,6 +1062,9 @@ def _evaluate(
                 "component_id": gpu_id,
                 "name": gpu_scores[gpu_id].name,
                 "score": _round(gpu_scores[gpu_id].score),
+                "role": (
+                    "calibration" if gpu_id in calibration else "evaluation"
+                ),
             }
             for gpu_id in unseen
         ],
@@ -1039,14 +1072,66 @@ def _evaluate(
             "every": holdout_every,
             "train_gpus": len({record.gpu_id for record in train}),
             "unseen_count": len(unseen),
+            "calibration_count": len(calibration),
+            "evaluation_count": len(measured),
+            "calibration_gpu_ids": list(calibration),
+            "evaluation_gpu_ids": list(measured),
         },
-        "gpu_model": _metrics(gpu_pairs),
-        "cpu_model": _metrics(cpu_pairs),
-        "extrapolation": _metrics(extrapolation_pairs),
+        "calibration": {
+            "gpu_model": gpu_factors,
+            "cpu_model": cpu_factors,
+            "extrapolation": extrapolation_factors,
+        },
+        "gpu_model": _error_metrics(eval_gpu, gpu_factors),
+        "cpu_model": _error_metrics(eval_cpu, cpu_factors),
+        "extrapolation": _error_metrics(eval_extrapolation, extrapolation_factors),
         "notes": [
             "Las GPUs de `unseen_gpus` se excluyen por completo del "
-            "entrenamiento; el error se mide contra sus datos directos.",
-            "El modelo se reajusta con todas las GPUs después de medir.",
+            "entrenamiento: no aportan a ninguna celda ni pendiente.",
+            "El rango p10-p90 se calibra solo con las GPUs de "
+            "`role=calibration`; la cobertura y el MAPE se miden en las GPUs "
+            "disjuntas de `role=evaluation`.",
+            "La cobertura es fuera de muestra respecto de entrenamiento y "
+            "calibración, pero no es una muestra externa: es un holdout del "
+            "mismo dataset.",
+            "El modelo publicado se reajusta con todas las GPUs después de "
+            "medir; la cobertura reportada corresponde al modelo entrenado "
+            "sin las GPUs apartadas.",
+        ],
+    }
+
+
+def _empty_evaluation(holdout_every: int) -> dict[str, Any]:
+    def factors() -> dict[str, Any]:
+        return {
+            "n": 0,
+            "ratio_p10": 1.0,
+            "ratio_p90": 1.0,
+            "source": "training_residuals",
+        }
+
+    return {
+        "unseen_gpus": [],
+        "holdout": {
+            "every": holdout_every,
+            "train_gpus": 0,
+            "unseen_count": 0,
+            "calibration_count": 0,
+            "evaluation_count": 0,
+            "calibration_gpu_ids": [],
+            "evaluation_gpu_ids": [],
+        },
+        "calibration": {
+            "gpu_model": factors(),
+            "cpu_model": factors(),
+            "extrapolation": factors(),
+        },
+        "gpu_model": _error_metrics([], factors()),
+        "cpu_model": _error_metrics([], factors()),
+        "extrapolation": _error_metrics([], factors()),
+        "notes": [
+            "No se pudieron apartar GPUs: el rango queda con los residuos "
+            "de entrenamiento y no se reporta cobertura independiente.",
         ],
     }
 
@@ -1084,36 +1169,76 @@ def _verify_gpu_only(
     return None
 
 
-def _empty_metrics() -> dict[str, float | int]:
-    return {
-        "n": 0,
-        "mape": 0.0,
-        "median_ape": 0.0,
-        "p90_ape": 0.0,
-        "within_range": 0.0,
-        "ratio_p10": 1.0,
-        "ratio_p90": 1.0,
-    }
+def _fallback_cpu_residuals(
+    cells: Mapping[Cell, CellModel],
+) -> tuple[float, float]:
+    """Residuos CPU de entrenamiento si no hay GPUs de calibración con CPU."""
+
+    lows = [
+        cell.cpu.residual_p10
+        for cell in cells.values()
+        if cell.cpu is not None
+    ]
+    highs = [
+        cell.cpu.residual_p90
+        for cell in cells.values()
+        if cell.cpu is not None
+    ]
+    if not lows:
+        return 1.0, 1.0
+    return percentile(lows, 0.5), percentile(highs, 0.5)
 
 
-def _metrics(
+def _calibration_factors(
     pairs: Sequence[tuple[float, float, float, float]],
-) -> dict[str, float | int]:
-    if not pairs:
-        return _empty_metrics()
+    fallback_p10: float,
+    fallback_p90: float,
+) -> dict[str, Any]:
+    """Factores de rango p10-p90 a partir de GPUs de calibración."""
+
     usable = [
         (actual, point)
         for actual, point, _low, _high in pairs
         if actual > 0 and point > 0
     ]
     if not usable:
-        return _empty_metrics()
+        return {
+            "n": 0,
+            "ratio_p10": _round(min(fallback_p10, 1.0), 4),
+            "ratio_p90": _round(max(fallback_p90, 1.0), 4),
+            "source": "training_residuals",
+        }
+    ratios = [actual / point for actual, point in usable]
+    return {
+        "n": len(usable),
+        "ratio_p10": _round(min(percentile(ratios, 0.10), 1.0), 4),
+        "ratio_p90": _round(max(percentile(ratios, 0.90), 1.0), 4),
+        "source": "calibration_gpus",
+    }
+
+
+def _error_metrics(
+    pairs: Sequence[tuple[float, float, float, float]],
+    factors: Mapping[str, Any],
+) -> dict[str, Any]:
+    usable = [
+        (actual, point)
+        for actual, point, _low, _high in pairs
+        if actual > 0 and point > 0
+    ]
+    if not usable:
+        return {
+            "n": 0,
+            "mape": 0.0,
+            "median_ape": 0.0,
+            "p90_ape": 0.0,
+            "within_range": None,
+            "coverage_out_of_sample": False,
+        }
     apes = [abs(actual - point) / actual for actual, point in usable]
     ratios = [actual / point for actual, point in usable]
-    p10 = percentile(ratios, 0.10)
-    p90 = percentile(ratios, 0.90)
-    lower_factor = min(p10, 1.0)
-    upper_factor = max(p90, 1.0)
+    lower_factor = float(factors["ratio_p10"])
+    upper_factor = float(factors["ratio_p90"])
     within = sum(
         1
         for actual, point in usable
@@ -1125,8 +1250,9 @@ def _metrics(
         "median_ape": _round(percentile(apes, 0.5), 4),
         "p90_ape": _round(percentile(apes, 0.90), 4),
         "within_range": _round(within / len(usable), 4),
-        "ratio_p10": _round(lower_factor, 4),
-        "ratio_p90": _round(upper_factor, 4),
+        "coverage_out_of_sample": factors["source"] == "calibration_gpus",
+        "observed_ratio_p10": _round(percentile(ratios, 0.10), 4),
+        "observed_ratio_p90": _round(percentile(ratios, 0.90), 4),
     }
 
 
@@ -1142,10 +1268,26 @@ def _weighted_slope(cells: Mapping[Cell, CellModel]) -> float:
 # --- Publicación -----------------------------------------------------------
 
 
+def _contract() -> dict[str, Any]:
+    """Contrato del artefacto; la API aún no tiene cargador (spec 2.7)."""
+
+    return {
+        "consumer": "API Rust",
+        "api_loader": "pendiente (2.7)",
+        "direct_data": "fps_benchmarks (spec 1.6)",
+        "format": "JSON, celdas como lista de objetos",
+        "requires": [
+            "ruta del archivo configurable por variable de entorno",
+            "consulta a fps_benchmarks para el dato directo",
+            "la web no calcula FPS: solo muestra la respuesta de la API",
+        ],
+    }
+
+
 def model_to_dict(model: FpsModel) -> dict[str, Any]:
     """Parámetros publicables; los datos directos viven en la base (1.6)."""
 
-    cells: dict[str, Any] = {}
+    cells: list[dict[str, Any]] = []
     for cell in sorted(model.cells.values(), key=lambda item: item.key):
         payload: dict[str, Any] = {
             "game": cell.game,
@@ -1180,11 +1322,12 @@ def model_to_dict(model: FpsModel) -> dict[str, Any]:
                 "residual_p10": _round(cpu.residual_p10),
                 "residual_p90": _round(cpu.residual_p90),
             }
-        cells["|".join(cell.key)] = payload
+        cells.append(payload)
 
     return {
         "schema": MODEL_SCHEMA,
         "version": MODEL_VERSION,
+        "contract": _contract(),
         "global": {
             "gpu_slope": _round(model.global_gpu_slope),
             "residual_p10": _round(model.global_residual_p10),
@@ -1258,7 +1401,10 @@ def model_from_dict(payload: Mapping[str, Any]) -> FpsModel:
         raise ValueError(f"modelo de FPS con schema distinto: {payload.get('schema')}")
     global_payload = payload.get("global", {})
     cells: dict[Cell, CellModel] = {}
-    for key, item in payload.get("cells", {}).items():
+    raw_cells = payload.get("cells", [])
+    if isinstance(raw_cells, Mapping):
+        raw_cells = list(raw_cells.values())
+    for item in raw_cells:
         cpu = item.get("cpu")
         cell = CellModel(
             game=item["game"],
@@ -1355,9 +1501,17 @@ def build_report(model: FpsModel) -> dict[str, Any]:
             ],
             "range": (
                 "Dato directo: mínimo y máximo observados. Modelo: cociente "
-                "real/estimado p10-p90 medido con GPUs no vistas. "
-                "Extrapolación: el mismo criterio sobre las extrapolaciones "
-                "medidas."
+                "real/estimado p10-p90 calibrado con las GPUs de calibración "
+                "(no vistas al entrenar). La cobertura se mide en las GPUs de "
+                "evaluación, disjuntas de las de calibración y del "
+                "entrenamiento. Extrapolación: el mismo criterio sobre las "
+                "extrapolaciones medidas."
+            ),
+            "evaluation": (
+                "Holdout por GPU en dos subconjuntos disjuntos: calibración "
+                "fija p10-p90 y evaluación mide MAPE y cobertura. Ninguno "
+                "entra al entrenamiento. La cobertura no es una muestra "
+                "externa: es un holdout del mismo dataset."
             ),
             "model": (
                 "Los puntajes de rendimiento de 1.6 son la variable del "
@@ -1371,15 +1525,21 @@ def build_report(model: FpsModel) -> dict[str, Any]:
                 f"{BOTTLENECK_TIE_MARGIN:.2f} y piso {BOTTLENECK_FLOOR:.2f}."
             ),
         },
+        "contract": _contract(),
         "totals": totals,
         "evaluation": model.evaluation,
         "artifacts": {"model": str(MODEL_PATH)},
         "notes": [
             "Los puntajes de Blender son orientativos (miden render, no juegos); "
             "el error real se documenta con las GPUs apartadas.",
+            "La cobertura reportada no es una muestra independiente externa: "
+            "es la cuota de GPUs de evaluación dentro del rango calibrado con "
+            "otras GPUs del mismo dataset.",
             "Ningún FPS se completa a mano: si falta puntaje o dato directo, "
             "la respuesta es 'sin datos suficientes'.",
             "El proceso se re-ejecuta con los datos ya cargados por 1.6.",
+            "El archivo de modelo es JSON válido y estable, pero la API aún "
+            "no tiene cargador ni ruta configurada: eso queda para 2.7.",
         ],
     }
 

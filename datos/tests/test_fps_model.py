@@ -165,6 +165,94 @@ def test_extrapolacion_desde_gpu_similar_es_confianza_baja() -> None:
     assert result.fps_min <= result.point <= result.fps_max
 
 
+def test_extrapolacion_registra_el_vecino_elegido() -> None:
+    """El detalle debe nombrar al vecino usado, no al último recorrido."""
+
+    observations = [
+        observation(gpu_id, 10 * math.sqrt(gpu_id)) for gpu_id in range(1, 7)
+    ]
+    observations += [
+        observation(11, 5.0, game="Otro"),
+        observation(12, 12.0, game="Otro"),
+        observation(13, 30.0, game="Otro"),
+    ]
+    scores = gpu_scores(6)
+    scores[11] = score(11, 10.0)
+    scores[12] = score(12, 20.0)
+    scores[13] = score(13, 50.0)
+    scores[99] = score(99, 12.0)  # el más cercano por puntaje es la GPU 11
+    model = build_model(observations, scores, {})
+
+    result = estimate(model, 99, None, "Otro", RES, QUALITY)
+
+    assert result.method == "extrapolation"
+    assert result.detail["neighbor_gpu_id"] == 11
+    assert result.detail["neighbor_score"] == pytest.approx(10.0)
+    assert result.detail["neighbor_fps"] == pytest.approx(5.0)
+    assert result.point == pytest.approx(5 * (12 / 10) ** model.global_gpu_slope)
+
+
+def test_evaluacion_separa_calibracion_y_evaluacion_sin_fuga() -> None:
+    observations = [
+        observation(gpu_id, 10 * math.sqrt(gpu_id)) for gpu_id in range(1, 21)
+    ]
+    model = build_model(observations, gpu_scores(20), {})
+
+    evaluation = model.evaluation
+    roles = {
+        item["component_id"]: item["role"] for item in evaluation["unseen_gpus"]
+    }
+    calibration = {gpu_id for gpu_id, role in roles.items() if role == "calibration"}
+    measured = {gpu_id for gpu_id, role in roles.items() if role == "evaluation"}
+
+    assert calibration
+    assert measured
+    assert calibration.isdisjoint(measured)
+    assert len(calibration) + len(measured) == evaluation["holdout"]["unseen_count"]
+    assert evaluation["holdout"]["calibration_count"] == len(calibration)
+    assert evaluation["holdout"]["evaluation_count"] == len(measured)
+    assert evaluation["calibration"]["gpu_model"]["n"] > 0
+    assert evaluation["calibration"]["gpu_model"]["source"] == "calibration_gpus"
+    assert evaluation["gpu_model"]["coverage_out_of_sample"] is True
+    assert 0 <= evaluation["gpu_model"]["within_range"] <= 1
+
+
+def test_mutar_gpu_de_evaluacion_no_cambia_entrenamiento_ni_calibracion() -> None:
+    base = [
+        observation(gpu_id, 10 * math.sqrt(gpu_id)) for gpu_id in range(1, 21)
+    ]
+    model = build_model(base, gpu_scores(20), {})
+    evaluated = [
+        item["component_id"]
+        for item in model.evaluation["unseen_gpus"]
+        if item["role"] == "evaluation"
+    ]
+    assert evaluated
+
+    # Si una GPU de evaluación entrara al entrenamiento o a la calibración,
+    # su FPS extremo arrastraría la predicción y el MAPE bajaría.
+    mutated = [
+        observation(item.gpu_id, 1000.0 if item.gpu_id in evaluated else item.point)
+        for item in base
+    ]
+    other = build_model(mutated, gpu_scores(20), {})
+
+    assert model.evaluation["gpu_model"]["mape"] < 0.05
+    assert other.evaluation["gpu_model"]["mape"] > 0.9
+    assert other.evaluation["calibration"] == model.evaluation["calibration"]
+    assert (
+        other.evaluation["holdout"]["calibration_gpu_ids"]
+        == model.evaluation["holdout"]["calibration_gpu_ids"]
+    )
+    assert (
+        other.evaluation["holdout"]["train_gpus"]
+        == model.evaluation["holdout"]["train_gpus"]
+    )
+    assert set(evaluated).isdisjoint(
+        other.evaluation["holdout"]["calibration_gpu_ids"]
+    )
+
+
 def test_sin_datos_suficientes_no_inventa_fps() -> None:
     model = build_model([observation(1, 60)], {}, {}, evaluate=False)
 
@@ -351,15 +439,28 @@ def test_cobertura_real_del_modelo(published: dict[str, Any]) -> None:
 
 def test_error_medido_con_gpus_no_vistas(published: dict[str, Any]) -> None:
     evaluation = published["report"]["evaluation"]
+    holdout = evaluation["holdout"]
 
     assert evaluation["unseen_gpus"]
     assert len(evaluation["unseen_gpus"]) >= 5
+    assert holdout["calibration_count"] > 0
+    assert holdout["evaluation_count"] > 0
+    assert holdout["calibration_gpu_ids"]
+    assert holdout["evaluation_gpu_ids"]
+    assert set(holdout["calibration_gpu_ids"]).isdisjoint(
+        holdout["evaluation_gpu_ids"]
+    )
     gpu_model = evaluation["gpu_model"]
     assert gpu_model["n"] > 0
     assert 0 <= gpu_model["mape"] < 1
+    assert gpu_model["coverage_out_of_sample"] is True
     assert 0 <= gpu_model["within_range"] <= 1
+    calibration = evaluation["calibration"]["gpu_model"]
+    assert calibration["source"] == "calibration_gpus"
+    assert calibration["n"] > 0
     assert evaluation["cpu_model"]["n"] > 0
     assert 0 <= evaluation["cpu_model"]["mape"] < 1
+    assert evaluation["cpu_model"]["coverage_out_of_sample"] is True
 
 
 def test_informe_publicado_esta_actualizado(published: dict[str, Any]) -> None:
@@ -368,6 +469,54 @@ def test_informe_publicado_esta_actualizado(published: dict[str, Any]) -> None:
 
     assert stored_report == published["report"]
     assert stored_model == model_to_dict(published["first"])
+
+
+def test_artefacto_publicado_es_consumible_por_la_api(
+    published: dict[str, Any],
+) -> None:
+    payload = json.loads((ROOT / MODEL_PATH).read_text(encoding="utf-8"))
+
+    assert payload["schema"] == "2.6"
+    assert payload["version"]
+    assert isinstance(payload["cells"], list) and payload["cells"]
+    assert payload["totals"]["modeled_cells"] == len(payload["cells"])
+
+    for cell in payload["cells"]:
+        assert {"game", "resolution", "quality", "gpu", "cpu"} <= cell.keys()
+        assert cell["game"] and cell["resolution"] and cell["quality"]
+        gpu = cell["gpu"]
+        assert gpu["slope"] > 0
+        assert gpu["score_min"] <= gpu["score_max"]
+        assert 0 < gpu["residual_p10"] <= 1 <= gpu["residual_p90"]
+        assert all(math.isfinite(float(value)) for value in gpu.values())
+        if cell["cpu"] is not None:
+            cpu = cell["cpu"]
+            assert cpu["gpu_slope"] > 0 and cpu["cpu_slope"] > 0
+            assert cpu["gpu_score_min"] <= cpu["gpu_score_max"]
+            assert cpu["cpu_score_min"] <= cpu["cpu_score_max"]
+            assert 0 < cpu["residual_p10"] <= 1 <= cpu["residual_p90"]
+            assert all(math.isfinite(float(value)) for value in cpu.values())
+
+    global_payload = payload["global"]
+    assert 0 < global_payload["residual_p10"] <= 1 <= global_payload["residual_p90"]
+    assert 0 < global_payload["cpu_residual_p10"] <= 1 <= global_payload["cpu_residual_p90"]
+    assert (
+        0
+        < global_payload["extrapolation_residual_p10"]
+        <= 1
+        <= global_payload["extrapolation_residual_p90"]
+    )
+    assert global_payload["gpu_slope"] > 0
+
+    for kind in ("gpu", "cpu"):
+        entries = payload["scores"][kind]
+        assert entries
+        for entry in entries:
+            assert {"component_id", "name", "score", "benchmark"} <= entry.keys()
+            assert float(entry["score"]) > 0
+
+    assert "any_cpu" not in json.dumps(payload)
+    assert payload["contract"]["api_loader"] == "pendiente (2.7)"
 
 
 def test_dato_directo_tiene_prioridad(published: dict[str, Any]) -> None:
