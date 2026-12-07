@@ -44,4 +44,39 @@ describe('cliente tipado de la API', () => {
     expect(data).toBeUndefined()
     expect(error).toEqual({ status: 'degraded', database: 'error' })
   })
+
+  it('aborta la petición si la API no responde dentro del límite', async () => {
+    let signalRecibida: AbortSignal | undefined
+    const cliente = createApiClient('https://api.ejemplo.test', {
+      timeoutMs: 20,
+      fetch: (peticion) => {
+        signalRecibida = peticion.signal
+        return new Promise<Response>((_, rechazar) => {
+          peticion.signal.addEventListener('abort', () => rechazar(peticion.signal.reason))
+        })
+      },
+    })
+
+    await expect(cliente.GET('/health')).rejects.toBeDefined()
+    expect(signalRecibida?.aborted).toBe(true)
+  })
+
+  it('conserva la señal del llamador junto al límite de tiempo', async () => {
+    const control = new AbortController()
+    let signalRecibida: AbortSignal | undefined
+    const cliente = createApiClient('https://api.ejemplo.test', {
+      timeoutMs: 5000,
+      fetch: (peticion) => {
+        signalRecibida = peticion.signal
+        return Promise.resolve(Response.json({ status: 'ok', database: 'ok' }))
+      },
+    })
+
+    await cliente.GET('/health', { signal: control.signal })
+
+    expect(signalRecibida).toBeDefined()
+    expect(signalRecibida?.aborted).toBe(false)
+    control.abort()
+    expect(signalRecibida?.aborted).toBe(true)
+  })
 })

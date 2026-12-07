@@ -85,4 +85,14 @@ describe('escritura idempotente', () => {
     expect(await writeIfChanged(archivo, 'uno')).toBe(false)
     expect(await writeIfChanged(archivo, 'dos')).toBe(true)
   })
+
+  it('no reescribe si solo cambian los saltos de línea (CRLF en Windows)', async () => {
+    const carpeta = await mkdtemp(join(tmpdir(), 'pc-builder-contract-'))
+    temporales.push(carpeta)
+    const archivo = join(carpeta, 'archivo.txt')
+    await Bun.write(archivo, 'uno\r\ndos\r\n')
+
+    expect(await writeIfChanged(archivo, 'uno\ndos\n')).toBe(false)
+    expect(await Bun.file(archivo).text()).toBe('uno\r\ndos\r\n')
+  })
 })

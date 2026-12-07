@@ -87,11 +87,23 @@ export function parseContractLock(texto: string): ContractLock | null {
   }
 }
 
+/**
+ * Unifica los saltos de línea a `\n`.
+ *
+ * Git puede dejar el árbol de trabajo en Windows con CRLF (`core.autocrlf`),
+ * aunque el repositorio guarde LF. Comparar el texto normalizado evita que la
+ * comprobación de tipos falle solo por el sistema operativo.
+ */
+export function normalizeNewlines(texto: string): string {
+  return texto.replace(/\r\n?/g, '\n')
+}
+
 /** Escribe un archivo solo si cambia el contenido. Devuelve si cambió. */
 export async function writeIfChanged(ruta: string, contenido: string): Promise<boolean> {
   const archivo = Bun.file(ruta)
   if (await archivo.exists()) {
-    if ((await archivo.text()) === contenido) {
+    // El contenido generado siempre usa LF; un archivo con CRLF equivale a él.
+    if (normalizeNewlines(await archivo.text()) === normalizeNewlines(contenido)) {
       return false
     }
   }

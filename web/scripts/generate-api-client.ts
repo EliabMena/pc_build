@@ -29,6 +29,7 @@ import {
   contractDigest,
   contractPath,
   lockPath,
+  normalizeNewlines,
   parseContractLock,
   serializeContractLock,
   typesPath,
@@ -155,11 +156,17 @@ export interface OpcionesComprobacionLocal {
 /**
  * Comprueba que los tipos generados y la huella corresponden al contrato
  * versionado. Devuelve los errores encontrados (vacío si todo está al día).
+ *
+ * Los tipos se comparan con los saltos de línea normalizados: en Windows el
+ * árbol de trabajo puede tener CRLF sin que el contenido generado cambie.
  */
 export async function checkLocal(opciones: OpcionesComprobacionLocal): Promise<string[]> {
   const errores: string[] = []
 
-  if (opciones.typesActuales !== (await generateTypes(opciones.versioned))) {
+  if (
+    normalizeNewlines(opciones.typesActuales) !==
+    normalizeNewlines(await generateTypes(opciones.versioned))
+  ) {
     errores.push(
       'src/api/schema.d.ts no coincide con el contrato versionado: ejecuta bun run gen:api',
     )

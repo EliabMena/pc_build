@@ -9,7 +9,7 @@ import {
   openapiUrlFromEnv,
   regenerate,
 } from './generate-api-client'
-import { contractDigest, contractPath, parseContractLock, typesPath } from '../src/api/contract'
+import { contractDigest, contractPath, normalizeNewlines, parseContractLock, typesPath } from '../src/api/contract'
 
 const contratoMinimo = {
   openapi: '3.1.0',
@@ -89,7 +89,21 @@ describe('generación de tipos', () => {
 
   it('los tipos versionados coinciden con el contrato versionado', async () => {
     const contrato: unknown = JSON.parse(await Bun.file(contractPath).text())
-    expect(await Bun.file(typesPath).text()).toBe(await generateTypes(contrato))
+    const tipos = await Bun.file(typesPath).text()
+    expect(normalizeNewlines(tipos)).toBe(normalizeNewlines(await generateTypes(contrato)))
+  })
+
+  it('acepta tipos con CRLF en Windows si el contenido coincide', async () => {
+    const contrato: Record<string, unknown> = JSON.parse(await Bun.file(contractPath).text())
+    const conCrlf = (await generateTypes(contrato)).replace(/\n/g, '\r\n')
+
+    const errores = await checkLocal({
+      versioned: contrato,
+      typesActuales: conCrlf,
+      lock: { contract: 'openapi.json', digest: await contractDigest(contrato) },
+    })
+
+    expect(errores).toEqual([])
   })
 })
 
