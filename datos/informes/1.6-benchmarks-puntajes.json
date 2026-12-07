@@ -972,7 +972,7 @@
     "approved": true,
     "steam_terms_accepted": true,
     "games": 43,
-    "note": "43 juegos aprobados. Steam appdetails autorizado solo para estos appids; 1 petición cada 2 s; respuestas crudas fuera de Git."
+    "note": "43 juegos aprobados. La autorización cubre solo estas identidades; quitar juegos que fallen está permitido, añadir o sustituir exige aprobación nueva. Steam appdetails solo para estos appids."
   },
   "notes": [
     "FPS de fps-openml: una fila del Parquet es una medición puntual; se guarda con mínimo = máximo. Esta versión no trae rangos de 10 FPS (los valores tienen un decimal).",

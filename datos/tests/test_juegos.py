@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import urllib.error
 from pathlib import Path
@@ -18,8 +19,10 @@ from pc_builder_data.juegos import (
     build_proposal,
     download_requirements,
     fetch_with_retry,
+    is_approved,
     load_proposal,
     normalize_name,
+    authorized_games,
     source_snapshot,
     steam_search,
     validate_proposal,
@@ -69,6 +72,7 @@ def proposal(games: int = 30, *, approved: bool = False) -> dict[str, Any]:
             "approved_by": "usuario" if approved else None,
             "approved_at": "2026-12-07" if approved else None,
             "steam_terms_accepted": approved,
+            "authorized_games": authorized_games(entries) if approved else [],
         },
         "games": entries,
     }
@@ -92,6 +96,29 @@ def write_fuentes(root: Path, sources: dict[str, dict[str, Any]]) -> None:
             ensure_ascii=False,
         ),
         encoding="utf-8",
+    )
+
+
+def write_default_fuentes(root: Path) -> None:
+    write_fuentes(
+        root,
+        {
+            "fps-openml": {
+                "license": "CC BY",
+                "license_verification": "verified",
+                "license_obligations": ["citar al autor"],
+                "approved_for_load": True,
+                "state": "congelada",
+            },
+            "fps-gpucheck": {
+                "license": "CC0 (declarada en Kaggle); términos sin verificar",
+                "license_verification": "unverified",
+                "license_obligations": ["uso solo académico, no comercial"],
+                "approved_for_load": True,
+                "state": "aprobada_academico",
+                "license_observed": "CC0: Public Domain",
+            },
+        },
     )
 
 
@@ -310,6 +337,8 @@ def test_propuesta_recalcula_puntos_sin_red(tmp_path: Path, monkeypatch: Any) ->
 def test_sources_de_juegos_copian_fuentes_json() -> None:
     proposal = load_proposal(ROOT)
     assert proposal["sources"] == source_snapshot(ROOT)
+    assert is_approved(proposal) is True
+    assert len(proposal["approval"]["authorized_games"]) == 43
     gpucheck = proposal["sources"]["fps-gpucheck"]
     assert gpucheck["approved_for_load"] is True
     assert gpucheck["state"] == "aprobada_academico"
@@ -317,6 +346,112 @@ def test_sources_de_juegos_copian_fuentes_json() -> None:
     assert gpucheck["license_verification"] == "unverified"
     assert "académico" in " ".join(gpucheck["license_obligations"])
     assert gpucheck["cita_informe"].startswith("Dataset de Kaggle")
+
+
+def test_lista_identica_conserva_aprobacion(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    write_default_fuentes(tmp_path)
+    write_proposal(tmp_path, proposal(30, approved=True))
+    monkeypatch.setattr(
+        juegos,
+        "game_points",
+        lambda _root: {"fps-openml": {"juego": 10}, "fps-gpucheck": {}},
+    )
+    payload = build_proposal(tmp_path, search=None)
+    assert payload["status"] == "aprobada"
+    assert payload["approval"]["games_approved"] is True
+    assert len(payload["approval"]["authorized_games"]) == 30
+
+
+def test_agregar_juego_invalida_aprobacion(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    write_default_fuentes(tmp_path)
+    write_proposal(tmp_path, proposal(30, approved=True))
+    monkeypatch.setattr(
+        juegos,
+        "game_points",
+        lambda _root: {"fps-openml": {"juego": 10, "nuevo": 5}, "fps-gpucheck": {}},
+    )
+
+    def search(term: str) -> dict[str, Any] | None:
+        if term != "nuevo":
+            return None
+        return {
+            "steam_app_id": 9999,
+            "steam_name": "Juego Nuevo",
+            "app_id_confirmed": True,
+            "app_id_score": 1.0,
+            "app_id_source": "https://store.steampowered.com/app/9999/",
+        }
+
+    payload = build_proposal(tmp_path, search=search)
+    assert payload["status"] == "propuesta_pendiente_aprobacion"
+    assert payload["approval"]["games_approved"] is False
+    assert 9999 in [game["steam_app_id"] for game in payload["games"]]
+
+
+def test_sustituir_appid_invalida_aprobacion(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    write_default_fuentes(tmp_path)
+    approved = proposal(1, approved=True)
+    changed = copy.deepcopy(approved)
+    changed["games"][0]["steam_app_id"] = 2000
+    write_proposal(tmp_path, changed)
+    monkeypatch.setattr(
+        juegos,
+        "game_points",
+        lambda _root: {"fps-openml": {"juego": 10}, "fps-gpucheck": {}},
+    )
+    payload = build_proposal(tmp_path, search=None)
+    assert payload["status"] == "propuesta_pendiente_aprobacion"
+    assert payload["approval"]["games_approved"] is False
+
+
+def test_quitar_juego_conserva_aprobacion_y_estrecha_autorizacion(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    write_default_fuentes(tmp_path)
+    full = proposal(30, approved=True)
+    trimmed = copy.deepcopy(full)
+    trimmed["games"] = trimmed["games"][:-1]
+    write_proposal(tmp_path, trimmed)
+    monkeypatch.setattr(
+        juegos,
+        "game_points",
+        lambda _root: {"fps-openml": {"juego": 10}, "fps-gpucheck": {}},
+    )
+    payload = build_proposal(tmp_path, search=None)
+    assert payload["status"] == "aprobada"
+    assert len(payload["games"]) == 29
+    assert len(payload["approval"]["authorized_games"]) == 29
+
+
+def test_lista_editada_no_se_descarga(tmp_path: Path) -> None:
+    payload = proposal(30, approved=True)
+    payload["games"].append(
+        {
+            "name": "Juego no autorizado",
+            "steam_name": "Juego no autorizado",
+            "steam_app_id": 9999,
+            "app_id_confirmed": True,
+            "app_id_source": "https://store.steampowered.com/app/9999/",
+            "benchmark_names": {"fps-openml": ["juego"]},
+        }
+    )
+    write_proposal(tmp_path, payload)
+    assert is_approved(payload) is False
+    called: list[str] = []
+
+    def fetch(url: str) -> bytes:
+        called.append(url)
+        return b""
+
+    with pytest.raises(ProposalNotApproved, match="no está aprobada"):
+        download_requirements(tmp_path, fetch=fetch)
+    assert called == []
 
 
 def test_confirmacion_rechaza_dlc_nombre_incorrecto_y_sin_requisitos() -> None:
@@ -352,3 +487,4 @@ def test_juego_que_falla_se_quita_de_la_lista(
     remaining = [game["steam_app_id"] for game in payload["games"]]
     assert 1001 not in remaining
     assert len(remaining) == 30
+    assert len(payload["approval"]["authorized_games"]) == 30

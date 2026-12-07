@@ -19,6 +19,8 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import copy
+import hashlib
 import json
 import os
 import re
@@ -105,13 +107,94 @@ def load_proposal(root: Path = DEFAULT_ROOT) -> dict[str, Any]:
     return _read_json(path)
 
 
-def is_approved(proposal: Mapping[str, Any]) -> bool:
-    approval = proposal.get("approval")
-    return (
-        proposal.get("status") == STATUS_APPROVED
-        and isinstance(approval, dict)
-        and approval.get("games_approved") is True
+def game_identity(game: Mapping[str, Any]) -> str:
+    """Huella estable de la identidad autorizada de un juego.
+
+    Incluye appid, nombre y nombres de origen que alimentan sus FPS. No
+    incluye campos derivados (puntos), evidencias ni fechas: un cambio de
+    identidad o appid debe invalidar la aprobación.
+    """
+
+    payload = {
+        "steam_app_id": int(game.get("steam_app_id") or 0),
+        "name": str(game.get("name") or "").strip(),
+        "steam_name": str(game.get("steam_name") or "").strip(),
+        "benchmark_names": {
+            str(source): sorted(str(name) for name in names or [])
+            for source, names in sorted(
+                (game.get("benchmark_names") or {}).items()
+            )
+        },
+    }
+    canonical = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
     )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def authorized_games(
+    games: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Registro revisable de las identidades que el usuario aprobó."""
+
+    return [
+        {
+            "steam_app_id": int(game["steam_app_id"]),
+            "name": str(game.get("name") or ""),
+            "digest": game_identity(game),
+        }
+        for game in sorted(games, key=lambda item: int(item["steam_app_id"]))
+    ]
+
+
+def _authorized_digests(approval: Mapping[str, Any]) -> set[str]:
+    return {
+        str(item.get("digest"))
+        for item in approval.get("authorized_games") or []
+        if isinstance(item, dict) and item.get("digest")
+    }
+
+
+def is_approved(proposal: Mapping[str, Any]) -> bool:
+    """Aprobación válida solo para identidades incluidas en la autorización.
+
+    La autorización cubre un conjunto de juegos; quitar juegos sigue siendo
+    válido (el usuario permitió descartar los que fallen), pero añadir o
+    sustituir identidades exige una aprobación nueva.
+    """
+
+    approval = proposal.get("approval")
+    if (
+        proposal.get("status") != STATUS_APPROVED
+        or not isinstance(approval, dict)
+        or approval.get("games_approved") is not True
+    ):
+        return False
+    authorized = _authorized_digests(approval)
+    games = proposal.get("games") or []
+    if not authorized or not games:
+        return False
+    return all(
+        isinstance(game, dict) and game_identity(game) in authorized
+        for game in games
+    )
+
+
+def _pending_approval(notes: str | None = None) -> dict[str, Any]:
+    return {
+        "games_approved": False,
+        "approved_by": None,
+        "approved_at": None,
+        "steam_terms_accepted": False,
+        "notes": notes
+        or (
+            "Pendiente de aprobación explícita del usuario. Sin ella no se "
+            "descargan requisitos ni se cargan fuentes sin verificar."
+        ),
+    }
 
 
 def terms_accepted(proposal: Mapping[str, Any]) -> bool:
@@ -379,21 +462,7 @@ def build_proposal(
         if existing is not None
         else []
     )
-    approved = existing is not None and is_approved(existing)
-    approval = (
-        existing["approval"]
-        if approved and isinstance(existing.get("approval"), dict)
-        else {
-            "games_approved": False,
-            "approved_by": None,
-            "approved_at": None,
-            "steam_terms_accepted": False,
-            "notes": (
-                "Pendiente de aprobación explícita del usuario. Sin ella no se "
-                "descargan requisitos ni se cargan fuentes sin verificar."
-            ),
-        }
-    )
+    approved_existing = existing is not None and is_approved(existing)
 
     covered: set[tuple[str, str]] = set()
     for entry in previous:
@@ -434,6 +503,24 @@ def build_proposal(
     entries = [entry for entry in entries if entry["data_points"] > 0]
     entries.sort(key=lambda entry: (-entry["data_points"], entry["name"]))
     entries = entries[:limit]
+
+    approved = False
+    if approved_existing:
+        authorized = _authorized_digests(existing["approval"])
+        digests = [game_identity(entry) for entry in entries]
+        if entries and all(digest in authorized for digest in digests):
+            approved = True
+            approval = copy.deepcopy(existing["approval"])
+            approval["authorized_games"] = authorized_games(entries)
+        else:
+            approval = _pending_approval(
+                "La lista cambió respecto de la aprobación vigente: hay juegos "
+                "nuevos o identidades sustituidas. La autorización anterior "
+                "solo cubre los juegos ya aprobados; se requiere aprobación "
+                "nueva para añadir o sustituir juegos."
+            )
+    else:
+        approval = _pending_approval()
 
     return {
         "schema": "1.6",
@@ -720,6 +807,9 @@ def download_requirements(
             for game in proposal["games"]
             if int(game["steam_app_id"]) not in removed_ids
         ]
+        approval = proposal.get("approval")
+        if isinstance(approval, dict) and is_approved(proposal):
+            approval["authorized_games"] = authorized_games(proposal["games"])
         proposal["removed"] = removed
         changed = True
     if changed:

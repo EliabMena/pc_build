@@ -13,7 +13,224 @@
     "approved_by": "usuario (decisión explícita en T3)",
     "approved_at": "2026-12-07",
     "steam_terms_accepted": true,
-    "notes": "43 juegos aprobados. Steam appdetails autorizado solo para estos appids; 1 petición cada 2 s; respuestas crudas fuera de Git."
+    "notes": "43 juegos aprobados. La autorización cubre solo estas identidades; quitar juegos que fallen está permitido, añadir o sustituir exige aprobación nueva. Steam appdetails solo para estos appids.",
+    "authorized_games": [
+      {
+        "steam_app_id": 730,
+        "name": "Counter-Strike 2",
+        "digest": "aa6b16b4416f46ab8d4ac99facd9a26954062f30593c4ef5c3aab26c6e355876"
+      },
+      {
+        "steam_app_id": 271590,
+        "name": "Grand Theft Auto V",
+        "digest": "09ea0ed339fc4b0e1cc16dc7beb22ee998cd4e978b991b2bce839fb9a94ae5e7"
+      },
+      {
+        "steam_app_id": 304390,
+        "name": "For Honor",
+        "digest": "98e03dbca78dbfbabfcb71a77a806d4ba6a4b9136fbd176cf057e66da5707047"
+      },
+      {
+        "steam_app_id": 312670,
+        "name": "Strange Brigade",
+        "digest": "2b3ff8d6eb4da1e7ca5ac5944ec1d81307e9e8e9ff553dbd29cf619a8e3bd191"
+      },
+      {
+        "steam_app_id": 337000,
+        "name": "Deus Ex: Mankind Divided",
+        "digest": "6f26cc302324763c835d6e6bece0cc3cf839538a8b23a0f9242d513ca2904372"
+      },
+      {
+        "steam_app_id": 359550,
+        "name": "Rainbow Six Siege",
+        "digest": "42af8950f5c6bbce0ed35a45703af4dc9bc0e9c437bf411dfff729b2dbff6457"
+      },
+      {
+        "steam_app_id": 397540,
+        "name": "Borderlands 3",
+        "digest": "06463ef72e8ae87b0653ce45439b82565035f09ce34246db4565489565838d7d"
+      },
+      {
+        "steam_app_id": 403640,
+        "name": "Dishonored 2",
+        "digest": "7e815cff0c16aa38f73bea94346c5ee15130c576b9a2e6c167343f42ebb5b829"
+      },
+      {
+        "steam_app_id": 412020,
+        "name": "Metro Exodus",
+        "digest": "6911362de478217e100fbbb6d0a84e55d0c11d887b1043ef687b4088a1e03c62"
+      },
+      {
+        "steam_app_id": 460930,
+        "name": "Ghost Recon Wildlands",
+        "digest": "0beee969d0c0e75fa13f5174b5ec9dc2ddb86983ea80d8e80200a706ee5f22c1"
+      },
+      {
+        "steam_app_id": 507490,
+        "name": "Ashes of the Singularity: Escalation",
+        "digest": "d81af1ca5051def68c16e36929520bdd0e17b9051359e5f6876bc65bd0b657fd"
+      },
+      {
+        "steam_app_id": 517630,
+        "name": "Just Cause 4",
+        "digest": "166c728c2378ad781375b643debffa6a6d19414f143e81ad5f4382862ab894f9"
+      },
+      {
+        "steam_app_id": 578080,
+        "name": "PlayerUnknown's Battlegrounds",
+        "digest": "15bad6cb5151d2e8f6d525c93a714119033f55a207f0f13748d5413a3db4c342"
+      },
+      {
+        "steam_app_id": 582010,
+        "name": "Monster Hunter: World",
+        "digest": "c66b23819e5802027e5a23da807fa0722bb0d04e6878cc925749add710081cba"
+      },
+      {
+        "steam_app_id": 582160,
+        "name": "Assassin's Creed Origins",
+        "digest": "193cb29421a5c70452362a8f13bae1d0d02cc862e23ddca2d525916a7ac01cec"
+      },
+      {
+        "steam_app_id": 606880,
+        "name": "GreedFall",
+        "digest": "4f075885e9b537461e2c2ad7e8c50960d444489e25cf91454caf21652cd766ce"
+      },
+      {
+        "steam_app_id": 637650,
+        "name": "Final Fantasy XV",
+        "digest": "556e71f857ff511f4997e7a4c459e88dc8cfe446bcc8659ab616e20bcec0332e"
+      },
+      {
+        "steam_app_id": 699130,
+        "name": "World War Z",
+        "digest": "b9384177ae2dd04da8f5f7c62bc24ebf83966ea2c22d0a840511e0d265ad1df0"
+      },
+      {
+        "steam_app_id": 750920,
+        "name": "Shadow of the Tomb Raider",
+        "digest": "89597943d1c4873900f46072a6811436dde473f94d88c6ffbd8cfd47fd175ecf"
+      },
+      {
+        "steam_app_id": 812140,
+        "name": "Assassin's Creed Odyssey",
+        "digest": "58f79e2269087439e00c87b18721a48dd0a7cb8b74d1f0ef67c608047a656ba0"
+      },
+      {
+        "steam_app_id": 883710,
+        "name": "Resident Evil 2",
+        "digest": "d8dd2d9a6569acd7613fdd90180db159e19361944442a2accb1cab0d91295cd3"
+      },
+      {
+        "steam_app_id": 939960,
+        "name": "Far Cry New Dawn",
+        "digest": "bc3114ae0251bf4f372ba8440ff9a92567219d4f2e130308137d573e9634c9a9"
+      },
+      {
+        "steam_app_id": 1085660,
+        "name": "Destiny 2",
+        "digest": "64bd860b4b7ffe6ca33a23f1c7db07d6a2246e6e346e352e711286c0de2f6022"
+      },
+      {
+        "steam_app_id": 1091500,
+        "name": "Cyberpunk 2077",
+        "digest": "6075d8659d331cc4f4c7856c772eeefec58a4322de611d2d09b25fb7492d4c1f"
+      },
+      {
+        "steam_app_id": 1151340,
+        "name": "Fallout 76",
+        "digest": "d8fd4affecdecf5a6bd0be27f10efd8f7a08bd0a9e52a2b90807bca045336f53"
+      },
+      {
+        "steam_app_id": 1172470,
+        "name": "Apex Legends",
+        "digest": "2595365eb2a4ba17cb707253862002e833ff9afc84b63e5ae071854d5535af93"
+      },
+      {
+        "steam_app_id": 1174180,
+        "name": "Red Dead Redemption 2",
+        "digest": "04ed7e7558cb7ec879b0e719776ccbe69efe486706f7864b0b20aa966379070a"
+      },
+      {
+        "steam_app_id": 1222680,
+        "name": "Need For Speed: Heat",
+        "digest": "61896ec0a7f7d40f797c4f5641d158b64f13885af7019b05cb2407c72dee4341"
+      },
+      {
+        "steam_app_id": 1238810,
+        "name": "Battlefield V",
+        "digest": "11bd243f339e5d57b41c0d595c1269c1f9ed298497f206b615c1178587252e0f"
+      },
+      {
+        "steam_app_id": 1238840,
+        "name": "Battlefield 1",
+        "digest": "9188459e15ea94f9397f127f720399cb4dbf971d24906f1bf2da83e49ea6ca74"
+      },
+      {
+        "steam_app_id": 1240440,
+        "name": "Halo Infinite",
+        "digest": "06674a3ae497c848bdf6cdcdc8cc9f4bdb9dfb803737308cc1745e4d244e1f76"
+      },
+      {
+        "steam_app_id": 1245620,
+        "name": "Elden Ring",
+        "digest": "73ff2bc994e60b6166cc37db72ebcd9d9fd293f489b2c952407cbbdff96949d2"
+      },
+      {
+        "steam_app_id": 1250410,
+        "name": "Microsoft Flight Simulator",
+        "digest": "a13d83ca14bc1292089eb161271f14142306fb0dbd0f31e33211d2e76d5b8d71"
+      },
+      {
+        "steam_app_id": 1262540,
+        "name": "Need for Speed",
+        "digest": "5ece56bb36042ec3bcf7a11ae0c67f11d4dba53a80c39775abefe04fc84130a5"
+      },
+      {
+        "steam_app_id": 1262580,
+        "name": "Need For Speed: Payback",
+        "digest": "18a99010fbb1ab435c8111149b0fac5ac183d63b5ed8db9452a5154a8e8509b5"
+      },
+      {
+        "steam_app_id": 1517290,
+        "name": "Battlefield 2042",
+        "digest": "0e047b77ae1b1844cd626bee58aea9ff75142184a002439573a38a7c11101d26"
+      },
+      {
+        "steam_app_id": 1551360,
+        "name": "Forza Horizon 5",
+        "digest": "53960ccd52b786ccd6c0d019f71b94a4f84d851f079d28e45bea0048b98221be"
+      },
+      {
+        "steam_app_id": 1593500,
+        "name": "God of War",
+        "digest": "91b6ce554aaa32f02776b090b3df6e08d749886f24d73897c78b3bca270985c6"
+      },
+      {
+        "steam_app_id": 1850570,
+        "name": "Death Stranding",
+        "digest": "89add116eb873d07a871d8b5bf3614f259c8fb9e72522662bca18eb670a892c0"
+      },
+      {
+        "steam_app_id": 1985810,
+        "name": "Call of Duty: Black Ops Cold War",
+        "digest": "127a17e510d71bdcbd80127d9d1b7b74bd7edc2f525c7be63bf71fb5a877c136"
+      },
+      {
+        "steam_app_id": 2000950,
+        "name": "Call of Duty Modern Warfare",
+        "digest": "740b4e31b9ffd66f73026b2ad4fce0db91ac83ccffa9502e54a8f7b4653d9091"
+      },
+      {
+        "steam_app_id": 2208920,
+        "name": "Assassin's Creed Valhalla",
+        "digest": "f0b7a50d09063f4da9d0c9fd3b9d2df936151f8a1f2f6feeb03c5b6b0212b3ab"
+      },
+      {
+        "steam_app_id": 2357570,
+        "name": "Overwatch",
+        "digest": "1419e76fad6331fb010b0c6861f1727e327fdf7f81ee9c46ab0b7f02d6772454"
+      }
+    ]
   },
   "sources": {
     "fps-openml": {

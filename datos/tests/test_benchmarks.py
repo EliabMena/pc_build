@@ -428,7 +428,7 @@ def test_juego_crudo_se_renombra_y_une_al_aprobar(
 def test_requisitos_se_aplican_y_registran_fuente(
     benchmarks: dict[str, Any], tmp_path: Path
 ) -> None:
-    from pc_builder_data.juegos import apply_requirements
+    from pc_builder_data.juegos import apply_requirements, authorized_games
 
     games = [
         {
@@ -449,6 +449,7 @@ def test_requisitos_se_aplican_y_registran_fuente(
                 "approval": {
                     "games_approved": True,
                     "steam_terms_accepted": True,
+                    "authorized_games": authorized_games(games),
                 },
                 "games": games,
             }
