@@ -35,12 +35,13 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from sklearn.linear_model import LinearRegression
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = Path("modelo_fps.json")
 REPORT_PATH = Path("informes") / "2.6-modelo-fps.json"
 MODEL_SCHEMA = "2.6"
-MODEL_VERSION = "2.6.1"
+MODEL_VERSION = "2.6.2"
 
 GPU_SCORE_HINT = "blender_opendata"
 CPU_SCORE_BENCHMARK = "blender_opendata_cpu"
@@ -291,20 +292,18 @@ def _direct_cell(records: Sequence[FpsObservation]) -> DirectCell:
 
 
 def _ols(rows: Sequence[tuple[float, float]]) -> tuple[float, float, list[float]] | None:
-    """Regresión log-log simple; devuelve pendiente, intercepto y residuos."""
+    """Regresión log-log con scikit-learn; devuelve pendiente, intercepto y residuos."""
 
     if len(rows) < 2:
         return None
     xs = [math.log(x) for x, _ in rows]
     ys = [math.log(y) for _, y in rows]
     mean_x = sum(xs) / len(xs)
-    mean_y = sum(ys) / len(ys)
-    variance = sum((x - mean_x) ** 2 for x in xs)
-    if variance <= 0:
+    if sum((x - mean_x) ** 2 for x in xs) <= 0:
         return None
-    covariance = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
-    slope = covariance / variance
-    intercept = mean_y - slope * mean_x
+    fit = LinearRegression().fit([[x] for x in xs], ys)
+    slope = float(fit.coef_[0])
+    intercept = float(fit.intercept_)
     residuals = [y - (intercept + slope * x) for x, y in zip(xs, ys)]
     return slope, intercept, residuals
 
@@ -442,13 +441,14 @@ def _fit_cpu_models(
     sgg = sum(g * g for g, _, _ in centred)
     scc = sum(c * c for _, c, _ in centred)
     sgc = sum(g * c for g, c, _ in centred)
-    sgy = sum(g * y for g, _, y in centred)
-    scy = sum(c * y for _, c, y in centred)
-    determinant = sgg * scc - sgc * sgc
-    if determinant <= 0:
+    if sgg * scc - sgc * sgc <= 0:
         return
-    gpu_slope = (sgy * scc - scy * sgc) / determinant
-    cpu_slope = (scy * sgg - sgy * sgc) / determinant
+    fit = LinearRegression(fit_intercept=False).fit(
+        [[g, c] for g, c, _ in centred],
+        [y for _, _, y in centred],
+    )
+    gpu_slope = float(fit.coef_[0])
+    cpu_slope = float(fit.coef_[1])
     if gpu_slope <= 0 or cpu_slope <= 0:
         return
 
@@ -1269,15 +1269,18 @@ def _weighted_slope(cells: Mapping[Cell, CellModel]) -> float:
 
 
 def _contract() -> dict[str, Any]:
-    """Contrato del artefacto; la API aún no tiene cargador (spec 2.7)."""
+    """Contrato del artefacto; el cargador está en `api/src/fps` (spec 2.6)."""
 
     return {
         "consumer": "API Rust",
-        "api_loader": "pendiente (2.7)",
+        "api_loader": (
+            "implementado en api/src/fps (spec 2.6); el endpoint de "
+            "simulación y su ruta quedan para 2.7"
+        ),
         "direct_data": "fps_benchmarks (spec 1.6)",
         "format": "JSON, celdas como lista de objetos",
         "requires": [
-            "ruta del archivo configurable por variable de entorno",
+            "ruta del archivo configurable por variable de entorno (FPS_MODEL_PATH)",
             "consulta a fps_benchmarks para el dato directo",
             "la web no calcula FPS: solo muestra la respuesta de la API",
         ],
@@ -1519,6 +1522,11 @@ def build_report(model: FpsModel) -> dict[str, Any]:
                 "porque no son comparables entre fabricantes sin inventar "
                 "equivalencias."
             ),
+            "fitting": (
+                "Regresión lineal log-log con scikit-learn "
+                "(LinearRegression); el modelo CPU usa la misma regresión "
+                "sobre datos centrados por celda (efectos fijos)."
+            ),
             "bottleneck": (
                 "Compara la mejora de FPS al subir la GPU o la CPU al máximo "
                 "puntaje observado en la celda; empate con margen relativo "
@@ -1535,11 +1543,13 @@ def build_report(model: FpsModel) -> dict[str, Any]:
             "La cobertura reportada no es una muestra independiente externa: "
             "es la cuota de GPUs de evaluación dentro del rango calibrado con "
             "otras GPUs del mismo dataset.",
+            "La cobertura fuera de muestra es baja: se publica junto al MAPE y "
+            "no se presenta como validación externa.",
             "Ningún FPS se completa a mano: si falta puntaje o dato directo, "
             "la respuesta es 'sin datos suficientes'.",
             "El proceso se re-ejecuta con los datos ya cargados por 1.6.",
-            "El archivo de modelo es JSON válido y estable, pero la API aún "
-            "no tiene cargador ni ruta configurada: eso queda para 2.7.",
+            "La API carga el artefacto con el cargador de `api/src/fps` (spec "
+            "2.6); el endpoint de simulación y su ruta quedan para 2.7.",
         ],
     }
 

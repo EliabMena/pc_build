@@ -3,12 +3,12 @@
     "model": "modelo_fps.json"
   },
   "contract": {
-    "api_loader": "pendiente (2.7)",
+    "api_loader": "implementado en api/src/fps (spec 2.6); el endpoint de simulación y su ruta quedan para 2.7",
     "consumer": "API Rust",
     "direct_data": "fps_benchmarks (spec 1.6)",
     "format": "JSON, celdas como lista de objetos",
     "requires": [
-      "ruta del archivo configurable por variable de entorno",
+      "ruta del archivo configurable por variable de entorno (FPS_MODEL_PATH)",
       "consulta a fps_benchmarks para el dato directo",
       "la web no calcula FPS: solo muestra la respuesta de la API"
     ]
@@ -136,6 +136,7 @@
   "method": {
     "bottleneck": "Compara la mejora de FPS al subir la GPU o la CPU al máximo puntaje observado en la celda; empate con margen relativo 0.10 y piso 0.05.",
     "evaluation": "Holdout por GPU en dos subconjuntos disjuntos: calibración fija p10-p90 y evaluación mide MAPE y cobertura. Ninguno entra al entrenamiento. La cobertura no es una muestra externa: es un holdout del mismo dataset.",
+    "fitting": "Regresión lineal log-log con scikit-learn (LinearRegression); el modelo CPU usa la misma regresión sobre datos centrados por celda (efectos fijos).",
     "model": "Los puntajes de rendimiento de 1.6 son la variable del modelo. No se usan especificaciones de pieza como sustituto porque no son comparables entre fabricantes sin inventar equivalencias.",
     "priority": [
       "dato directo del dataset (promedio si hay varios)",
@@ -148,9 +149,10 @@
   "notes": [
     "Los puntajes de Blender son orientativos (miden render, no juegos); el error real se documenta con las GPUs apartadas.",
     "La cobertura reportada no es una muestra independiente externa: es la cuota de GPUs de evaluación dentro del rango calibrado con otras GPUs del mismo dataset.",
+    "La cobertura fuera de muestra es baja: se publica junto al MAPE y no se presenta como validación externa.",
     "Ningún FPS se completa a mano: si falta puntaje o dato directo, la respuesta es 'sin datos suficientes'.",
     "El proceso se re-ejecuta con los datos ya cargados por 1.6.",
-    "El archivo de modelo es JSON válido y estable, pero la API aún no tiene cargador ni ruta configurada: eso queda para 2.7."
+    "La API carga el artefacto con el cargador de `api/src/fps` (spec 2.6); el endpoint de simulación y su ruta quedan para 2.7."
   ],
   "schema": "2.6",
   "title": "Modelo de estimación de FPS (offline)",

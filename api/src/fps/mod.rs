@@ -24,7 +24,7 @@ pub const FPS_MODEL_PATH_ENV: &str = "FPS_MODEL_PATH";
 /// Versión del esquema del artefacto que esta API entiende.
 pub const SUPPORTED_SCHEMA: &str = "2.6";
 /// Versión del artefacto que esta API entiende.
-pub const SUPPORTED_VERSION: &str = "2.6.1";
+pub const SUPPORTED_VERSION: &str = "2.6.2";
 
 /// Carga el modelo si `FPS_MODEL_PATH` está definida y no vacía.
 ///
@@ -235,7 +235,7 @@ mod tests {
     fn carga_el_artefacto_real() -> Result<(), Box<dyn Error>> {
         let model = parse(&artefacto_real()?)?;
 
-        assert_eq!(model.artifact_version(), "2.6.1");
+        assert_eq!(model.artifact_version(), "2.6.2");
         assert_eq!(model.schema_version(), "2.6");
         assert_eq!(model.cells().len(), model.totals().modeled_cells);
         assert_eq!(
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn rechaza_version_desconocida() -> Result<(), Box<dyn Error>> {
-        let result = carga_mutada(|value| cambiar_valor(value, "/version", json!("2.6.2")))?;
+        let result = carga_mutada(|value| cambiar_valor(value, "/version", json!("9.9.9")))?;
 
         assert!(matches!(
             result,

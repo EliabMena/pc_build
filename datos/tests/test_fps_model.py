@@ -15,6 +15,7 @@ from pc_builder_data.fps_model import (
     REPORT_PATH,
     FpsObservation,
     ScoreInfo,
+    _ols,
     aggregate_direct,
     build_model,
     build_report,
@@ -318,6 +319,47 @@ def test_percentil_interpola() -> None:
     assert percentile([7], 0.1) == 7
 
 
+def test_regresion_log_log_coincide_con_scikit_learn() -> None:
+    from sklearn.linear_model import LinearRegression
+
+    rows = [(1.0, 3.0), (2.0, 4.0), (4.0, 9.0), (8.0, 15.0), (16.0, 22.0)]
+    slope, intercept, residuals = _ols(rows)
+
+    reference = LinearRegression().fit(
+        [[math.log(x)] for x, _ in rows],
+        [math.log(y) for _, y in rows],
+    )
+    assert slope == pytest.approx(float(reference.coef_[0]), rel=1e-12)
+    assert intercept == pytest.approx(float(reference.intercept_), rel=1e-12)
+    assert residuals == pytest.approx(
+        [
+            math.log(y) - (intercept + slope * math.log(x))
+            for x, y in rows
+        ],
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+
+def test_modelo_cpu_recupera_las_pendientes_ajustadas() -> None:
+    observations = []
+    for gpu_id in range(1, 7):
+        for cpu_id in range(1, 7):
+            fps = 3 * (gpu_id**0.2) * (cpu_id**0.6)
+            observations.append(observation(gpu_id, fps, cpu_id=cpu_id))
+    cpu_scores = {
+        cpu_id: score(cpu_id, float(cpu_id), "blender_opendata_cpu")
+        for cpu_id in range(1, 7)
+    }
+
+    model = build_model(observations, gpu_scores(6), cpu_scores)
+
+    cpu_model = model.cells[(GAME, RES, QUALITY)].cpu
+    assert cpu_model is not None
+    assert cpu_model.gpu_slope == pytest.approx(0.2, abs=1e-9)
+    assert cpu_model.cpu_slope == pytest.approx(0.6, abs=1e-9)
+
+
 def test_agregado_directo_no_mezcla_cpu_distinta() -> None:
     direct = aggregate_direct(
         [
@@ -516,7 +558,10 @@ def test_artefacto_publicado_es_consumible_por_la_api(
             assert float(entry["score"]) > 0
 
     assert "any_cpu" not in json.dumps(payload)
-    assert payload["contract"]["api_loader"] == "pendiente (2.7)"
+    loader = payload["contract"]["api_loader"]
+    assert "implementado" in loader
+    assert "api/src/fps" in loader
+    assert "2.7" in loader
 
 
 def test_dato_directo_tiene_prioridad(published: dict[str, Any]) -> None:

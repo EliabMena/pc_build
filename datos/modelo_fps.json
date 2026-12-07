@@ -19052,12 +19052,12 @@
     }
   ],
   "contract": {
-    "api_loader": "pendiente (2.7)",
+    "api_loader": "implementado en api/src/fps (spec 2.6); el endpoint de simulación y su ruta quedan para 2.7",
     "consumer": "API Rust",
     "direct_data": "fps_benchmarks (spec 1.6)",
     "format": "JSON, celdas como lista de objetos",
     "requires": [
-      "ruta del archivo configurable por variable de entorno",
+      "ruta del archivo configurable por variable de entorno (FPS_MODEL_PATH)",
       "consulta a fps_benchmarks para el dato directo",
       "la web no calcula FPS: solo muestra la respuesta de la API"
     ]
@@ -20694,5 +20694,5 @@
     "scored_cpus": 143,
     "scored_gpus": 83
   },
-  "version": "2.6.1"
+  "version": "2.6.2"
 }
