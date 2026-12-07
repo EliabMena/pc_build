@@ -887,12 +887,17 @@
           "price_complete",
           "missing_prices",
           "consumption_complete",
+          "consumption_partial",
           "missing_consumption"
         ],
         "properties": {
           "consumption_complete": {
             "type": "boolean",
-            "description": "`true` si todas las CPU y GPU presentes declaran su consumo."
+            "description": "`true` si todas las CPU y GPU presentes declaran su consumo. No implica\nque el total cubra el resto de piezas."
+          },
+          "consumption_partial": {
+            "type": "boolean",
+            "description": "`true` si la estimación no cubre todas las piezas ni el margen del spec\n2.5. En 2.3 siempre es `true` porque solo se suman CPU y GPU."
           },
           "estimated_consumption_w": {
             "type": [
@@ -918,7 +923,7 @@
           },
           "price_complete": {
             "type": "boolean",
-            "description": "`true` si todas las piezas tienen precio de referencia."
+            "description": "`true` si todas las piezas tienen precio de referencia. Con `false`,\n`total_price` es parcial y `missing_prices` identifica lo que falta."
           },
           "total_price": {
             "type": [
@@ -926,7 +931,7 @@
               "null"
             ],
             "format": "double",
-            "description": "Suma de precios conocidos; `null` si hay piezas pero ninguna tiene\nprecio. Las piezas sin precio no suman cero."
+            "description": "Suma parcial de los precios conocidos; `null` si hay piezas pero\nninguna tiene precio. Las piezas sin precio no suman cero."
           }
         }
       },

@@ -514,6 +514,10 @@ async fn el_enlace_publico_abre_la_misma_configuracion_en_otro_navegador()
     assert_eq!(created["summary"]["estimated_consumption_w"], 320);
     assert_eq!(created["summary"]["consumption_complete"], true);
     assert_eq!(
+        created["summary"]["consumption_partial"], true,
+        "el estimado de 2.3 solo suma CPU y GPU; la respuesta debe declararlo parcial"
+    );
+    assert_eq!(
         created["summary"]["missing_prices"]
             .as_array()
             .map(Vec::len),
@@ -645,6 +649,10 @@ async fn el_resumen_avisa_precios_y_consumos_faltantes() -> Result<(), Box<dyn E
         missing_ids(&created["summary"]["missing_consumption"]),
         vec![seed.cpu_sin_tdp]
     );
+    assert_eq!(
+        created["summary"]["missing_prices"][0]["name"], "GeForce RTX 4060",
+        "el aviso debe identificar la pieza sin precio"
+    );
 
     let (status, empty) = post(&app, "/configurations", &json!({"components": []})).await?;
     assert_eq!(status, StatusCode::CREATED);
@@ -656,6 +664,79 @@ async fn el_resumen_avisa_precios_y_consumos_faltantes() -> Result<(), Box<dyn E
             .as_array()
             .map(Vec::len),
         Some(0)
+    );
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn la_cantidad_fuera_de_rango_explica_el_limite() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let (status, body) = post(
+        &app,
+        "/configurations",
+        &json!({
+            "components": [
+                {"category": "storage", "component_id": seed.storage_nvme, "quantity": 32_768}
+            ]
+        }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "invalid_quantity");
+    let message = body["message"]
+        .as_str()
+        .ok_or("falta el mensaje de error")?;
+    assert!(
+        message.contains("32767"),
+        "el exceso debe indicar el máximo permitido: {message}"
+    );
+    assert!(
+        !message.contains("mayor que cero"),
+        "el exceso no debe describirse solo como mayor que cero: {message}"
+    );
+
+    let (status, created) = post(
+        &app,
+        "/configurations",
+        &json!({
+            "components": [
+                {"category": "storage", "component_id": seed.storage_nvme, "quantity": 32_767}
+            ]
+        }),
+    )
+    .await?;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "el máximo debe aceptarse: {created}"
+    );
+    assert_eq!(created["components"][0]["quantity"], 32_767);
+
+    let (status, body) = post(
+        &app,
+        "/configurations",
+        &json!({
+            "components": [
+                {"category": "storage", "component_id": seed.storage_nvme, "quantity": 0}
+            ]
+        }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "invalid_quantity");
+    let message = body["message"]
+        .as_str()
+        .ok_or("falta el mensaje de error")?;
+    assert!(
+        message.contains("mayor que cero"),
+        "cero debe explicar que la cantidad debe ser positiva: {message}"
     );
 
     db.close().await?;

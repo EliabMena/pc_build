@@ -91,10 +91,16 @@ impl CreateConfiguration {
             };
 
             let quantity = line.quantity.unwrap_or(1);
-            if !(1..=MAX_QUANTITY).contains(&quantity) {
+            if quantity < 1 {
                 return Err(ErrorBody::new(
                     "invalid_quantity",
                     "La cantidad debe ser un número entero mayor que cero.",
+                ));
+            }
+            if quantity > MAX_QUANTITY {
+                return Err(ErrorBody::new(
+                    "invalid_quantity",
+                    "La cantidad no puede superar 32767.",
                 ));
             }
             if !matches!(category, Category::Memory | Category::Storage) && quantity != 1 {
@@ -184,10 +190,11 @@ pub struct ConfigurationComponent {
 /// Resumen de la configuración.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ConfigurationSummary {
-    /// Suma de precios conocidos; `null` si hay piezas pero ninguna tiene
-    /// precio. Las piezas sin precio no suman cero.
+    /// Suma parcial de los precios conocidos; `null` si hay piezas pero
+    /// ninguna tiene precio. Las piezas sin precio no suman cero.
     pub total_price: Option<f64>,
-    /// `true` si todas las piezas tienen precio de referencia.
+    /// `true` si todas las piezas tienen precio de referencia. Con `false`,
+    /// `total_price` es parcial y `missing_prices` identifica lo que falta.
     pub price_complete: bool,
     /// Piezas sin precio de referencia.
     pub missing_prices: Vec<MissingComponent>,
@@ -195,8 +202,12 @@ pub struct ConfigurationSummary {
     /// hay ninguna pieza de esas categorías con consumo declarado. El spec 2.5
     /// completará el cálculo con el resto de piezas y el margen.
     pub estimated_consumption_w: Option<i32>,
-    /// `true` si todas las CPU y GPU presentes declaran su consumo.
+    /// `true` si todas las CPU y GPU presentes declaran su consumo. No implica
+    /// que el total cubra el resto de piezas.
     pub consumption_complete: bool,
+    /// `true` si la estimación no cubre todas las piezas ni el margen del spec
+    /// 2.5. En 2.3 siempre es `true` porque solo se suman CPU y GPU.
+    pub consumption_partial: bool,
     /// Piezas de CPU o GPU cuyo consumo no está declarado.
     pub missing_consumption: Vec<MissingComponent>,
 }
@@ -268,6 +279,7 @@ impl ConfigurationSummary {
             missing_prices,
             estimated_consumption_w: any_consumption.then_some(consumption_total),
             consumption_complete,
+            consumption_partial: true,
             missing_consumption,
         }
     }

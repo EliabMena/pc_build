@@ -262,8 +262,16 @@ export interface components {
         };
         /** @description Resumen de la configuración. */
         ConfigurationSummary: {
-            /** @description `true` si todas las CPU y GPU presentes declaran su consumo. */
+            /**
+             * @description `true` si todas las CPU y GPU presentes declaran su consumo. No implica
+             *     que el total cubra el resto de piezas.
+             */
             consumption_complete: boolean;
+            /**
+             * @description `true` si la estimación no cubre todas las piezas ni el margen del spec
+             *     2.5. En 2.3 siempre es `true` porque solo se suman CPU y GPU.
+             */
+            consumption_partial: boolean;
             /**
              * Format: int32
              * @description Consumo estimado de CPU y GPU con los datos del catálogo; `null` si no
@@ -275,12 +283,15 @@ export interface components {
             missing_consumption: components["schemas"]["MissingComponent"][];
             /** @description Piezas sin precio de referencia. */
             missing_prices: components["schemas"]["MissingComponent"][];
-            /** @description `true` si todas las piezas tienen precio de referencia. */
+            /**
+             * @description `true` si todas las piezas tienen precio de referencia. Con `false`,
+             *     `total_price` es parcial y `missing_prices` identifica lo que falta.
+             */
             price_complete: boolean;
             /**
              * Format: double
-             * @description Suma de precios conocidos; `null` si hay piezas pero ninguna tiene
-             *     precio. Las piezas sin precio no suman cero.
+             * @description Suma parcial de los precios conocidos; `null` si hay piezas pero
+             *     ninguna tiene precio. Las piezas sin precio no suman cero.
              */
             total_price?: number | null;
         };
