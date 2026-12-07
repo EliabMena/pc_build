@@ -4,7 +4,8 @@
 //! (spec 2.1): `GET /health` con el estado de PostgreSQL, errores uniformes,
 //! contrato OpenAPI con documentación navegable, registro por petición y
 //! límite de peticiones por origen; el catálogo (spec 2.2), las
-//! configuraciones (spec 2.3) y el validador de compatibilidad (spec 2.4).
+//! configuraciones (spec 2.3), el validador de compatibilidad (spec 2.4) y el
+//! consumo con fuente recomendada (spec 2.5).
 
 pub mod catalog;
 pub mod compatibility;

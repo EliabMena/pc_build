@@ -1,17 +1,20 @@
-//! Validador de compatibilidad (spec 2.4).
+//! Validador de compatibilidad (spec 2.4) y consumo estimado (spec 2.5).
 //!
 //! Evalúa una configuración completa o parcial, sin guardarla o desde su
 //! enlace público. Devuelve una lista de resultados por regla con su gravedad,
 //! las piezas involucradas y una explicación en español. Un dato ausente es
-//! `no_verificable`, nunca compatible.
+//! `no_verificable`, nunca compatible. El informe incluye además el consumo
+//! estimado y la potencia mínima y sugerida de la fuente.
 
+mod consumption;
 mod model;
 mod rules;
 mod store;
 
 pub use model::{
     CompatibilityMeasurements, CompatibilityReport, CompatibilityRequest, CompatibilityResult,
-    ComponentRef, OverallStatus, Severity,
+    ComponentRef, ConsumptionPart, ConsumptionStatus, MissingConsumption, OverallStatus,
+    PowerConsumption, Severity,
 };
 
 use axum::{

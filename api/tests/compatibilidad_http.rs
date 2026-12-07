@@ -493,7 +493,7 @@ async fn una_configuracion_valida_es_compatible() -> Result<(), Box<dyn Error>> 
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["status"], "compatible");
     assert_eq!(report["measurements"]["gpu_clearance_mm"], 100);
-    assert_eq!(report["measurements"]["psu_margin_w"], 430);
+    assert_eq!(report["measurements"]["psu_margin_w"], 335);
     assert_eq!(result(&report, 1, "cpu_socket")["severity"], "informacion");
     assert_eq!(result(&report, 8, "psu_power")["severity"], "informacion");
     assert_eq!(result(&report, 10, "m2_slots")["severity"], "informacion");
@@ -782,6 +782,155 @@ async fn el_enlace_guardado_se_valida_igual_que_en_vivo() -> Result<(), Box<dyn 
     .await?;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["code"], "not_found");
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_consumo_completo_recomienda_la_fuente_y_es_reproducible() -> Result<(), Box<dyn Error>>
+{
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let (status, report) = post(&app, "/compatibility", &build(&seed)).await?;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let power = &report["consumption"];
+    assert_eq!(power["status"], "completo");
+    assert_eq!(power["base_w"], 415);
+    assert_eq!(power["uncertainty_margin_percent"], 0);
+    assert_eq!(power["safety_margin_percent"], 20);
+    assert_eq!(power["suggested_margin_percent"], 50);
+    assert_eq!(power["minimum_w"], 500);
+    assert_eq!(power["suggested_w"], 650);
+    assert_eq!(power["estimated"], false);
+    assert!(power["missing"].as_array().is_some_and(Vec::is_empty));
+
+    let (_, again) = post(&app, "/compatibility", &build(&seed)).await?;
+    assert_eq!(
+        again["consumption"], report["consumption"],
+        "el mismo catálogo y la misma configuración deben dar el mismo consumo"
+    );
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn una_pieza_sin_consumo_usa_la_mediana_y_marca_estimado() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    // El CPU elegido pierde su TDP; el otro CPU deja una mediana real de 125 W.
+    sqlx::query("UPDATE cpu_specs SET tdp_w = NULL WHERE component_id = $1")
+        .bind(seed.cpu)
+        .execute(&db.pool)
+        .await?;
+
+    let (status, report) = post(&app, "/compatibility", &build(&seed)).await?;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let power = &report["consumption"];
+    assert_eq!(power["status"], "incompleto");
+    assert_eq!(power["base_w"], 420);
+    assert_eq!(power["uncertainty_margin_percent"], 10);
+    assert_eq!(power["minimum_w"], 600);
+    assert_eq!(power["suggested_w"], 700);
+    assert_eq!(power["estimated"], true);
+    let missing = &power["missing"][0];
+    assert_eq!(missing["component_id"], seed.cpu);
+    assert_eq!(missing["estimated_w"], 125);
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn sin_gpu_el_consumo_es_cero_y_el_estado_del_validador_no_cambia()
+-> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let mut request = build(&seed);
+    request["components"]
+        .as_array_mut()
+        .ok_or("components debe ser una lista")?
+        .retain(|line| line["category"] != "gpu");
+
+    let (status, report) = post(&app, "/compatibility", &request).await?;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        report["status"], "compatible",
+        "2.5 no cambia el estado global del validador por la GPU opcional"
+    );
+    let power = &report["consumption"];
+    assert_eq!(power["status"], "incompleto");
+    assert_eq!(power["base_w"], 215);
+    assert_eq!(power["minimum_w"], 300);
+    assert_eq!(power["suggested_w"], 350);
+    assert_eq!(power["estimated"], true);
+    assert!(
+        power["notes"].as_array().is_some_and(|notes| notes
+            .iter()
+            .any(|note| note.as_str().is_some_and(|note| note.contains("GPU")))),
+        "debe avisar que no hay GPU: {power}"
+    );
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn sin_mediana_el_consumo_es_no_verificable() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    // Ningún CPU declara TDP: no hay mediana de la que partir.
+    sqlx::query("UPDATE cpu_specs SET tdp_w = NULL")
+        .execute(&db.pool)
+        .await?;
+
+    let (status, report) = post(&app, "/compatibility", &build(&seed)).await?;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let power = &report["consumption"];
+    assert_eq!(power["status"], "no_verificable");
+    assert!(power["base_w"].is_null());
+    assert!(power["minimum_w"].is_null());
+    assert!(power["suggested_w"].is_null());
+    assert_eq!(power["estimated"], true);
+    assert!(power["missing"][0]["estimated_w"].is_null());
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_consumo_parcial_redondea_a_multiplos_de_cincuenta() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let request = json!({
+        "components": [{"category": "cpu", "component_id": seed.cpu_sin_graficos}]
+    });
+    let (status, report) = post(&app, "/compatibility", &request).await?;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    let power = &report["consumption"];
+    assert_eq!(power["status"], "incompleto");
+    assert_eq!(power["base_w"], 125);
+    assert_eq!(power["minimum_w"], 150, "125 W × 1,20 = 150 W exactos");
+    assert_eq!(
+        power["suggested_w"], 200,
+        "125 W × 1,50 = 187,5 W sube a 200 W"
+    );
 
     db.close().await
 }

@@ -11,6 +11,7 @@ use crate::catalog::Category;
 use crate::configurations::NewLine;
 
 use super::{
+    consumption::{Medians, median_cooler_w},
     model::CompatibilityReport,
     rules::{
         Case, Connectors, Cooler, Cpu, Gpu, Memory, Motherboard, Parts, Psu, Storage, evaluate,
@@ -64,7 +65,8 @@ pub(super) async fn evaluate_lines(
     lines: &[NewLine],
 ) -> Result<CompatibilityReport, StoreError> {
     let (parts, connectors) = load(db, lines).await?;
-    Ok(evaluate(&parts, &connectors))
+    let medians = load_medians(db).await?;
+    Ok(evaluate(&parts, &connectors, &medians))
 }
 
 /// Evalúa una configuración guardada por su enlace público.
@@ -76,7 +78,8 @@ pub(super) async fn evaluate_saved(
         return Ok(None);
     };
     let (parts, connectors) = load(db, &lines).await?;
-    Ok(Some(evaluate(&parts, &connectors)))
+    let medians = load_medians(db).await?;
+    Ok(Some(evaluate(&parts, &connectors, &medians)))
 }
 
 /// Líneas de una configuración guardada; `None` si el enlace no existe.
@@ -197,6 +200,47 @@ async fn load(db: &PgPool, lines: &[NewLine]) -> Result<(Parts, Connectors), Sto
     }
 
     Ok((parts, connectors))
+}
+
+/// Medianas reales del catálogo para estimar consumos sin dato (spec 2.5).
+///
+/// Se calculan en PostgreSQL sobre los datos cargados; nunca se escribe un
+/// valor de pieza en el código. La mediana de coolers se deriva de cuántos hay
+/// de cada tipo para no repetir en SQL los consumos de la fórmula.
+async fn load_medians(db: &PgPool) -> Result<Medians, StoreError> {
+    let row = sqlx::query(
+        "SELECT \
+         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY tdp_w) \
+          FROM cpu_specs WHERE tdp_w IS NOT NULL) AS cpu_w, \
+         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY power_consumption_w) \
+          FROM gpu_specs WHERE power_consumption_w IS NOT NULL) AS gpu_w, \
+         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY module_count) \
+          FROM memory_specs WHERE module_count IS NOT NULL) AS memory_modules, \
+         (SELECT count(*) FROM cooler_specs WHERE cooler_type = 'air') AS air_coolers, \
+         (SELECT count(*) FROM cooler_specs WHERE cooler_type = 'liquid') AS liquid_coolers",
+    )
+    .fetch_one(db)
+    .await?;
+
+    let cpu_w: Option<f64> = row.try_get("cpu_w")?;
+    let gpu_w: Option<f64> = row.try_get("gpu_w")?;
+    let memory_modules: Option<f64> = row.try_get("memory_modules")?;
+    let air_coolers: i64 = row.try_get("air_coolers")?;
+    let liquid_coolers: i64 = row.try_get("liquid_coolers")?;
+
+    Ok(Medians {
+        cpu_w: round_median(cpu_w),
+        gpu_w: round_median(gpu_w),
+        memory_modules: round_median(memory_modules),
+        cooler_w: median_cooler_w(air_coolers, liquid_coolers),
+    })
+}
+
+/// Redondea la mediana al vatio o módulo entero más cercano.
+fn round_median(value: Option<f64>) -> Option<i64> {
+    value
+        .filter(|value| value.is_finite())
+        .map(|value| value.round() as i64)
 }
 
 fn insert_part(parts: &mut Parts, line: &NewLine, row: &PgRow) -> Result<(), StoreError> {
