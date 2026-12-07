@@ -12,7 +12,7 @@ use std::{env, time::Duration};
 
 use axum::{
     Router,
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
 };
 use tower_governor::{
@@ -146,10 +146,17 @@ fn positive_env(name: &str) -> Option<u64> {
 fn rate_limit_response(error: GovernorError) -> Response {
     match error {
         GovernorError::TooManyRequests { wait_time, headers } => {
+            // tower_governor trunca la espera a segundos enteros, así que una
+            // espera menor que un segundo llega como 0. `retry-after: 0` no es
+            // un valor válido: se anuncia un mínimo de un segundo.
+            let wait_time = wait_time.max(1);
             let mut response = ApiError::too_many_requests(wait_time).into_response();
             if let Some(headers) = headers {
                 response.headers_mut().extend(headers);
             }
+            response
+                .headers_mut()
+                .insert(RETRY_AFTER, HeaderValue::from(wait_time));
             response
         }
         GovernorError::Other { code, msg, headers } => {
@@ -211,6 +218,38 @@ mod tests {
             RateLimit::new(DEFAULT_PER_SECOND, DEFAULT_BURST_SIZE).period(),
             Duration::from_millis(50),
             "la tasa por defecto repone 20 peticiones por segundo"
+        );
+    }
+
+    #[tokio::test]
+    async fn el_retry_after_nunca_es_cero() {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("retry-after", axum::http::HeaderValue::from_static("0"));
+        let error = GovernorError::TooManyRequests {
+            wait_time: 0,
+            headers: Some(headers),
+        };
+        let response = rate_limit_response(error);
+
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            response
+                .headers()
+                .get("retry-after")
+                .and_then(|value| value.to_str().ok()),
+            Some("1"),
+            "una espera truncada a 0 se anuncia como 1 segundo"
+        );
+        let body = to_bytes(response.into_body(), 1024).await;
+        let body = body
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<crate::error::ErrorBody>(&bytes).ok());
+        assert_eq!(
+            body,
+            Some(crate::error::ErrorBody {
+                code: "too_many_requests".to_owned(),
+                message: "Demasiadas solicitudes. Intenta de nuevo en 1 segundo.".to_owned(),
+            })
         );
     }
 

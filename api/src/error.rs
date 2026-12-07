@@ -65,10 +65,10 @@ impl ApiError {
 
     /// Demasiadas peticiones desde un mismo origen.
     pub fn too_many_requests(wait_seconds: u64) -> Self {
-        let message = if wait_seconds == 0 {
-            "Demasiadas solicitudes. Intenta de nuevo en unos segundos.".to_owned()
-        } else {
-            format!("Demasiadas solicitudes. Intenta de nuevo en {wait_seconds} segundos.")
+        let message = match wait_seconds {
+            0 => "Demasiadas solicitudes. Intenta de nuevo en unos segundos.".to_owned(),
+            1 => "Demasiadas solicitudes. Intenta de nuevo en 1 segundo.".to_owned(),
+            seconds => format!("Demasiadas solicitudes. Intenta de nuevo en {seconds} segundos."),
         };
         Self::new(StatusCode::TOO_MANY_REQUESTS, "too_many_requests", message)
     }
