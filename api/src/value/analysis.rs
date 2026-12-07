@@ -3,15 +3,14 @@
 //! Recibe las piezas con su precio, el informe del simulador de FPS (spec 2.7)
 //! y el modelo precalculado (spec 2.6). No consulta PostgreSQL ni inventa
 //! datos: una pieza sin precio o sin puntaje queda fuera del cálculo y se
-//! informa aparte.
+//! informa aparte. Las relaciones precio/rendimiento solo se publican cuando
+//! el numerador y el denominador cubren exactamente las mismas piezas.
 
 use crate::{
     catalog::Category,
     compatibility::{CompatibilityReport, OverallStatus, Severity},
     fps::{FpsModel, SimulationReport},
 };
-
-use std::collections::HashSet;
 
 use super::model::{
     GameValue, MissingPerformance, MissingPrice, PerformancePart, PriceStatus, ValueReport,
@@ -65,6 +64,8 @@ pub(crate) fn build_report(
     let mut performance = Vec::new();
     let mut missing_performance = Vec::new();
     let mut points = Vec::new();
+    let mut scored_price = 0.0;
+    let mut scored_price_complete = true;
     for part in priced
         .iter()
         .filter(|part| matches!(part.category, Category::Cpu | Category::Gpu))
@@ -72,6 +73,10 @@ pub(crate) fn build_report(
         match points_for(model, part.category, part.component_id) {
             Some(value) if value > 0.0 => {
                 points.push(value);
+                match part.reference_price {
+                    Some(price) => scored_price += price * f64::from(part.quantity),
+                    None => scored_price_complete = false,
+                }
                 performance.push(PerformancePart {
                     category: part.category,
                     component_id: part.component_id,
@@ -93,7 +98,15 @@ pub(crate) fn build_report(
     }
     let total_points = points_sum(&points);
     let performance_points = total_points.map(round_points);
-    let price_per_point = price_per_point(total, total_points);
+    // Numerador y denominador deben cubrir las mismas piezas: si alguna pieza
+    // con puntos no trae precio, el cociente sería menor que el real.
+    let price_per_point = if scored_price_complete {
+        price_per_point(Some(scored_price), total_points)
+    } else {
+        None
+    };
+    // El FPS depende solo de CPU y GPU; el precio debe cubrir esas dos piezas.
+    let fps_price = fps_price(priced);
 
     let games = simulation
         .results
@@ -106,7 +119,7 @@ pub(crate) fn build_report(
             label: result.label.clone(),
             price_per_fps: result
                 .fps
-                .and_then(|fps| price_per_fps(total, Some(fps.point))),
+                .and_then(|fps| price_per_fps(fps_price, Some(fps.point))),
             message: result.message.clone(),
         })
         .collect();
@@ -137,6 +150,24 @@ pub(crate) fn total_price(priced: &[PricedComponent]) -> Option<f64> {
             total += price * f64::from(part.quantity);
             known = true;
         }
+    }
+    known.then_some(total)
+}
+
+/// Precio de CPU y GPU, las piezas que determinan el FPS.
+///
+/// `None` si falta el precio de alguna de ellas o no hay ninguna: no se puede
+/// excluir una pieza del denominador, que es el FPS de toda la configuración.
+pub(crate) fn fps_price(priced: &[PricedComponent]) -> Option<f64> {
+    let mut total = 0.0;
+    let mut known = false;
+    for part in priced {
+        if !matches!(part.category, Category::Cpu | Category::Gpu) {
+            continue;
+        }
+        let price = part.reference_price?;
+        total += price * f64::from(part.quantity);
+        known = true;
     }
     known.then_some(total)
 }
@@ -185,34 +216,22 @@ pub(crate) fn improvement_percent(current: f64, alternative: f64) -> f64 {
     round_percent((current - alternative) / current * 100.0)
 }
 
-/// Una alternativa solo se sugiere si no rompe la compatibilidad.
+/// Una alternativa solo se sugiere si el validador confirma su compatibilidad.
 ///
-/// Además de no agregar errores, no puede volver no verificable una regla que
-/// antes sí se podía comprobar: un dato faltante no equivale a compatible.
-pub(crate) fn preserves_compatibility(
-    original: &CompatibilityReport,
-    alternative: &CompatibilityReport,
-) -> bool {
-    if alternative.status == OverallStatus::Incompatible
-        || alternative
-            .results
-            .iter()
-            .any(|result| result.severity == Severity::Error)
-    {
+/// Un dato faltante no equivale a compatible: un estado `incompleta` o una
+/// regla `no_verificable` descartan la alternativa, aunque el estado original
+/// también fuera incompleto.
+pub(crate) fn preserves_compatibility(alternative: &CompatibilityReport) -> bool {
+    if !matches!(
+        alternative.status,
+        OverallStatus::Compatible | OverallStatus::CompatibleConAdvertencias
+    ) {
         return false;
     }
-
-    let already_unknown: HashSet<(u8, &str)> = original
-        .results
-        .iter()
-        .filter(|result| result.severity == Severity::NoVerificable)
-        .map(|result| (result.rule, result.code.as_str()))
-        .collect();
     !alternative
         .results
         .iter()
-        .filter(|result| result.severity == Severity::NoVerificable)
-        .any(|result| !already_unknown.contains(&(result.rule, result.code.as_str())))
+        .any(|result| matches!(result.severity, Severity::Error | Severity::NoVerificable))
 }
 
 fn ratio(total: Option<f64>, units: Option<f64>) -> Option<f64> {
@@ -248,7 +267,7 @@ mod tests {
     use std::{error::Error, path::Path};
 
     use super::{
-        Candidate, PricedComponent, build_report, improvement_percent, points_for,
+        Candidate, PricedComponent, build_report, fps_price, improvement_percent, points_for,
         preserves_compatibility, price_per_fps, price_per_point, price_status, total_price,
     };
     use crate::catalog::Category;
@@ -399,24 +418,28 @@ mod tests {
 
     #[test]
     fn una_alternativa_con_error_no_conserva_la_compatibilidad() {
-        let original = report(OverallStatus::Compatible, None);
         let con_error = report(OverallStatus::Incompatible, Some(Severity::Error));
-        assert!(!preserves_compatibility(&original, &con_error));
+        assert!(!preserves_compatibility(&con_error));
 
         let con_advertencia = report(
             OverallStatus::CompatibleConAdvertencias,
             Some(Severity::Advertencia),
         );
-        assert!(preserves_compatibility(&original, &con_advertencia));
+        assert!(preserves_compatibility(&con_advertencia));
     }
 
     #[test]
-    fn una_alternativa_no_puede_volver_no_verificable_una_regla() {
-        let compatible = report(OverallStatus::Compatible, None);
+    fn una_alternativa_no_verificable_no_se_sugiere() {
         let no_verificable = report(OverallStatus::Incompleta, Some(Severity::NoVerificable));
-        assert!(!preserves_compatibility(&compatible, &no_verificable));
+        assert!(!preserves_compatibility(&no_verificable));
 
-        assert!(preserves_compatibility(&no_verificable, &no_verificable));
+        let incompleta_por_piezas = report(OverallStatus::Incompleta, None);
+        assert!(!preserves_compatibility(&incompleta_por_piezas));
+
+        assert!(preserves_compatibility(&report(
+            OverallStatus::Compatible,
+            None
+        )));
     }
 
     #[test]
@@ -448,6 +471,122 @@ mod tests {
         assert!(cerca(report.games[0].price_per_fps, 5.0));
         assert_eq!(report.games[0].label.as_deref(), Some("Estimado"));
         Ok(())
+    }
+
+    #[test]
+    fn un_gpu_sin_precio_deja_las_relaciones_nulas() -> Result<(), Box<dyn Error>> {
+        let model = model()?;
+        let priced = vec![
+            part(Category::Cpu, 3, Some(200.0), 1),
+            part(Category::Gpu, 19941, None, 1),
+        ];
+
+        let report = build_report(
+            None,
+            &simulation(100.0),
+            OverallStatus::Compatible,
+            &priced,
+            &model,
+        );
+
+        assert!(cerca(report.total_price, 200.0));
+        assert_eq!(report.price_status, PriceStatus::Parcial);
+        assert!(cerca(report.performance_points, 1821.36));
+        assert_eq!(report.price_per_point, None);
+        assert_eq!(report.games[0].price_per_fps, None);
+        assert!(report.performance[1].price_per_point.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn un_cpu_sin_precio_deja_las_relaciones_nulas() -> Result<(), Box<dyn Error>> {
+        let model = model()?;
+        let priced = vec![
+            part(Category::Cpu, 3, None, 1),
+            part(Category::Gpu, 19941, Some(300.0), 1),
+        ];
+
+        let report = build_report(
+            None,
+            &simulation(100.0),
+            OverallStatus::Compatible,
+            &priced,
+            &model,
+        );
+
+        assert!(cerca(report.total_price, 300.0));
+        assert!(cerca(report.performance_points, 1821.36));
+        assert_eq!(report.price_per_point, None);
+        assert_eq!(report.games[0].price_per_fps, None);
+        Ok(())
+    }
+
+    #[test]
+    fn una_gpu_sin_puntaje_no_infla_el_precio_por_punto() -> Result<(), Box<dyn Error>> {
+        let model = model()?;
+        let priced = vec![
+            part(Category::Cpu, 3, Some(200.0), 1),
+            part(Category::Gpu, 999_999, Some(900.0), 1),
+        ];
+
+        let report = build_report(
+            None,
+            &simulation(100.0),
+            OverallStatus::Compatible,
+            &priced,
+            &model,
+        );
+
+        assert_eq!(report.performance.len(), 1);
+        assert_eq!(report.missing_performance.len(), 1);
+        assert_eq!(report.missing_performance[0].category, Category::Gpu);
+        assert!(cerca(report.price_per_point, 0.9246));
+        assert!(cerca(report.games[0].price_per_fps, 11.0));
+        Ok(())
+    }
+
+    #[test]
+    fn un_cpu_sin_puntaje_no_infla_el_precio_por_punto() -> Result<(), Box<dyn Error>> {
+        let model = model()?;
+        let priced = vec![
+            part(Category::Cpu, 999_999, Some(900.0), 1),
+            part(Category::Gpu, 19941, Some(300.0), 1),
+        ];
+
+        let report = build_report(
+            None,
+            &simulation(100.0),
+            OverallStatus::Compatible,
+            &priced,
+            &model,
+        );
+
+        assert_eq!(report.performance.len(), 1);
+        assert_eq!(report.missing_performance.len(), 1);
+        assert_eq!(report.missing_performance[0].category, Category::Cpu);
+        assert!(cerca(report.price_per_point, 0.1869));
+        Ok(())
+    }
+
+    #[test]
+    fn el_precio_del_fps_solo_cubre_cpu_y_gpu() {
+        let completo = vec![
+            part(Category::Cpu, 3, Some(200.0), 1),
+            part(Category::Gpu, 19941, Some(300.0), 1),
+            part(Category::Storage, 5002, None, 1),
+        ];
+        assert!(cerca(fps_price(&completo), 500.0));
+
+        let sin_precio = vec![
+            part(Category::Cpu, 3, None, 1),
+            part(Category::Gpu, 19941, Some(300.0), 1),
+        ];
+        assert_eq!(fps_price(&sin_precio), None);
+
+        assert_eq!(
+            fps_price(&[part(Category::Storage, 5002, Some(50.0), 1)]),
+            None
+        );
     }
 
     #[test]

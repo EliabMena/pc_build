@@ -169,7 +169,8 @@ pub struct GameValue {
     pub confidence: Option<Confidence>,
     /// Etiqueta obligatoria `Estimado`; `null` sin FPS.
     pub label: Option<String>,
-    /// Precio por FPS central; `null` sin FPS o sin precio.
+    /// Precio por FPS central: precio de CPU y GPU entre el FPS; `null` sin FPS
+    /// o si falta el precio de alguna de esas piezas.
     pub price_per_fps: Option<f64>,
     /// Explicación en español del origen y de los datos faltantes.
     pub message: String,
@@ -203,7 +204,8 @@ pub struct Suggestion {
     pub alternative: ComponentValue,
     /// Mejora porcentual de la relación precio/rendimiento.
     pub improvement_percent: f64,
-    /// Estado del validador al sustituir la pieza; nunca `incompatible`.
+    /// Estado del validador al sustituir la pieza: solo `compatible` o
+    /// `compatible_con_advertencias`; nunca `incompatible` ni `incompleta`.
     pub compatibility: OverallStatus,
     /// Explicación en español de la sugerencia.
     pub message: String,
@@ -228,7 +230,8 @@ pub struct ValueReport {
     pub performance: Vec<PerformancePart>,
     /// Piezas obligatorias para el rendimiento sin puntaje en el modelo.
     pub missing_performance: Vec<MissingPerformance>,
-    /// Precio por punto de rendimiento; `null` sin precio o sin puntos.
+    /// Precio por punto de rendimiento: precio de las piezas que aportan puntos
+    /// entre esos puntos; `null` sin puntos o si alguna de ellas no trae precio.
     pub price_per_point: Option<f64>,
     /// Precio por FPS estimado, en el orden de los juegos solicitados.
     pub games: Vec<GameValue>,

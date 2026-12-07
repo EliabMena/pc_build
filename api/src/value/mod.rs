@@ -3,9 +3,10 @@
 //! Calcula precio por FPS estimado y por punto de rendimiento, compara hasta
 //! tres configuraciones lado a lado y sugiere alternativas de la misma
 //! categoría con mejor relación precio/rendimiento. Cada alternativa se valida
-//! con el validador de compatibilidad (spec 2.4) antes de proponerse: una
-//! sugerencia nunca rompe la compatibilidad. Una pieza sin precio se informa y
-//! se excluye del cálculo; nunca se asume cero.
+//! con el validador de compatibilidad (spec 2.4) antes de proponerse: solo se
+//! sugiere si el validador confirma la compatibilidad; un resultado no
+//! verificable no cuenta como compatible. Una pieza sin precio se informa y se
+//! excluye del cálculo; nunca se asume cero.
 
 mod analysis;
 mod model;
@@ -23,7 +24,7 @@ use sqlx::PgPool;
 use crate::{
     AppState,
     catalog::Category,
-    compatibility::{self, CompatibilityReport},
+    compatibility::{self, OverallStatus},
     configurations::NewLine,
     error::{self, ErrorBody},
     fps::{self, FpsModel},
@@ -123,7 +124,7 @@ pub async fn compare(
             &priced,
             model,
         );
-        value.suggestions = suggestions(state.db(), model, lines, &priced, &report).await?;
+        value.suggestions = suggestions(state.db(), model, lines, &priced).await?;
         configurations.push(value);
     }
 
@@ -140,7 +141,8 @@ pub async fn compare(
             "Los precios son de referencia y provienen del dataset.".to_owned(),
             "El precio por FPS usa el FPS central estimado de cada juego.".to_owned(),
             "Las piezas sin precio se excluyen del cálculo: no se asumen en cero.".to_owned(),
-            "Las alternativas sugeridas conservan la compatibilidad validada por el backend."
+            "Solo se sugieren alternativas cuya compatibilidad confirmó el backend; un resultado \
+             no verificable no cuenta como compatible."
                 .to_owned(),
         ],
     }))
@@ -152,7 +154,6 @@ async fn suggestions(
     model: &FpsModel,
     lines: &[NewLine],
     priced: &[PricedComponent],
-    original: &CompatibilityReport,
 ) -> Result<Vec<Suggestion>, Response> {
     let mut suggestions = Vec::new();
 
@@ -214,11 +215,17 @@ async fn suggestions(
             let alternative = compatibility::evaluate_lines(db, &swapped)
                 .await
                 .map_err(compatibility::store_error)?;
-            if !analysis::preserves_compatibility(original, &alternative) {
+            if !analysis::preserves_compatibility(&alternative) {
                 continue;
             }
 
             let improvement = analysis::improvement_percent(current_ratio, candidate.ratio);
+            let compatibility_note =
+                if alternative.status == OverallStatus::CompatibleConAdvertencias {
+                    "conserva la compatibilidad validada, con advertencias"
+                } else {
+                    "conserva la compatibilidad validada"
+                };
             suggestions.push(Suggestion {
                 category: line.category,
                 current: component_value(line.category, current, current_price, current_points),
@@ -234,7 +241,7 @@ async fn suggestions(
                 compatibility: alternative.status,
                 message: format!(
                     "Cambiar {} por {} mejora la relación precio/rendimiento un {improvement} % \
-                     y conserva la compatibilidad validada.",
+                     y {compatibility_note}.",
                     current.name, candidate.name
                 ),
             });

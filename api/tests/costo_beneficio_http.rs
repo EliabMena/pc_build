@@ -202,8 +202,11 @@ fn configuracion(label: &str) -> Value {
         "components": [
             linea("cpu", 3),
             linea("motherboard", 6001),
+            linea("memory", 7001),
             linea("gpu", 19941),
             linea("case", 5001),
+            linea("cooler", 7002),
+            linea("psu", 7003),
             linea("storage", 5002)
         ]
     })
@@ -326,6 +329,36 @@ async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         "storage-1",
     )
     .await?;
+    insert_component(
+        pool,
+        source,
+        7001,
+        "memory",
+        "Memoria DDR5 32 GB",
+        Some("100.00"),
+        "mem-1",
+    )
+    .await?;
+    insert_component(
+        pool,
+        source,
+        7002,
+        "cooler",
+        "Cooler de aire",
+        Some("80.00"),
+        "cooler-1",
+    )
+    .await?;
+    insert_component(
+        pool,
+        source,
+        7003,
+        "psu",
+        "Fuente 750 W",
+        Some("120.00"),
+        "psu-1",
+    )
+    .await?;
 
     sqlx::query(
         "INSERT INTO cpu_specs (component_id, socket, tdp_w, integrated_graphics) \
@@ -355,6 +388,40 @@ async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
          (component_id, supported_motherboard_form_factors, max_gpu_length_mm, \
           max_cooler_height_mm) \
          VALUES (5001, ARRAY['atx'], 250, 160)",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO memory_specs \
+         (component_id, memory_type, module_count, capacity_gb, speed_mhz) \
+         VALUES (7001, 'ddr5', 2, 32, 6000)",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO cooler_specs \
+         (component_id, cooler_type, air_height_mm, supported_sockets) \
+         VALUES (7002, 'air', 150, ARRAY['am5'])",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO psu_specs (component_id, wattage_w, efficiency_certification) \
+         VALUES (7003, 750, 'gold')",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO storage_specs (component_id, interface, form_factor) \
+         VALUES (5002, 'nvme', 'm2')",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO component_power_connectors (component_id, connector_type, quantity) \
+         VALUES (19941, '8_pin_pcie', 1), (19942, '8_pin_pcie', 2), \
+                (19949, '8_pin_pcie', 1), (19951, '8_pin_pcie', 1), \
+                (19944, '8_pin_pcie', 2), (7003, '8_pin_pcie', 2)",
     )
     .execute(pool)
     .await?;
@@ -416,10 +483,10 @@ async fn compara_tres_configuraciones_con_precio_por_fps_y_por_punto() -> Result
     assert_eq!(configurations[2]["label"], "Alternativa B");
 
     let base = &configurations[0];
-    assert_eq!(base["compatibility"], "incompleta");
+    assert_eq!(base["compatibility"], "compatible");
     assert!(
-        cerca(&base["total_price"], 750.0),
-        "el total suma CPU 200 + placa 150 + GPU 300 + gabinete 100: {base}"
+        cerca(&base["total_price"], 1050.0),
+        "el total suma las piezas con precio: {base}"
     );
     assert_eq!(base["price_status"], "parcial");
     assert_eq!(
@@ -432,15 +499,15 @@ async fn compara_tres_configuraciones_con_precio_por_fps_y_por_punto() -> Result
         "puntos = CPU 216.31 + GPU 1605.05: {base}"
     );
     assert!(
-        cerca(&base["price_per_point"], 0.4118),
-        "750 / 1821.3 = 0.4118: {base}"
+        cerca(&base["price_per_point"], 0.2745),
+        "solo CPU y GPU aportan puntos y precio: 500 / 1821.3 = 0.2745: {base}"
     );
     assert_eq!(base["games"][0]["status"], "ok");
     assert_eq!(base["games"][0]["label"], "Estimado");
     assert!(cerca(&base["games"][0]["fps"]["point"], 100.0));
     assert!(
-        cerca(&base["games"][0]["price_per_fps"], 7.5),
-        "750 / 100 FPS = 7.5: {base}"
+        cerca(&base["games"][0]["price_per_fps"], 5.0),
+        "el FPS depende de CPU y GPU: 500 / 100 FPS = 5.0: {base}"
     );
 
     db.close().await?;
@@ -467,6 +534,10 @@ async fn las_sugerencias_mejoran_la_relacion_y_conservan_la_compatibilidad()
 
     let suggestions = base["suggestions"].as_array().ok_or("faltan sugerencias")?;
     assert!(
+        !suggestions.is_empty(),
+        "la configuración compatible tiene alternativas: {base}"
+    );
+    assert!(
         suggestions
             .iter()
             .all(|suggestion| suggestion["category"] == "gpu"),
@@ -484,7 +555,13 @@ async fn las_sugerencias_mejoran_la_relacion_y_conservan_la_compatibilidad()
 
     let mut previous = f64::MAX;
     for suggestion in suggestions {
-        assert_eq!(suggestion["compatibility"], "incompleta");
+        assert_eq!(suggestion["compatibility"], "compatible");
+        assert!(
+            suggestion["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("compatibilidad validada")),
+            "el mensaje no puede afirmar una validación inexistente: {suggestion}"
+        );
         let improvement = suggestion["improvement_percent"]
             .as_f64()
             .ok_or("falta la mejora")?;
@@ -506,16 +583,55 @@ async fn las_sugerencias_mejoran_la_relacion_y_conservan_la_compatibilidad()
         let (status, check) =
             post(&app, "/compatibility", &json!({ "components": components })).await?;
         assert_eq!(status, StatusCode::OK, "{check}");
-        assert_ne!(check["status"], "incompatible", "{check}");
+        assert_eq!(
+            check["status"], "compatible",
+            "la sugerencia exige compatibilidad confirmada: {check}"
+        );
         assert!(
             !check["results"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .any(|result| result["severity"] == "error"),
+                .any(|result| matches!(
+                    result["severity"].as_str(),
+                    Some("error" | "no_verificable")
+                )),
             "la sugerencia no puede romper la compatibilidad: {check}"
         );
     }
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn no_sugiere_si_la_compatibilidad_no_esta_confirmada() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    seed(&db.pool).await?;
+    let app = router(db.pool.clone(), Some(model()?))?;
+
+    // Sin placa, memoria, cooler ni fuente el validador no puede confirmar la
+    // compatibilidad: no verificable no equivale a compatible.
+    let (status, response) = post(
+        &app,
+        "/value/comparisons",
+        &peticion(vec![json!({
+            "label": "Parcial",
+            "components": [linea("cpu", 3), linea("gpu", 19941)]
+        })]),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    let report = &response["configurations"][0];
+
+    assert_eq!(report["compatibility"], "incompleta");
+    assert_eq!(
+        report["suggestions"].as_array().map(|items| items.len()),
+        Some(0),
+        "sin compatibilidad confirmada no hay sugerencias: {report}"
+    );
 
     db.close().await?;
     Ok(())
