@@ -5,12 +5,13 @@ tocar código. ``model_key/reglas.json`` solo siembra reglas cuando la tabla
 está vacía (o cuando se pide explícitamente); una edición en PostgreSQL manda.
 
 La asignación no crea ni altera tablas y no calcula compatibilidad, consumo ni
-FPS: solo elige la representación visual. Solo asigna claves respaldadas por
-datos y reglas inequívocas; una pieza sin regla aplicable queda con
-``model_key`` NULL y se inventaría en el informe como modelo faltante o dato
-desconocido. Las reglas ``is_fallback`` se conservan en la base pero no se
-aplican: un respaldo no es evidencia. Un dato faltante no se inventa ni se
-interpreta como valor negativo.
+FPS: solo elige la representación visual. Primero aplica las reglas directas
+(por dato); si ninguna coincide, aplica la regla de respaldo ``is_fallback``
+de la categoría, que usa el modelo más parecido del paquete. Así ninguna pieza
+queda sin representación y el informe cuenta cuántas cayeron en el respaldo.
+El respaldo no inventa datos ni afirma compatibilidad: es solo un modelo
+visual. Si una categoría no tuviera regla ni respaldo, la asignación se
+bloquea en vez de dejar ``model_key`` NULL.
 
 Uso:
     uv run python -m pc_builder_data.model_key --database-url "$DATABASE_URL"
@@ -42,8 +43,22 @@ CATEGORY_FIELDS = {
 }
 CATEGORY_BY_ID = {spec.category: spec for spec in CATEGORY_SPECS}
 
+# Claves del anexo A permitidas para cada categoría (spec 1.7). Ninguna regla,
+# directa o de respaldo, puede asignar una clave que no pertenezca a su
+# categoría: el paquete 3D solo tiene estos modelos.
+CATEGORY_MODEL_KEYS = {
+    "motherboard": frozenset({"mobo_asus", "mobo_msi"}),
+    "cpu": frozenset({"cpu_amd", "cpu_intel"}),
+    "gpu": frozenset({"gpu_nvidia", "gpu_amd"}),
+    "memory": frozenset({"ram_rgb", "ram_norgb"}),
+    "cooler": frozenset({"cooler_air", "cooler_liquid"}),
+    "psu": frozenset({"psu_generic"}),
+    "case": frozenset({"case_midtower"}),
+    "storage": frozenset({"ssd_m2_nvme", "ssd_sata_25"}),
+}
+
 # Campos que deciden el modelo de cada categoría. Se usan para agrupar y
-# describir las piezas sin asignar; nunca para inferir un valor faltante.
+# describir las piezas que caen en el respaldo; nunca para inferir un valor.
 DECISION_FIELDS = {
     "cpu": ("brand",),
     "motherboard": ("brand",),
@@ -143,8 +158,9 @@ def _validate_rules(
 ) -> None:
     """Valida reglas antes de sembrar o asignar.
 
-    Un campo de condición desconocido o una regla de respaldo con condición
-    se rechazan: una regla mal escrita no debe asignar modelos en silencio.
+    Un campo de condición desconocido, una clave fuera del anexo A o una
+    regla de respaldo con condición se rechazan: una regla mal escrita no
+    debe asignar modelos en silencio.
     """
 
     seen: set[tuple[str, int]] = set()
@@ -172,6 +188,14 @@ def _validate_rules(
         if not isinstance(rule.model_key, str) or not rule.model_key.strip():
             raise ModelKeyRulesError(
                 f"model_key vacío para {rule.category} prioridad {rule.priority}"
+            )
+        model_key = rule.model_key.strip()
+        allowed_keys = CATEGORY_MODEL_KEYS[rule.category]
+        if model_key not in allowed_keys:
+            raise ModelKeyRulesError(
+                f"model_key fuera del anexo para {rule.category}: "
+                f"{model_key!r}. Claves permitidas: "
+                f"{', '.join(sorted(allowed_keys))}"
             )
         if not isinstance(rule.condition, Mapping):
             raise ModelKeyRulesError(
@@ -415,9 +439,19 @@ def assign_components(
     rows: Sequence[ComponentValues],
     rules: Iterable[ModelKeyRule],
 ) -> tuple[list[ComponentAssignment], list[ComponentValues]]:
-    """Aplica las reglas en orden y separa las piezas sin modelo."""
+    """Aplica directas primero y respaldo al final; separa lo no cubierto.
 
-    grouped = _rules_by_category(rules)
+    ``_rules_by_category`` ordena las reglas directas por prioridad y deja las
+    de respaldo al final, así el respaldo solo decide cuando ninguna regla por
+    dato coincide. Si una pieza queda sin regla ni respaldo, se devuelve en
+    ``unassigned`` para que la asignación se bloquee.
+    """
+
+    rule_list = tuple(rules)
+    # Ninguna regla inválida debe llegar a escribir claves: se valida aquí
+    # además de al sembrar y al leer la base.
+    _validate_rules(rule_list, require_all_categories=False)
+    grouped = _rules_by_category(rule_list)
     assignments: list[ComponentAssignment] = []
     unassigned: list[ComponentValues] = []
     for row in rows:
@@ -425,10 +459,7 @@ def assign_components(
             (
                 candidate
                 for candidate in grouped.get(row.category, ())
-                # Un respaldo no es evidencia: se conserva en la base, pero
-                # no se aplica. La pieza queda NULL y se inventaría aparte.
-                if not candidate.is_fallback
-                and _matches(candidate.condition, row.values)
+                if _matches(candidate.condition, row.values)
             ),
             None,
         )
@@ -466,80 +497,60 @@ def _unknown_fields(row: ComponentValues) -> tuple[str, ...]:
     )
 
 
-def _unassigned_breakdown(
-    unassigned: Sequence[ComponentValues],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Separa modelos faltantes (dato conocido) de datos desconocidos."""
+def _fallback_reason(row: ComponentValues) -> str:
+    """Motivo por el que una pieza dependió del respaldo."""
+
+    unknown = _unknown_fields(row)
+    if unknown:
+        return "faltan datos: " + ", ".join(unknown)
+    return MISSING_MODEL_REASON[row.category]
+
+
+def _fallback_cases(
+    assignments: Sequence[ComponentAssignment],
+) -> list[dict[str, Any]]:
+    """Agrupa las piezas que cayeron en el respaldo y por qué."""
 
     category_order = {
         spec.category: index for index, spec in enumerate(CATEGORY_SPECS)
     }
-    missing_groups: Counter[tuple[str, str, str]] = Counter()
-    missing_values: dict[tuple[str, str, str], dict[str, object]] = {}
-    unknown_groups: Counter[tuple[str, tuple[str, ...], str]] = Counter()
-    unknown_values: dict[
-        tuple[str, tuple[str, ...], str], dict[str, object]
-    ] = {}
-    for row in unassigned:
+    groups: Counter[tuple[str, str, str, str]] = Counter()
+    values_by_key: dict[tuple[str, str, str, str], dict[str, object]] = {}
+    for assignment in assignments:
+        if not assignment.rule.is_fallback:
+            continue
+        row = assignment.component
+        reason = _fallback_reason(row)
         values = _decision_values(row)
         values_key = json.dumps(values, sort_keys=True, ensure_ascii=False)
-        unknown_fields = _unknown_fields(row)
-        if unknown_fields:
-            key = (row.category, unknown_fields, values_key)
-            unknown_groups[key] += 1
-            unknown_values[key] = values
-        else:
-            key = (
-                row.category,
-                MISSING_MODEL_REASON[row.category],
-                values_key,
-            )
-            missing_groups[key] += 1
-            missing_values[key] = values
-
-    missing_models = [
+        key = (row.category, assignment.model_key, reason, values_key)
+        groups[key] += 1
+        values_by_key[key] = values
+    return [
         {
             "category": category,
-            "model_key": None,
+            "model_key": model_key,
             "reason": reason,
-            "values": missing_values[(category, reason, values_key)],
+            "values": values_by_key[(category, model_key, reason, values_key)],
             "count": count,
         }
-        for (category, reason, values_key), count in sorted(
-            missing_groups.items(),
+        for (category, model_key, reason, values_key), count in sorted(
+            groups.items(),
             key=lambda item: (
                 category_order[item[0][0]],
                 -item[1],
                 item[0][1],
                 item[0][2],
+                item[0][3],
             ),
         )
     ]
-    unknown_data = [
-        {
-            "category": category,
-            "model_key": None,
-            "missing_fields": list(unknown_fields),
-            "values": unknown_values[(category, unknown_fields, values_key)],
-            "count": count,
-        }
-        for (category, unknown_fields, values_key), count in sorted(
-            unknown_groups.items(),
-            key=lambda item: (
-                category_order[item[0][0]],
-                -item[1],
-                item[0][2],
-            ),
-        )
-    ]
-    return missing_models, unknown_data
 
 
 def build_report(
     conn: psycopg.Connection,
     rules: Sequence[ModelKeyRule],
     assignments: Sequence[ComponentAssignment],
-    unassigned: Sequence[ComponentValues],
     rows: Sequence[ComponentValues],
     rule_version: int,
 ) -> dict[str, Any]:
@@ -554,24 +565,22 @@ def build_report(
         raise RuntimeError(
             "la base no refleja todas las asignaciones calculadas"
         )
-    if without_model_key != len(unassigned):
+    if without_model_key != 0:
         raise RuntimeError(
-            "la base no refleja todas las piezas sin model_key calculadas"
+            f"quedaron {without_model_key} piezas sin model_key: ninguna "
+            "pieza puede quedar sin representación"
         )
 
-    missing_models, unknown_data = _unassigned_breakdown(unassigned)
-    missing_total = sum(item["count"] for item in missing_models)
-    unknown_total = sum(item["count"] for item in unknown_data)
-    if missing_total + unknown_total != without_model_key:
-        raise RuntimeError(
-            "el inventario de piezas sin model_key no cuadra con la base"
-        )
-    missing_by_category: Counter[str] = Counter()
-    for item in missing_models:
-        missing_by_category[item["category"]] += item["count"]
-    unknown_by_category: Counter[str] = Counter()
-    for item in unknown_data:
-        unknown_by_category[item["category"]] += item["count"]
+    fallback_cases = _fallback_cases(assignments)
+    fallback_total = sum(item["count"] for item in fallback_cases)
+    direct_total = len(assignments) - fallback_total
+    if fallback_total != sum(
+        1 for assignment in assignments if assignment.rule.is_fallback
+    ):
+        raise RuntimeError("el inventario de respaldo no cuadra con la base")
+    fallback_by_category: Counter[str] = Counter()
+    for item in fallback_cases:
+        fallback_by_category[item["category"]] += item["count"]
 
     grouped_rules = _rules_by_category(rules)
     assignments_by_category: dict[str, list[ComponentAssignment]] = defaultdict(
@@ -592,6 +601,9 @@ def build_report(
         by_model_key = Counter(
             assignment.model_key for assignment in category_assignments
         )
+        fallback_count = sum(
+            1 for assignment in category_assignments if assignment.rule.is_fallback
+        )
         missing_data = {
             field: sum(
                 1
@@ -606,12 +618,8 @@ def build_report(
                 "label": spec.label,
                 "components": len(rows_by_category[spec.category]),
                 "assigned": len(category_assignments),
-                "without_model_key": (
-                    len(rows_by_category[spec.category])
-                    - len(category_assignments)
-                ),
-                "missing_model": missing_by_category[spec.category],
-                "unknown_data": unknown_by_category[spec.category],
+                "direct": len(category_assignments) - fallback_count,
+                "fallback": fallback_count,
                 "missing_data": missing_data,
                 "by_model_key": [
                     {"model_key": model_key, "count": count}
@@ -631,15 +639,19 @@ def build_report(
             }
         )
 
-    ignored_fallback_rules = [
-        {
-            "category": rule.category,
-            "priority": rule.priority,
-            "model_key": rule.model_key,
-            "notes": rule.notes,
-        }
+    fallback_rules = {
+        rule.category: rule.model_key
         for rule in rules
         if rule.is_fallback
+    }
+    fallback_by_category_report = [
+        {
+            "category": spec.category,
+            "label": spec.label,
+            "count": fallback_by_category[spec.category],
+            "model_key": fallback_rules.get(spec.category),
+        }
+        for spec in CATEGORY_SPECS
     ]
     notes = [
         "Las reglas se leen de model_key_rules y se editan en PostgreSQL sin "
@@ -648,22 +660,22 @@ def build_report(
         "model_key es solo representación visual: no afirma compatibilidad, "
         "consumo ni FPS. Esos datos salen del catálogo y los calcula el "
         "backend.",
-        "Solo se asignan claves respaldadas por datos y reglas inequívocas. "
-        "Las reglas is_fallback se conservan en la base pero no se aplican: "
-        "una pieza sin regla aplicable queda con model_key NULL.",
-        f"Sin model_key: {without_model_key} piezas. {missing_total} sin "
-        f"modelo propio y {unknown_total} con datos desconocidos. Queda "
-        "pendiente para 1.7.1: este informe no declara cerrado el spec 1.7.",
-        f"Modelos faltantes: placas de marca distinta a ASUS/MSI "
-        f"({missing_by_category['motherboard']}), GPU Intel Arc "
-        f"({missing_by_category['gpu']}), almacenamiento fuera de M.2 NVMe o "
-        f"SATA 2.5\" ({missing_by_category['storage']}) y CPU de fabricante "
-        f"distinto a AMD/Intel ({missing_by_category['cpu']}). Fuente y "
-        "gabinete son genéricos por regla, no por respaldo.",
-        f"Datos desconocidos: RAM con iluminación no declarada "
-        f"({unknown_by_category['memory']}) y cooler con tipo no declarado "
-        f"({unknown_by_category['cooler']}). No se afirma ausencia de RGB ni "
-        "que el cooler sea de aire.",
+        "Se aplican primero las reglas directas y, si ninguna coincide, la "
+        "regla de respaldo is_fallback de la categoría: el 100 % de las "
+        "piezas queda con model_key y el respaldo se cuenta aquí.",
+        "Solo se aceptan las claves del anexo A para cada categoría. Una "
+        "regla con otra clave bloquea la asignación sin escribir nada.",
+        f"Respaldo: {fallback_total} piezas. Placas "
+        f"{fallback_by_category['motherboard']}, CPU "
+        f"{fallback_by_category['cpu']}, GPU {fallback_by_category['gpu']}, "
+        f"RAM {fallback_by_category['memory']}, cooler "
+        f"{fallback_by_category['cooler']} y almacenamiento "
+        f"{fallback_by_category['storage']}. Fuente y gabinete son genéricos "
+        "por regla, no por respaldo.",
+        "El respaldo elige el modelo más parecido del paquete y no inventa "
+        "datos: no afirma compatibilidad, consumo ni FPS. 1.7.1 incorporará "
+        "modelos propios para placas de otras marcas, GPU Intel y variantes "
+        "de almacenamiento, y revisará los datos desconocidos.",
         "No se inventa ningún dato ni modelo: todos los conteos salen de la "
         "base y de las reglas aplicadas.",
     ]
@@ -678,23 +690,22 @@ def build_report(
         },
         "rules": {
             "total": len(rules),
-            "applied": len(rules) - len(ignored_fallback_rules),
-            "ignored_fallback": len(ignored_fallback_rules),
+            "direct": sum(1 for rule in rules if not rule.is_fallback),
+            "fallback": sum(1 for rule in rules if rule.is_fallback),
         },
         "components": {
             "total": total,
             "assigned": assigned,
+            "direct": direct_total,
+            "fallback": fallback_total,
             "without_model_key": without_model_key,
         },
-        "unassigned": {
-            "total": without_model_key,
-            "missing_model": missing_total,
-            "unknown_data": unknown_total,
+        "fallback": {
+            "total": fallback_total,
+            "by_category": fallback_by_category_report,
+            "cases": fallback_cases,
         },
         "categories": categories,
-        "missing_models": missing_models,
-        "unknown_data": unknown_data,
-        "ignored_fallback_rules": ignored_fallback_rules,
         "notes": notes,
     }
 
@@ -703,12 +714,12 @@ def assign_model_keys(
     conn: psycopg.Connection,
     root: Path = DEFAULT_ROOT,
 ) -> dict[str, Any]:
-    """Asigna ``model_key`` donde hay evidencia; no confirma la transacción.
+    """Asigna ``model_key`` a todas las piezas; no confirma la transacción.
 
     Si la tabla de reglas está vacía, siembra las reglas iniciales. Si ya hay
-    reglas, usa las de la base tal como están (editables). Las piezas sin
-    regla aplicable quedan con ``model_key`` NULL; una ejecución previa no
-    deja claves obsoletas.
+    reglas, usa las de la base tal como están (editables). Aplica directas y
+    luego el respaldo de la categoría; si una pieza queda sin cobertura, la
+    asignación se bloquea. Una ejecución previa no deja claves obsoletas.
     """
 
     seed_model_key_rules(conn, root, only_if_empty=True)
@@ -720,18 +731,24 @@ def assign_model_keys(
             "no hay componentes: cargue el catálogo (spec 1.5) antes de 1.7"
         )
     assignments, unassigned = assign_components(rows, rules)
+    if unassigned:
+        by_category = Counter(row.category for row in unassigned)
+        detail = ", ".join(
+            f"{category} ({count})" for category, count in sorted(by_category.items())
+        )
+        raise ModelKeyRulesError(
+            f"hay piezas sin regla ni respaldo: {detail}. Agregue una regla "
+            "de respaldo (is_fallback) por categoría en model_key_rules."
+        )
     with conn.cursor() as cursor:
         cursor.executemany(
             "UPDATE components SET model_key = %s WHERE id = %s",
             [
                 (assignment.model_key, assignment.component.component_id)
                 for assignment in assignments
-            ]
-            + [(None, row.component_id) for row in unassigned],
+            ],
         )
-    return build_report(
-        conn, rules, assignments, unassigned, rows, rule_version
-    )
+    return build_report(conn, rules, assignments, rows, rule_version)
 
 
 def _write_report(report: Mapping[str, Any], path: Path) -> None:
@@ -787,13 +804,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     output = args.report or root / REPORT_PATH
     _write_report(report, output)
     components = report["components"]
-    unassigned = report["unassigned"]
+    fallback = report["fallback"]["total"]
     print(
         f"model_key asignado: {components['assigned']}/"
-        f"{components['total']} piezas, "
-        f"{components['without_model_key']} sin modelo "
-        f"({unassigned['missing_model']} con modelo faltante, "
-        f"{unassigned['unknown_data']} con dato desconocido). "
+        f"{components['total']} piezas, {fallback} por respaldo, "
+        f"{components['without_model_key']} sin modelo. "
         f"Informe en {output}"
     )
     if args.seed_rules:
