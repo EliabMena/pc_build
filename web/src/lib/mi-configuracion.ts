@@ -100,7 +100,7 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
   )
   if (repetida !== undefined) {
     const indice = piezas.findIndex((existente) => existente.id === pieza.id)
-    piezas[indice] = { ...elegida, quantity: repetida.quantity + 1 }
+    piezas[indice] = { ...elegida, quantity: Math.min(repetida.quantity + 1, 32767) }
   } else {
     piezas.push(elegida)
   }

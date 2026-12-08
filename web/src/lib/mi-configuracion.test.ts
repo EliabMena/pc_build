@@ -130,6 +130,23 @@ describe('mi configuración en el navegador', () => {
     ])
   })
 
+  test('no permite que sumar unidades supere el máximo aceptado', () => {
+    const memoria = almacen(
+      JSON.stringify([{ id: 40, category: 'storage', brand: 'X', name: 'SSD', quantity: 32767 }]),
+    )
+
+    expect(agregarPieza(memoria, { ...gpu, id: 40, category: 'storage' })[0]?.quantity).toBe(32767)
+  })
+
+  test('quantity respeta rango positivo hasta 32767', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...gpu, id: 40, category: 'storage' })
+
+    expect(actualizarCantidad(memoria, 40, 0)[0]?.quantity).toBe(1)
+    expect(actualizarCantidad(memoria, 40, 32768)[0]?.quantity).toBe(1)
+    expect(actualizarCantidad(memoria, 40, 32767)[0]?.quantity).toBe(32767)
+  })
+
   test('la ficha explica que almacenamiento se acumula', () => {
     expect(textoAgregarPieza('storage')).toContain('se suma a las unidades')
     expect(textoAgregarPieza('cpu')).toContain('reemplaza')

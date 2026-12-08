@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { guardarConfiguracion } from '../api/server'
 import { useMutation } from '@tanstack/react-query'
 import { EstadoVacio } from '../components/data-state'
@@ -14,6 +14,7 @@ import {
 } from '../components/ui'
 import { CATEGORIAS } from '../lib/categories'
 import { formatearPrecio } from '../lib/format'
+import { aplicarSiRevisionActual } from '../lib/guardado-configuracion'
 import {
   actualizarCantidad,
   CLAVE_MI_CONFIGURACION,
@@ -21,6 +22,7 @@ import {
   quitarPieza,
   type PiezaElegida,
 } from '../lib/mi-configuracion'
+import { copiarEnlace } from '../lib/share'
 
 export const Route = createFileRoute('/armador')({
   component: Armador,
@@ -31,20 +33,24 @@ function Armador() {
   const [resumenApi, setResumenApi] = useState<components['schemas']['ConfigurationSummary'] | null>(null)
   const [listo, setListo] = useState(false)
   const [enlace, setEnlace] = useState<string | null>(null)
+  const [estadoCopia, setEstadoCopia] = useState<'copiado' | 'error' | null>(null)
+  const revisionBorrador = useRef(0)
   const guardar = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (solicitud: { revision: number; piezas: PiezaElegida[] }) =>
       guardarConfiguracion({
-        data: piezas.map((pieza) => ({
+        data: solicitud.piezas.map((pieza) => ({
           component_id: pieza.id,
           category: pieza.category,
           quantity: pieza.quantity,
         })),
       }),
-    onSuccess: (resultado) => {
-      if (resultado.ok) {
-        setEnlace(`${window.location.origin}/configuracion/${resultado.data.public_id}`)
-        setResumenApi(resultado.data.summary)
-      }
+    onSuccess: (resultado, solicitud) => {
+      aplicarSiRevisionActual(solicitud.revision, revisionBorrador.current, resultado, (actual) => {
+        if (actual.ok) {
+          setEnlace(`${window.location.origin}/configuracion/${actual.data.public_id}`)
+          setResumenApi(actual.data.summary)
+        }
+      })
     },
   })
 
@@ -52,16 +58,26 @@ function Armador() {
     setPiezas(leerPiezas(window.localStorage))
     setListo(true)
     const sincronizar = (evento: StorageEvent) => {
-      if (evento.key === CLAVE_MI_CONFIGURACION) setPiezas(leerPiezas(window.localStorage))
+      if (evento.key === CLAVE_MI_CONFIGURACION) {
+        revisionBorrador.current += 1
+        setPiezas(leerPiezas(window.localStorage))
+        setEnlace(null)
+        setResumenApi(null)
+        setEstadoCopia(null)
+        guardar.reset()
+      }
     }
     window.addEventListener('storage', sincronizar)
     return () => window.removeEventListener('storage', sincronizar)
   }, [])
 
   function actualizar(accion: (almacen: Storage) => PiezaElegida[]) {
+    revisionBorrador.current += 1
     setPiezas(accion(window.localStorage))
     setEnlace(null)
     setResumenApi(null)
+    setEstadoCopia(null)
+    guardar.reset()
   }
 
   if (!listo) return <p role="status" className="text-body-md text-on-surface-variant">Cargando configuración…</p>
@@ -114,9 +130,11 @@ function Armador() {
         <h2 id="resumen" className="mb-gutter-sm text-title-md text-on-surface">Resumen de la configuración</h2>
         <ResumenConfiguracion resumen={resumenApi} piezasCount={piezas.length} />
         <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
-          <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { setEnlace(null); guardar.mutate() }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
+          <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { setEnlace(null); setEstadoCopia(null); guardar.mutate({ revision: revisionBorrador.current, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
           {enlace ? <a href={enlace} className={claseBotonSecundario}>Abrir configuración compartida</a> : null}
-          {enlace ? <button type="button" className={claseBotonSecundario} onClick={() => void navigator.clipboard.writeText(enlace)}>Copiar enlace</button> : null}
+          {enlace ? <button type="button" className={claseBotonSecundario} onClick={async () => setEstadoCopia(await copiarEnlace(enlace, (texto) => navigator.clipboard.writeText(texto)) ? 'copiado' : 'error')}>Copiar enlace</button> : null}
+          {estadoCopia === 'copiado' ? <p role="status" className="text-body-sm text-success">Enlace copiado.</p> : null}
+          {estadoCopia === 'error' ? <p role="alert" className="text-body-sm text-error">No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.</p> : null}
           {guardar.isError || (guardar.data && !guardar.data.ok) ? <p role="alert" className="text-body-sm text-error">No se pudo guardar la configuración. Inténtalo de nuevo.</p> : null}
         </div>
       </section>
