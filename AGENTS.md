@@ -127,7 +127,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 3.7 Dashboard y reporte
 
 - [ ] **Fase 4 — Visor 3D**
-  - [ ] 4.1 Integración del paquete de modelos
+  - [x] 4.1 Integración del paquete de modelos
   - [ ] 4.2 Escena base
   - [ ] 4.3 De la configuración al modelo
   - [ ] 4.4 Montaje animado
