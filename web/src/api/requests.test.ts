@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   consultarCatalogo,
+  consultarComponente,
   consultarConfiguracion,
   consultarDashboard,
   consultarSalud,
@@ -10,6 +11,7 @@ const API_URL_ORIGINAL = process.env['API_URL']
 let servidor: ReturnType<typeof Bun.serve>
 let base = ''
 let saludDegradada = false
+let ultimaConsulta = ''
 
 const pagina = {
   items: [
@@ -49,6 +51,18 @@ const dashboard = {
   notes: ['Datos sintéticos'],
 }
 
+const detalle = {
+  id: 7,
+  brand: 'Marca',
+  category: 'cpu',
+  name: 'Procesador sintético',
+  reference_price: 199.5,
+  model_key: null,
+  specs: { socket: 'AM5', tdp_w: 105, integrated_graphics: null },
+  power_connectors: [],
+  missing_fields: ['model_key'],
+}
+
 function json(cuerpo: unknown, estado = 200): Response {
   return new Response(JSON.stringify(cuerpo), {
     status: estado,
@@ -62,6 +76,7 @@ beforeAll(() => {
     port: 0,
     fetch(peticion) {
       const url = new URL(peticion.url)
+      ultimaConsulta = url.href
       if (url.pathname === '/health') {
         return saludDegradada
           ? json({ status: 'degraded', database: 'error' }, 503)
@@ -72,6 +87,12 @@ beforeAll(() => {
           return json({ code: 'catalogo_no_disponible', message: 'El catálogo no está disponible' }, 500)
         }
         return json(pagina)
+      }
+      if (url.pathname === '/components/7') {
+        return json(detalle)
+      }
+      if (url.pathname === '/components/99') {
+        return json({ code: 'no_encontrada', message: 'La pieza no existe' }, 404)
       }
       if (url.pathname.startsWith('/configurations/')) {
         if (url.pathname.endsWith('/no-existe')) {
@@ -202,6 +223,60 @@ describe('errores de la API', () => {
     expect(resultado.ok).toBe(false)
     if (!resultado.ok) {
       expect(resultado.message).toBe('La configuración no existe')
+    }
+  })
+})
+
+describe('catálogo con filtros y detalle', () => {
+  test('el listado envía búsqueda, filtros y orden a la API', async () => {
+    process.env['API_URL'] = base
+    const resultado = await consultarCatalogo({
+      category: 'motherboard',
+      q: 'b650',
+      brand: 'ASUS',
+      socket: 'AM5',
+      memory_type: 'DDR5',
+      min_price: 100,
+      max_price: 350,
+      sort: 'price',
+      order: 'desc',
+      page: 2,
+      page_size: 12,
+    })
+
+    expect(resultado.ok).toBe(true)
+    const parametros = new URL(ultimaConsulta).searchParams
+    expect(parametros.get('category')).toBe('motherboard')
+    expect(parametros.get('q')).toBe('b650')
+    expect(parametros.get('brand')).toBe('ASUS')
+    expect(parametros.get('socket')).toBe('AM5')
+    expect(parametros.get('memory_type')).toBe('DDR5')
+    expect(parametros.get('min_price')).toBe('100')
+    expect(parametros.get('max_price')).toBe('350')
+    expect(parametros.get('sort')).toBe('price')
+    expect(parametros.get('order')).toBe('desc')
+    expect(parametros.get('page')).toBe('2')
+    expect(parametros.get('page_size')).toBe('12')
+  })
+
+  test('el detalle de una pieza devuelve sus especificaciones y faltantes', async () => {
+    process.env['API_URL'] = base
+    const resultado = await consultarComponente(7)
+
+    expect(resultado.ok).toBe(true)
+    if (resultado.ok) {
+      expect(resultado.data.name).toBe('Procesador sintético')
+      expect(resultado.data.missing_fields).toEqual(['model_key'])
+    }
+  })
+
+  test('una pieza inexistente conserva el mensaje de la API', async () => {
+    process.env['API_URL'] = base
+    const resultado = await consultarComponente(99)
+
+    expect(resultado.ok).toBe(false)
+    if (!resultado.ok) {
+      expect(resultado.message).toBe('La pieza no existe')
     }
   })
 })

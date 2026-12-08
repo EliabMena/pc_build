@@ -1,0 +1,107 @@
+import { describe, expect, test } from 'bun:test'
+import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas } from './mi-configuracion'
+
+function almacen(inicial?: string) {
+  let valor = inicial ?? null
+  return {
+    getItem(clave: string) {
+      return clave === CLAVE_MI_CONFIGURACION ? valor : null
+    },
+    setItem(clave: string, nuevo: string) {
+      if (clave === CLAVE_MI_CONFIGURACION) {
+        valor = nuevo
+      }
+    },
+    get valor() {
+      return valor
+    },
+  }
+}
+
+const cpu = {
+  id: 7,
+  category: 'cpu' as const,
+  brand: 'AMD',
+  name: 'Ryzen sintético',
+  reference_price: 199.5,
+  model_key: null,
+}
+
+const gpu = {
+  id: 9,
+  category: 'gpu' as const,
+  brand: 'NVIDIA',
+  name: 'GPU sintética',
+  reference_price: null,
+  model_key: 'gpu_triple_fan',
+}
+
+describe('mi configuración en el navegador', () => {
+  test('sin datos guardados la lista está vacía', () => {
+    expect(leerPiezas(almacen())).toEqual([])
+    expect(leerPiezas(almacen('{'))).toEqual([])
+    expect(leerPiezas(almacen('{"id":1}'))).toEqual([])
+  })
+
+  test('agregar guarda la pieza con cantidad uno', () => {
+    const memoria = almacen()
+    const piezas = agregarPieza(memoria, cpu)
+
+    expect(piezas).toHaveLength(1)
+    expect(piezas[0]).toMatchObject({
+      id: 7,
+      category: 'cpu',
+      name: 'Ryzen sintético',
+      reference_price: 199.5,
+      quantity: 1,
+    })
+    expect(JSON.parse(memoria.valor ?? '[]')).toHaveLength(1)
+  })
+
+  test('agregar otra pieza de la misma categoría la reemplaza', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, cpu)
+    const piezas = agregarPieza(memoria, {
+      ...cpu,
+      id: 8,
+      name: 'Ryzen más nuevo',
+    })
+
+    expect(piezas).toHaveLength(1)
+    expect(piezas[0]?.id).toBe(8)
+  })
+
+  test('las categorías distintas se conservan', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, cpu)
+    const piezas = agregarPieza(memoria, gpu)
+
+    expect(piezas.map((pieza) => pieza.category)).toEqual(['cpu', 'gpu'])
+    expect(piezas[1]?.reference_price).toBeNull()
+  })
+
+  test('las entradas dañadas se descartan al leer', () => {
+    const memoria = almacen(
+      JSON.stringify([
+        { id: 7, category: 'cpu', brand: 'AMD', name: 'Válida', quantity: 1 },
+        { id: 'rota', category: 'gpu' },
+        { id: 4, category: 'monitor', brand: 'X', name: 'No', quantity: 1 },
+        null,
+      ]),
+    )
+
+    expect(leerPiezas(memoria)).toHaveLength(1)
+    expect(leerPiezas(memoria)[0]?.name).toBe('Válida')
+  })
+
+  test('si el navegador no deja guardar, la pieza igual se devuelve en memoria', () => {
+    const memoria = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('sin espacio')
+      },
+    }
+
+    expect(agregarPieza(memoria, cpu)).toHaveLength(1)
+  })
+})

@@ -4,10 +4,11 @@
  * Cada consulta tiene su clave estable para reutilizar datos entre pantallas y
  * exponer los estados de carga, vacío y error en la interfaz.
  */
-import { QueryClient, useQueries, useQuery } from '@tanstack/react-query'
+import { QueryClient, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { desenvolver } from './errors'
 import {
   listarComponentes,
+  obtenerComponente,
   obtenerConfiguracion,
   obtenerDashboard,
   obtenerSalud,
@@ -18,6 +19,7 @@ import {
 export const queryKeys = {
   salud: ['salud'] as const,
   catalogo: (filtros: FiltrosCatalogo) => ['catalogo', filtros] as const,
+  componente: (id: number) => ['componente', id] as const,
   configuracion: (publicId: string) => ['configuracion', publicId] as const,
   dashboard: ['dashboard'] as const,
 }
@@ -49,6 +51,17 @@ export function useCatalogo(filtros: FiltrosCatalogo) {
   return useQuery({
     queryKey: queryKeys.catalogo(filtros),
     queryFn: async () => desenvolver(await listarComponentes({ data: filtros })),
+    // Mantiene la página anterior mientras llega la nueva: filtrar no bloquea.
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Detalle de una pieza; solo consulta cuando hay ficha abierta. */
+export function useComponente(id: number | undefined) {
+  return useQuery({
+    queryKey: queryKeys.componente(id ?? 0),
+    queryFn: async () => desenvolver(await obtenerComponente({ data: { id: id ?? 0 } })),
+    enabled: id !== undefined,
   })
 }
 

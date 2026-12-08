@@ -10,6 +10,7 @@ import { createServerFn } from '@tanstack/react-start'
 import type { ResultadoApi } from './errors'
 import {
   consultarCatalogo,
+  consultarComponente,
   consultarConfiguracion,
   consultarDashboard,
   consultarSalud,
@@ -19,6 +20,7 @@ import type { components } from './schema'
 
 type Health = components['schemas']['Health']
 type ComponentPage = components['schemas']['ComponentPage']
+type ComponentDetail = components['schemas']['ComponentDetail']
 type Configuration = components['schemas']['Configuration']
 type DashboardReport = components['schemas']['DashboardReport']
 
@@ -34,6 +36,14 @@ export const listarComponentes = createServerFn({ method: 'GET' })
   .validator((entrada: FiltrosCatalogo) => entrada)
   .handler(
     async ({ data }): Promise<ResultadoApi<ComponentPage>> => consultarCatalogo(data),
+  )
+
+/** Detalle de una pieza del catálogo. */
+export const obtenerComponente = createServerFn({ method: 'GET' })
+  .validator((entrada: { id: number }) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<ComponentDetail>> =>
+      consultarComponente(data.id),
   )
 
 /** Configuración guardada a partir de su enlace público. */
