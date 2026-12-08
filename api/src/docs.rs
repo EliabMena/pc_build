@@ -32,7 +32,9 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::compatibility::check,
         crate::compatibility::check_saved,
         crate::fps::simulate,
-        crate::value::compare
+        crate::value::compare,
+        crate::reports::dashboard,
+        crate::reports::configuration_report
     ),
     components(schemas(
         crate::error::ErrorBody,
@@ -87,7 +89,15 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::value::MissingPerformance,
         crate::value::GameValue,
         crate::value::ComponentValue,
-        crate::value::Suggestion
+        crate::value::Suggestion,
+        crate::reports::DashboardReport,
+        crate::reports::SelectedComponent,
+        crate::reports::CompatibilityErrorCount,
+        crate::reports::BudgetRangeCount,
+        crate::reports::GameQueryCount,
+        crate::reports::DataCoverage,
+        crate::reports::ReportRequest,
+        crate::reports::ConfigurationReport
     )),
     modifiers(&SinLicencia)
 )]
@@ -416,6 +426,36 @@ mod tests {
             "GameValue",
             "ComponentValue",
             "Suggestion",
+        ] {
+            assert!(
+                document["components"]["schemas"][schema].is_object(),
+                "el contrato debe incluir el esquema {schema}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn el_contrato_documenta_el_dashboard_y_los_reportes() -> Result<(), Box<dyn Error>> {
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+
+        assert!(
+            document["paths"]["/dashboard"]["get"].is_object(),
+            "el contrato debe documentar GET /dashboard"
+        );
+        assert!(
+            document["paths"]["/reports/configurations"]["post"].is_object(),
+            "el contrato debe documentar POST /reports/configurations"
+        );
+        for schema in [
+            "DashboardReport",
+            "SelectedComponent",
+            "CompatibilityErrorCount",
+            "BudgetRangeCount",
+            "GameQueryCount",
+            "DataCoverage",
+            "ReportRequest",
+            "ConfigurationReport",
         ] {
             assert!(
                 document["components"]["schemas"][schema].is_object(),

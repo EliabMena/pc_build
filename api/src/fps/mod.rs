@@ -106,6 +106,9 @@ pub async fn simulate(
         .await
         .map_err(store_error)?;
 
+    // Evento anónimo para el dashboard (spec 2.9); un fallo no rompe la simulación.
+    crate::usage::record_simulation(state.db(), &report).await;
+
     Ok(Json(report))
 }
 

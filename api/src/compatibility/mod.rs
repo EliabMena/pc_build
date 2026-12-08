@@ -16,6 +16,7 @@ pub use model::{
     ComponentRef, ConsumptionPart, ConsumptionStatus, MissingConsumption, OverallStatus,
     PowerConsumption, Severity,
 };
+pub(crate) use rules::is_canonical_code;
 pub(crate) use store::StoreError;
 
 use axum::{
@@ -104,6 +105,9 @@ pub async fn check(
     let report = store::evaluate_lines(state.db(), &request.lines)
         .await
         .map_err(store_error)?;
+
+    // Evento anónimo para el dashboard (spec 2.9); un fallo no rompe la validación.
+    crate::usage::record_compatibility(state.db(), &report).await;
 
     Ok(Json(report))
 }

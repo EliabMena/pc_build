@@ -7,7 +7,7 @@
 //! configuraciones (spec 2.3), el validador de compatibilidad (spec 2.4), el
 //! consumo con fuente recomendada (spec 2.5) y la carga del modelo de FPS
 //! precalculado (spec 2.6) con su simulador (spec 2.7) y el costo-beneficio
-//! (spec 2.8).
+//! (spec 2.8) y el dashboard con reportes (spec 2.9).
 
 pub mod catalog;
 pub mod compatibility;
@@ -19,7 +19,9 @@ pub mod fps;
 pub mod health;
 pub mod migrations;
 mod rate_limit;
+pub mod reports;
 mod request_log;
+mod usage;
 pub mod value;
 
 pub use config::Config;
@@ -94,6 +96,7 @@ pub fn app_with_model(
         .merge(compatibility::router())
         .merge(fps::router())
         .merge(value::router())
+        .merge(reports::router())
         .merge(docs::router::<AppState>())
         .fallback(error::not_found)
         .method_not_allowed_fallback(error::method_not_allowed);
