@@ -119,7 +119,8 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
 - [ ] **Fase 3 — Frontend**
   - [x] 3.1 Base de la aplicación
   - [x] 3.2 Catálogo
-  - [ ] 3.3 Armador de configuración
+  - [x] 3.3 Armador de configuración
+    - [ ] Prueba pendiente con usuario nuevo: armar y compartir PC completa en menos de 2 minutos.
   - [ ] 3.4 Compatibilidad en vivo
   - [ ] 3.5 Panel de FPS
   - [ ] 3.6 Costo-beneficio y comparación
