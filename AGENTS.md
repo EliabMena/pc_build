@@ -128,7 +128,8 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
 
 - [ ] **Fase 4 — Visor 3D**
   - [x] 4.1 Integración del paquete de modelos
-  - [ ] 4.2 Escena base
+  - [x] 4.2 Escena base
+    - [ ] Validación visual del usuario pendiente: WebGL, cámaras, mouse y tacto.
   - [ ] 4.3 De la configuración al modelo
   - [ ] 4.4 Montaje animado
   - [ ] 4.5 Visor conectado al validador
