@@ -16,6 +16,7 @@ import { Route as CompararRouteImport } from './routes/comparar'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as FpsRouteImport } from './routes/fps'
 import { Route as ConfiguracionPublicIdRouteImport } from './routes/configuracion.$publicId'
+import { Route as ReportePublicIdRouteImport } from './routes/reporte.$publicId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const ConfiguracionPublicIdRoute = ConfiguracionPublicIdRouteImport.update({
   path: '/configuracion/$publicId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReportePublicIdRoute = ReportePublicIdRouteImport.update({
+  id: '/reporte/$publicId',
+  path: '/reporte/$publicId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/fps': typeof FpsRoute
   '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
+  '/reporte/$publicId': typeof ReportePublicIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/fps': typeof FpsRoute
   '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
+  '/reporte/$publicId': typeof ReportePublicIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,6 +88,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/fps': typeof FpsRoute
   '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
+  '/reporte/$publicId': typeof ReportePublicIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +100,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/fps'
     | '/configuracion/$publicId'
+    | '/reporte/$publicId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/fps'
     | '/configuracion/$publicId'
+    | '/reporte/$publicId'
   id:
     | '__root__'
     | '/'
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/fps'
     | '/configuracion/$publicId'
+    | '/reporte/$publicId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +131,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   FpsRoute: typeof FpsRoute
   ConfiguracionPublicIdRoute: typeof ConfiguracionPublicIdRoute
+  ReportePublicIdRoute: typeof ReportePublicIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfiguracionPublicIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reporte/$publicId': {
+      id: '/reporte/$publicId'
+      path: '/reporte/$publicId'
+      fullPath: '/reporte/$publicId'
+      preLoaderRoute: typeof ReportePublicIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   FpsRoute: FpsRoute,
   ConfiguracionPublicIdRoute: ConfiguracionPublicIdRoute,
+  ReportePublicIdRoute: ReportePublicIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

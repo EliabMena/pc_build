@@ -9,6 +9,7 @@ import {
   consultarSalud,
   previsualizarConfiguracion,
   simularFps,
+  solicitarReporteConfiguracion,
   verificarCompatibilidad,
 } from './requests'
 
@@ -131,6 +132,17 @@ const informeValor = {
   notes: ['Los precios son de referencia y provienen del dataset.'],
 }
 
+const informeReporte = {
+  configuration: configuracion,
+  compatibility: informeCompatibilidad,
+  fps: informeFps,
+  sources: ['dataset'],
+  notes: [
+    'Los FPS del reporte son estimados: se publican como rango y confianza, no como una medición exacta.',
+    'Las fuentes se citan como «dataset».',
+  ],
+}
+
 const detalle = {
   id: 7,
   category: 'cpu',
@@ -159,6 +171,7 @@ beforeAll(() => {
       ultimoMetodo = peticion.method
       if (peticion.method === 'POST') ultimoCuerpo = await peticion.json()
       if (url.pathname === '/configurations/preview') return json(vistaPrevia)
+      if (url.pathname === '/reports/configurations') return json(informeReporte)
       if (url.pathname === '/value/comparisons') return json(informeValor)
       if (url.pathname === '/fps/simulations') return json(informeFps)
       if (url.pathname === '/compatibility') return json(informeCompatibilidad)
@@ -364,6 +377,27 @@ describe('respuestas normales de la API', () => {
     if (resultado.ok) {
       expect(resultado.data.configurations[0]?.games[0]?.price_per_fps).toBe(12.5)
       expect(resultado.data.configurations[0]?.compatibility).toBe('compatible')
+    }
+  })
+
+  test('el reporte envía el enlace, los juegos y los ajustes a la API', async () => {
+    process.env['API_URL'] = base
+    const solicitud = {
+      public_id: 'abc123',
+      games: ['Juego sintético'],
+      resolution: '1080p',
+      quality: 'high',
+    }
+
+    const resultado = await solicitarReporteConfiguracion(solicitud)
+
+    expect(resultado.ok).toBe(true)
+    expect(new URL(ultimaConsulta).pathname).toBe('/reports/configurations')
+    expect(ultimoMetodo).toBe('POST')
+    expect(ultimoCuerpo).toEqual(solicitud)
+    if (resultado.ok) {
+      expect(resultado.data.sources).toEqual(['dataset'])
+      expect(resultado.data.fps.results[0]?.label).toBe('Estimado')
     }
   })
 
