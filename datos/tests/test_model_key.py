@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ import pytest
 
 from pc_builder_data.carga import CATEGORY_SPECS, load_catalog
 from pc_builder_data.model_key import (
+    CATEGORY_MODEL_KEYS,
     ComponentValues,
     ModelKeyRule,
     ModelKeyRulesError,
@@ -39,6 +41,25 @@ ANEXO_KEYS = {
     "ssd_m2_nvme",
     "ssd_sata_25",
 }
+# Modelos incorporados en la spec 1.7.1 (modelos/ M1–M15).
+M171_KEYS = {
+    "mobo_generic",
+    "cpu_generic",
+    "gpu_generic",
+    "ram_generic",
+    "cooler_generic",
+    "storage_generic",
+    "mobo_gigabyte",
+    "mobo_asrock",
+    "mobo_intel",
+    "mobo_evga",
+    "mobo_zotac",
+    "mobo_nzxt",
+    "hdd_35",
+    "ssd_m2_sata",
+    "ssd_msata",
+}
+ALL_KEYS = ANEXO_KEYS | M171_KEYS
 CATEGORY_IDS = {spec.category for spec in CATEGORY_SPECS}
 FALLBACK_CATEGORIES = {
     "motherboard",
@@ -52,17 +73,49 @@ FALLBACK_CATEGORIES = {
 # (total, directas, respaldo, por model_key)
 EXPECTED_CATEGORIES = {
     "cpu": (1413, 1413, 0, {"cpu_amd": 455, "cpu_intel": 958}),
-    "motherboard": (4973, 2131, 2842, {"mobo_asus": 4071, "mobo_msi": 902}),
-    "memory": (13553, 0, 13553, {"ram_norgb": 13553}),
-    "gpu": (6636, 6588, 48, {"gpu_nvidia": 4237, "gpu_amd": 2399}),
+    "motherboard": (
+        4973,
+        4356,
+        617,
+        {
+            "mobo_asus": 1229,
+            "mobo_msi": 902,
+            "mobo_gigabyte": 1094,
+            "mobo_asrock": 899,
+            "mobo_intel": 91,
+            "mobo_evga": 82,
+            "mobo_zotac": 37,
+            "mobo_nzxt": 22,
+            "mobo_generic": 617,
+        },
+    ),
+    "memory": (13553, 0, 13553, {"ram_generic": 13553}),
+    "gpu": (
+        6636,
+        6588,
+        48,
+        {"gpu_nvidia": 4189, "gpu_amd": 2399, "gpu_generic": 48},
+    ),
     "case": (6626, 6626, 0, {"case_midtower": 6626}),
     "psu": (3438, 3438, 0, {"psu_generic": 3438}),
-    "cooler": (2851, 1293, 1558, {"cooler_air": 1558, "cooler_liquid": 1293}),
+    "cooler": (
+        2851,
+        1293,
+        1558,
+        {"cooler_liquid": 1293, "cooler_generic": 1558},
+    ),
     "storage": (
         6461,
-        4437,
-        2024,
-        {"ssd_m2_nvme": 2010, "ssd_sata_25": 4451},
+        6081,
+        380,
+        {
+            "ssd_m2_nvme": 2010,
+            "ssd_sata_25": 2427,
+            "hdd_35": 1256,
+            "ssd_m2_sata": 248,
+            "ssd_msata": 140,
+            "storage_generic": 380,
+        },
     ),
 }
 
@@ -80,10 +133,10 @@ def rule(**overrides: Any) -> ModelKeyRule:
 
 def test_reglas_iniciales_cubren_las_ocho_categorias_con_respaldo() -> None:
     version, rules = load_rule_seed(ROOT)
-    assert version == 3
-    assert len(rules) == 20
+    assert version == 4
+    assert len(rules) == 29
     assert {item.category for item in rules} == CATEGORY_IDS
-    assert {item.model_key for item in rules} == ANEXO_KEYS
+    assert {item.model_key for item in rules} == ALL_KEYS
     fallbacks = [item for item in rules if item.is_fallback]
     assert {item.category for item in fallbacks} == FALLBACK_CATEGORIES
     assert all(item.condition == {} for item in fallbacks)
@@ -155,7 +208,7 @@ def test_claves_fuera_del_anexo_se_rechazan() -> None:
         ({"category": "cpu", "condition": {"brand": ["amd"]}}, "gpu_amd"),
         (
             {"category": "memory", "condition": {"lighting": True}},
-            "ram_generic",
+            "ram_led",
         ),
         (
             {"category": "storage", "condition": {"interface": ["sata"]}},
@@ -182,6 +235,235 @@ def test_claves_fuera_del_anexo_se_rechazan() -> None:
         )
 
 
+def test_claves_genericas_y_especificas_del_paquete_se_aceptan() -> None:
+    cases = (
+        ("motherboard", "mobo_gigabyte"),
+        ("motherboard", "mobo_generic"),
+        ("cpu", "cpu_generic"),
+        ("gpu", "gpu_generic"),
+        ("memory", "ram_generic"),
+        ("cooler", "cooler_generic"),
+        ("storage", "hdd_35"),
+        ("storage", "ssd_m2_sata"),
+        ("storage", "ssd_msata"),
+        ("storage", "storage_generic"),
+    )
+    for category, model_key in cases:
+        _validate_rules(
+            [
+                rule(
+                    category=category,
+                    condition={},
+                    model_key=model_key,
+                    is_fallback=model_key.endswith("_generic"),
+                )
+            ],
+            require_all_categories=False,
+        )
+
+
+def test_claves_permitidas_corresponden_a_modelos_disponibles() -> None:
+    modelos = ROOT.parent / "modelos"
+    pattern = re.compile(r"model_key:\s*['\"]([^'\"]+)['\"]")
+    found: set[str] = set()
+    for path in modelos.rglob("*.js"):
+        if "node_modules" in path.parts:
+            continue
+        found.update(pattern.findall(path.read_text(encoding="utf-8")))
+    # models.js construye `mobo_${brand}` y ram.js elige con un ternario;
+    # el anexo A fija esas cuatro variantes.
+    found.update({"mobo_asus", "mobo_msi", "ram_rgb", "ram_norgb"})
+    allowed = set().union(*CATEGORY_MODEL_KEYS.values())
+    assert allowed == ALL_KEYS
+    assert allowed <= found, f"claves sin modelo en el paquete: {allowed - found}"
+    assert M171_KEYS <= found
+
+
+def test_modelos_m1_m15_cubren_marcas_variantes_y_genericos() -> None:
+    rules = (
+        rule(
+            id=1,
+            category="motherboard",
+            priority=10,
+            condition={"brand": ["gigabyte"]},
+            model_key="mobo_gigabyte",
+        ),
+        rule(
+            id=2,
+            category="motherboard",
+            priority=20,
+            condition={"brand": ["asrock"]},
+            model_key="mobo_asrock",
+        ),
+        rule(
+            id=3,
+            category="motherboard",
+            priority=900,
+            condition={},
+            model_key="mobo_generic",
+            is_fallback=True,
+        ),
+        rule(
+            id=4,
+            category="gpu",
+            priority=10,
+            condition={"chip_manufacturer": ["nvidia"]},
+            model_key="gpu_nvidia",
+        ),
+        rule(
+            id=5,
+            category="gpu",
+            priority=900,
+            condition={},
+            model_key="gpu_generic",
+            is_fallback=True,
+        ),
+        rule(
+            id=6,
+            category="storage",
+            priority=10,
+            condition={"interface": ["sata"], "form_factor": ["3.5"]},
+            model_key="hdd_35",
+        ),
+        rule(
+            id=7,
+            category="storage",
+            priority=20,
+            condition={"interface": ["sata"], "form_factor": ["m2"]},
+            model_key="ssd_m2_sata",
+        ),
+        rule(
+            id=8,
+            category="storage",
+            priority=30,
+            condition={"interface": ["msata"], "form_factor": ["msata"]},
+            model_key="ssd_msata",
+        ),
+        rule(
+            id=9,
+            category="storage",
+            priority=900,
+            condition={},
+            model_key="storage_generic",
+            is_fallback=True,
+        ),
+    )
+    rows = [
+        ComponentValues(1, "motherboard", {"brand": "Gigabyte"}),
+        ComponentValues(2, "motherboard", {"brand": "Biostar"}),
+        ComponentValues(3, "gpu", {"chip_manufacturer": "nvidia"}),
+        ComponentValues(4, "gpu", {"chip_manufacturer": "intel"}),
+        ComponentValues(
+            5, "storage", {"interface": "sata", "form_factor": "3.5"}
+        ),
+        ComponentValues(
+            6, "storage", {"interface": "sata", "form_factor": "m2"}
+        ),
+        ComponentValues(
+            7, "storage", {"interface": "msata", "form_factor": "msata"}
+        ),
+        ComponentValues(
+            8, "storage", {"interface": "sas", "form_factor": "2.5"}
+        ),
+    ]
+    assignments, unassigned = assign_components(rows, rules)
+    assert unassigned == []
+    assert {
+        assignment.component.component_id: assignment.model_key
+        for assignment in assignments
+    } == {
+        1: "mobo_gigabyte",
+        2: "mobo_generic",
+        3: "gpu_nvidia",
+        4: "gpu_generic",
+        5: "hdd_35",
+        6: "ssd_m2_sata",
+        7: "ssd_msata",
+        8: "storage_generic",
+    }
+    assert [
+        assignment.component.component_id
+        for assignment in assignments
+        if assignment.rule.is_fallback
+    ] == [2, 4, 8]
+
+
+def test_datos_desconocidos_usan_generico_de_su_categoria() -> None:
+    rules = (
+        rule(
+            id=1,
+            category="memory",
+            priority=10,
+            condition={"lighting": True},
+            model_key="ram_rgb",
+        ),
+        rule(
+            id=2,
+            category="memory",
+            priority=900,
+            condition={},
+            model_key="ram_generic",
+            is_fallback=True,
+        ),
+        rule(
+            id=3,
+            category="cooler",
+            priority=10,
+            condition={"cooler_type": ["liquid"]},
+            model_key="cooler_liquid",
+        ),
+        rule(
+            id=4,
+            category="cooler",
+            priority=900,
+            condition={},
+            model_key="cooler_generic",
+            is_fallback=True,
+        ),
+        rule(
+            id=5,
+            category="cpu",
+            priority=10,
+            condition={"brand": ["amd"]},
+            model_key="cpu_amd",
+        ),
+        rule(
+            id=6,
+            category="cpu",
+            priority=900,
+            condition={},
+            model_key="cpu_generic",
+            is_fallback=True,
+        ),
+    )
+    rows = [
+        ComponentValues(1, "memory", {"lighting": True}),
+        ComponentValues(2, "memory", {"lighting": None}),
+        ComponentValues(3, "cooler", {"cooler_type": "liquid"}),
+        ComponentValues(4, "cooler", {"cooler_type": None}),
+        ComponentValues(5, "cpu", {"brand": "AMD"}),
+        ComponentValues(6, "cpu", {"brand": "Other"}),
+    ]
+    assignments, unassigned = assign_components(rows, rules)
+    assert unassigned == []
+    assert {
+        assignment.component.component_id: assignment.model_key
+        for assignment in assignments
+    } == {
+        1: "ram_rgb",
+        2: "ram_generic",
+        3: "cooler_liquid",
+        4: "cooler_generic",
+        5: "cpu_amd",
+        6: "cpu_generic",
+    }
+    assert [
+        assignment.component.component_id
+        for assignment in assignments
+        if assignment.rule.is_fallback
+    ] == [2, 4, 6]
+
+
 def test_ausencia_de_lighting_conocida_es_explicita() -> None:
     rules = (
         rule(
@@ -203,7 +485,7 @@ def test_ausencia_de_lighting_conocida_es_explicita() -> None:
             category="memory",
             priority=900,
             condition={},
-            model_key="ram_norgb",
+            model_key="ram_generic",
             is_fallback=True,
         ),
     )
@@ -222,8 +504,8 @@ def test_ausencia_de_lighting_conocida_es_explicita() -> None:
     assert not by_id[1].rule.is_fallback
     assert by_id[2].model_key == "ram_norgb"
     assert not by_id[2].rule.is_fallback
-    # La ausencia no declarada usa respaldo y no se interpreta como False.
-    assert by_id[3].model_key == "ram_norgb"
+    # La ausencia no declarada usa el genérico y no se interpreta como False.
+    assert by_id[3].model_key == "ram_generic"
     assert by_id[3].rule.is_fallback
 
 
@@ -338,7 +620,7 @@ def assigned() -> dict[str, Any]:
 def test_reglas_quedan_en_postgresql_con_respaldo(
     assigned: dict[str, Any],
 ) -> None:
-    assert assigned["rules_total"] == 20
+    assert assigned["rules_total"] == 29
     assert assigned["rules_fallback"] == 6
 
 
@@ -355,8 +637,8 @@ def test_todas_las_piezas_tienen_model_key(assigned: dict[str, Any]) -> None:
     assert assigned["report"]["components"] == {
         "total": 45951,
         "assigned": 45951,
-        "direct": 25926,
-        "fallback": 20025,
+        "direct": 29795,
+        "fallback": 16156,
         "without_model_key": 0,
     }
 
@@ -381,19 +663,19 @@ def test_conteos_por_categoria(assigned: dict[str, Any]) -> None:
 
 def test_inventario_de_respaldo(assigned: dict[str, Any]) -> None:
     fallback = assigned["report"]["fallback"]
-    assert fallback["total"] == 20025
+    assert fallback["total"] == 16156
     by_category = {
         item["category"]: (item["count"], item["model_key"])
         for item in fallback["by_category"]
     }
-    assert by_category["motherboard"] == (2842, "mobo_asus")
-    assert by_category["cpu"] == (0, "cpu_amd")
-    assert by_category["gpu"] == (48, "gpu_nvidia")
-    assert by_category["memory"] == (13553, "ram_norgb")
+    assert by_category["motherboard"] == (617, "mobo_generic")
+    assert by_category["cpu"] == (0, "cpu_generic")
+    assert by_category["gpu"] == (48, "gpu_generic")
+    assert by_category["memory"] == (13553, "ram_generic")
     assert by_category["case"] == (0, None)
     assert by_category["psu"] == (0, None)
-    assert by_category["cooler"] == (1558, "cooler_air")
-    assert by_category["storage"] == (2024, "ssd_sata_25")
+    assert by_category["cooler"] == (1558, "cooler_generic")
+    assert by_category["storage"] == (380, "storage_generic")
 
     grouped = {
         (
@@ -403,32 +685,50 @@ def test_inventario_de_respaldo(assigned: dict[str, Any]) -> None:
         ): item["count"]
         for item in fallback["cases"]
     }
-    assert grouped[("motherboard", "mobo_asus", '{"brand": "Gigabyte"}')] == 1094
-    assert grouped[("motherboard", "mobo_asus", '{"brand": "ASRock"}')] == 899
-    assert grouped[("gpu", "gpu_nvidia", '{"chip_manufacturer": "intel"}')] == 48
-    assert grouped[("memory", "ram_norgb", '{"lighting": null}')] == 13553
-    assert grouped[("cooler", "cooler_air", '{"cooler_type": null}')] == 1558
+    # Las marcas con modelo propio ya no caen al respaldo.
+    assert (
+        "motherboard",
+        "mobo_generic",
+        '{"brand": "Gigabyte"}',
+    ) not in grouped
+    assert (
+        "motherboard",
+        "mobo_generic",
+        '{"brand": "ASRock"}',
+    ) not in grouped
+    assert grouped[("motherboard", "mobo_generic", '{"brand": "Biostar"}')] == 299
+    assert grouped[("motherboard", "mobo_generic", '{"brand": "ECS"}')] == 116
+    assert grouped[("gpu", "gpu_generic", '{"chip_manufacturer": "intel"}')] == 48
+    assert grouped[("memory", "ram_generic", '{"lighting": null}')] == 13553
+    assert grouped[("cooler", "cooler_generic", '{"cooler_type": null}')] == 1558
+    # El 3.5" SATA tiene modelo propio (hdd_35); el respaldo queda para
+    # combinaciones sin modelo (SAS, PCIe, U.2, PATA).
+    assert (
+        "storage",
+        "storage_generic",
+        '{"form_factor": "3.5", "interface": "sata"}',
+    ) not in grouped
     assert (
         grouped[
             (
                 "storage",
-                "ssd_sata_25",
-                '{"form_factor": "3.5", "interface": "sata"}',
+                "storage_generic",
+                '{"form_factor": "3.5", "interface": "sas"}',
             )
         ]
-        == 1256
+        == 137
     )
     assert (
         grouped[
             (
                 "storage",
-                "ssd_sata_25",
-                '{"form_factor": "m2", "interface": "sata"}',
+                "storage_generic",
+                '{"form_factor": "pcie", "interface": "pcie"}',
             )
         ]
-        == 248
+        == 114
     )
-    assert sum(item["count"] for item in fallback["cases"]) == 20025
+    assert sum(item["count"] for item in fallback["cases"]) == 16156
     assert all(item["reason"] for item in fallback["cases"])
 
 
@@ -465,7 +765,7 @@ def test_respaldo_guardado_en_la_base_se_aplica(
     finally:
         with connection.cursor() as cursor:
             cursor.execute(
-                "UPDATE model_key_rules SET model_key = 'gpu_nvidia' "
+                "UPDATE model_key_rules SET model_key = 'gpu_generic' "
                 "WHERE category = 'gpu' AND is_fallback"
             )
         assign_model_keys(connection, ROOT)
@@ -548,8 +848,17 @@ def test_reglas_se_leen_de_la_base_y_se_pueden_editar(
         assert {
             entry["model_key"]: entry["count"]
             for entry in motherboard["by_model_key"]
-        } == {"mobo_asus": 2842, "mobo_msi": 2131}
-        assert motherboard["fallback"] == 2842
+        } == {
+            "mobo_msi": 2131,
+            "mobo_gigabyte": 1094,
+            "mobo_asrock": 899,
+            "mobo_intel": 91,
+            "mobo_evga": 82,
+            "mobo_zotac": 37,
+            "mobo_nzxt": 22,
+            "mobo_generic": 617,
+        }
+        assert motherboard["fallback"] == 617
     finally:
         with connection.cursor() as cursor:
             cursor.execute(

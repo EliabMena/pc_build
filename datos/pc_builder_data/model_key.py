@@ -7,11 +7,16 @@ está vacía (o cuando se pide explícitamente); una edición en PostgreSQL mand
 La asignación no crea ni altera tablas y no calcula compatibilidad, consumo ni
 FPS: solo elige la representación visual. Primero aplica las reglas directas
 (por dato); si ninguna coincide, aplica la regla de respaldo ``is_fallback``
-de la categoría, que usa el modelo más parecido del paquete. Así ninguna pieza
-queda sin representación y el informe cuenta cuántas cayeron en el respaldo.
-El respaldo no inventa datos ni afirma compatibilidad: es solo un modelo
-visual. Si una categoría no tuviera regla ni respaldo, la asignación se
+de la categoría, que usa el modelo genérico de la categoría (M1–M15). Así
+ninguna pieza queda sin representación y el informe cuenta cuántas cayeron en
+el respaldo. El respaldo no inventa datos ni afirma compatibilidad: es solo un
+modelo visual. Si una categoría no tuviera regla ni respaldo, la asignación se
 bloquea en vez de dejar ``model_key`` NULL.
+
+El paquete 3D tiene los modelos del anexo A y los M1–M15 de la spec 1.7.1:
+marcas de placa (Gigabyte, ASRock, Intel, EVGA, Zotac, NZXT), HDD 3.5",
+SSD M.2 SATA y mSATA, y un genérico por categoría. Solo se aceptan esas
+claves; una clave inventada bloquea la asignación.
 
 Uso:
     uv run python -m pc_builder_data.model_key --database-url "$DATABASE_URL"
@@ -43,18 +48,42 @@ CATEGORY_FIELDS = {
 }
 CATEGORY_BY_ID = {spec.category: spec for spec in CATEGORY_SPECS}
 
-# Claves del anexo A permitidas para cada categoría (spec 1.7). Ninguna regla,
-# directa o de respaldo, puede asignar una clave que no pertenezca a su
-# categoría: el paquete 3D solo tiene estos modelos.
+# Claves de modelo disponibles para cada categoría: las 14 del anexo A más
+# las 15 incorporadas en la spec 1.7.1 (modelos/ M1–M15). Ninguna regla,
+# directa o de respaldo, puede asignar una clave ajena a su categoría: el
+# visor 3D solo tiene estos modelos. Las claves genéricas (mobo_generic,
+# cpu_generic, gpu_generic, ram_generic, cooler_generic, storage_generic) son
+# el respaldo de su categoría para datos desconocidos o marcas sin modelo.
 CATEGORY_MODEL_KEYS = {
-    "motherboard": frozenset({"mobo_asus", "mobo_msi"}),
-    "cpu": frozenset({"cpu_amd", "cpu_intel"}),
-    "gpu": frozenset({"gpu_nvidia", "gpu_amd"}),
-    "memory": frozenset({"ram_rgb", "ram_norgb"}),
-    "cooler": frozenset({"cooler_air", "cooler_liquid"}),
+    "motherboard": frozenset(
+        {
+            "mobo_asus",
+            "mobo_msi",
+            "mobo_gigabyte",
+            "mobo_asrock",
+            "mobo_intel",
+            "mobo_evga",
+            "mobo_zotac",
+            "mobo_nzxt",
+            "mobo_generic",
+        }
+    ),
+    "cpu": frozenset({"cpu_amd", "cpu_intel", "cpu_generic"}),
+    "gpu": frozenset({"gpu_nvidia", "gpu_amd", "gpu_generic"}),
+    "memory": frozenset({"ram_rgb", "ram_norgb", "ram_generic"}),
+    "cooler": frozenset({"cooler_air", "cooler_liquid", "cooler_generic"}),
     "psu": frozenset({"psu_generic"}),
     "case": frozenset({"case_midtower"}),
-    "storage": frozenset({"ssd_m2_nvme", "ssd_sata_25"}),
+    "storage": frozenset(
+        {
+            "ssd_m2_nvme",
+            "ssd_sata_25",
+            "hdd_35",
+            "ssd_m2_sata",
+            "ssd_msata",
+            "storage_generic",
+        }
+    ),
 }
 
 # Campos que deciden el modelo de cada categoría. Se usan para agrupar y
@@ -663,8 +692,9 @@ def build_report(
         "Se aplican primero las reglas directas y, si ninguna coincide, la "
         "regla de respaldo is_fallback de la categoría: el 100 % de las "
         "piezas queda con model_key y el respaldo se cuenta aquí.",
-        "Solo se aceptan las claves del anexo A para cada categoría. Una "
-        "regla con otra clave bloquea la asignación sin escribir nada.",
+        "Solo se aceptan las claves del paquete de modelos: anexo A y "
+        "M1–M15. Una regla con otra clave bloquea la asignación sin "
+        "escribir nada.",
         f"Respaldo: {fallback_total} piezas. Placas "
         f"{fallback_by_category['motherboard']}, CPU "
         f"{fallback_by_category['cpu']}, GPU {fallback_by_category['gpu']}, "
@@ -672,10 +702,11 @@ def build_report(
         f"{fallback_by_category['cooler']} y almacenamiento "
         f"{fallback_by_category['storage']}. Fuente y gabinete son genéricos "
         "por regla, no por respaldo.",
-        "El respaldo elige el modelo más parecido del paquete y no inventa "
-        "datos: no afirma compatibilidad, consumo ni FPS. 1.7.1 incorporará "
-        "modelos propios para placas de otras marcas, GPU Intel y variantes "
-        "de almacenamiento, y revisará los datos desconocidos.",
+        "El respaldo usa el modelo genérico de la categoría para datos "
+        "desconocidos o marcas sin modelo: no inventa datos ni afirma "
+        "compatibilidad, consumo o FPS. El HDD 3.5\" es la representación "
+        "visual disponible para 3.5\" SATA; el catálogo no distingue HDD de "
+        "SSD en ese formato.",
         "No se inventa ningún dato ni modelo: todos los conteos salen de la "
         "base y de las reglas aplicadas.",
     ]
