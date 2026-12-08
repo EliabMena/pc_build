@@ -15,6 +15,7 @@ import {
   consultarDashboard,
   consultarSalud,
   crearConfiguracion,
+  previsualizarConfiguracion,
   type FiltrosCatalogo,
 } from './requests'
 import type { components } from './schema'
@@ -23,6 +24,7 @@ type Health = components['schemas']['Health']
 type ComponentPage = components['schemas']['ComponentPage']
 type ComponentDetail = components['schemas']['ComponentDetail']
 type Configuration = components['schemas']['Configuration']
+type ConfigurationPreview = components['schemas']['ConfigurationPreview']
 type DashboardReport = components['schemas']['DashboardReport']
 
 export type { FiltrosCatalogo }
@@ -60,6 +62,14 @@ export const guardarConfiguracion = createServerFn({ method: 'POST' })
   .validator((entrada: components['schemas']['ComponentLineInput'][]) => entrada)
   .handler(
     async ({ data }): Promise<ResultadoApi<Configuration>> => crearConfiguracion(data),
+  )
+
+/** Previsualiza precio y consumo con datos calculados por la API. */
+export const obtenerVistaPreviaConfiguracion = createServerFn({ method: 'POST' })
+  .validator((entrada: components['schemas']['ComponentLineInput'][]) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<ConfigurationPreview>> =>
+      previsualizarConfiguracion(data),
   )
 
 /** Dashboard agregado y anónimo de uso. */

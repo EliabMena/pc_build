@@ -20,3 +20,30 @@ export function aplicarErrorSiRevisionActual(
   aplicar()
   return true
 }
+
+/** Controla petición de preview con debounce y descarta respuestas de revisiones previas. */
+export function previsualizarSiVigente<T>(
+  revision: number,
+  actual: () => number,
+  pedir: () => Promise<T>,
+  aplicar: (resultado: T) => void,
+  fallar: () => void,
+): () => void {
+  let cancelado = false
+  const temporizador = setTimeout(() => {
+    if (cancelado || revision !== actual()) return
+    void pedir().then(
+      (resultado) => {
+        if (!cancelado && revision === actual()) aplicar(resultado)
+      },
+      () => {
+        if (!cancelado && revision === actual()) fallar()
+      },
+    )
+  }, 180)
+
+  return () => {
+    cancelado = true
+    clearTimeout(temporizador)
+  }
+}

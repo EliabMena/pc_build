@@ -84,6 +84,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/configurations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Previsualiza el precio y consumo de una configuración
+         * @description Valida las piezas y devuelve sus datos y resumen usando el catálogo. No crea configuración, enlace público ni evento de uso.
+         */
+        post: operations["preview_configuration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/configurations/{public_id}": {
         parameters: {
             query?: never;
@@ -517,6 +537,13 @@ export interface components {
              * @description Unidades de la pieza; para memoria, kits.
              */
             quantity: number;
+        };
+        /** @description Vista previa de una configuración, sin identificador ni persistencia. */
+        ConfigurationPreview: {
+            /** @description Piezas elegidas, una por categoría y varias de almacenamiento. */
+            components: components["schemas"]["ConfigurationComponent"][];
+            /** @description Precio y consumo estimados con los datos del catálogo. */
+            summary: components["schemas"]["ConfigurationSummary"];
         };
         /** @description Reporte exportable de una configuración guardada. */
         ConfigurationReport: {
@@ -1440,6 +1467,86 @@ export interface operations {
                 };
             };
             /** @description Falla al guardar la configuración */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_configuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConfiguration"];
+            };
+        };
+        responses: {
+            /** @description Vista previa sin persistencia */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigurationPreview"];
+                };
+            };
+            /** @description Configuración no válida o pieza fuera del catálogo */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al consultar el catálogo */
             500: {
                 headers: {
                     [name: string]: unknown;
