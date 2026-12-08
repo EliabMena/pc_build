@@ -123,7 +123,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
     - [ ] Prueba pendiente con usuario nuevo: armar y compartir PC completa en menos de 2 minutos.
   - [x] 3.4 Compatibilidad en vivo
   - [x] 3.5 Panel de FPS
-  - [ ] 3.6 Costo-beneficio y comparación
+  - [x] 3.6 Costo-beneficio y comparación
   - [ ] 3.7 Dashboard y reporte
 
 - [ ] **Fase 4 — Visor 3D**
