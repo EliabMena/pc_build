@@ -9,6 +9,10 @@
  * Las superficies se leen de la geometría real del gabinete y de la placa
  * cuando el modelo las nombra. Así una unidad de 2.5" apoya en la cubierta de
  * la fuente y un cooler apoya en la tapa del CPU, sin hundirse en ellos.
+ *
+ * Las unidades SATA se reparten con la huella real de cada modelo, no con una
+ * separación fija: un disco de 3.5" ocupa más que uno de 2.5" y ambos deben
+ * quedar dentro de la cubierta sin solaparse.
  */
 import * as THREE from 'three'
 import { colocarEnAnclaje, puntoDeModeloEnEspacio } from './anclajes'
@@ -47,13 +51,48 @@ export const RANURAS_M2: readonly (readonly [number, number])[] = [
   [-0.3, -13.0],
 ]
 
-/** Posiciones de las bahías de 2.5"/3.5" sobre la cubierta de la fuente (x, z). */
-export const BAHIAS_SATA: readonly (readonly [number, number])[] = [
-  [21.5, 6.5],
-  [13.5, 6.5],
-  [21.5, 14.0],
-  [13.5, 14.0],
-]
+/** Separación mínima entre unidades SATA, en centímetros. */
+export const SEPARACION_BAHIAS = 0.2
+
+/** Margen desde el borde de la cubierta, en centímetros. */
+export const MARGEN_BAHIAS = 0.2
+
+/** Punto en el espacio del grupo de montaje. */
+type Punto = readonly [number, number, number]
+
+/** Huella de la cubierta de la fuente, en coordenadas del grupo de montaje. */
+export interface EspacioBahias {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+  superficieY: number
+}
+
+/** Reparto de las unidades SATA sobre la cubierta. */
+export interface RepartoBahiAS {
+  /** Posición por unidad, en el orden recibido; `null` cuando no cabe. */
+  posiciones: readonly (Punto | null)[]
+  /** Unidades que no caben en la huella de la cubierta. */
+  sinColocar: number
+}
+
+/** Resultado del montaje; el visor decide qué hacer con las unidades sobrantes. */
+export interface ResultadoMontaje {
+  bahias: {
+    total: number
+    colocadas: number
+    sinColocar: number
+  }
+}
+
+/** Huella de la cubierta cuando el gabinete no la expone por nombre. */
+const HUELLA_BAHIA_POR_DEFECTO: Omit<EspacioBahias, 'superficieY'> = {
+  minX: -12.8,
+  maxX: 26.5,
+  minZ: -3.0,
+  maxZ: 19.1,
+}
 
 /** Giro de los módulos de RAM: largo en Y, altura en Z, grosor en X. */
 export const BASE_RAM = new THREE.Quaternion().setFromRotationMatrix(
@@ -75,7 +114,7 @@ export const BASE_RAM = new THREE.Quaternion().setFromRotationMatrix(
 export function montarPiezas(
   cargados: readonly ModeloCargado[],
   grupo: THREE.Group,
-): void {
+): ResultadoMontaje {
   const gabinete = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'gabinete')
   const placa = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'placa')
   if (gabinete !== undefined) grupo.add(gabinete.modelo)
@@ -98,7 +137,22 @@ export function montarPiezas(
       : [punto.x, punto.y, punto.z]
   }
 
-  const superficieBahia = leerSuperficieBahia(gabinete?.modelo, grupo)
+  const espacioBahias = leerEspacioBahias(gabinete?.modelo, grupo)
+  const bahiasCargadas = cargados.filter(
+    (cargado) => cargado.pieza.anclaje.tipo === 'sata',
+  )
+  const reparto = repartirBahiAS(
+    bahiasCargadas.map((cargado) => cargado.modelo),
+    espacioBahias,
+  )
+  const posicionBahia = new Map<number, Punto>()
+  for (let indice = 0; indice < bahiasCargadas.length; indice += 1) {
+    const anclaje = bahiasCargadas[indice]!.pieza.anclaje
+    const posicion = reparto.posiciones[indice]
+    if (anclaje.tipo === 'sata' && posicion !== null && posicion !== undefined) {
+      posicionBahia.set(anclaje.indice, posicion)
+    }
+  }
 
   // El CPU va primero: el cooler necesita la altura real de su tapa.
   let alturaCpu: number | null = null
@@ -164,14 +218,24 @@ export function montarPiezas(
         break
       }
       case 'sata': {
-        const [x, z] = BAHIAS_SATA[anclaje.indice % BAHIAS_SATA.length] ?? BAHIAS_SATA[0]!
-        const alto = Math.floor(anclaje.indice / BAHIAS_SATA.length)
-        const caja = cajaLocal(modelo)
-        modelo.position.set(x, superficieBahia - caja.min.y + alto * 1.4, z)
+        const posicion = posicionBahia.get(anclaje.indice)
+        if (posicion === undefined) {
+          // Sin sitio en la cubierta: no se dibuja superpuesta a otra unidad.
+          continue
+        }
+        modelo.position.set(posicion[0], posicion[1], posicion[2])
         break
       }
     }
     grupo.add(modelo)
+  }
+
+  return {
+    bahias: {
+      total: bahiasCargadas.length,
+      colocadas: bahiasCargadas.length - reparto.sinColocar,
+      sinColocar: reparto.sinColocar,
+    },
   }
 }
 
@@ -212,24 +276,98 @@ function colocarCooler(
 }
 
 /**
- * Techo de la cubierta de la fuente en el espacio del grupo.
+ * Huella y techo de la cubierta de la fuente en el espacio del grupo.
  *
  * El paquete no expone un anclaje para las bahías, pero sí nombra el techo de
- * la cubierta. Se lee su caja real y, si falta, se usa la constante del modelo.
+ * la cubierta. Se lee su caja real y, si falta, se usa la huella del modelo.
  */
-function leerSuperficieBahia(
+function leerEspacioBahias(
   gabinete: THREE.Object3D | undefined,
   grupo: THREE.Group,
-): number {
+): EspacioBahias {
   const techo = gabinete?.getObjectByName(TECHO_BAHIA)
   if (gabinete === undefined || techo === undefined) {
-    return SUPERFICIE_BAHIA
+    return { ...HUELLA_BAHIA_POR_DEFECTO, superficieY: SUPERFICIE_BAHIA }
   }
   gabinete.updateWorldMatrix(true, true)
-  grupo.updateWorldMatrix(true, false)
+  grupo.updateMatrixWorld(true)
   const caja = new THREE.Box3().setFromObject(techo)
   const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
-  return caja.applyMatrix4(inversa).max.y
+  caja.applyMatrix4(inversa)
+  return {
+    minX: caja.min.x,
+    maxX: caja.max.x,
+    minZ: caja.min.z,
+    maxZ: caja.max.z,
+    superficieY: caja.max.y,
+  }
+}
+
+/**
+ * Reparte las unidades SATA en filas sobre la huella de la cubierta.
+ *
+ * Cada unidad usa su caja real en el espacio local: un disco de 3.5" con sus
+ * rieles es más ancho que uno de 2.5" y no puede compartir la separación fija
+ * de las bahías de 2.5". Cada fila avanza de delante hacia atrás y las filas
+ * van de un lateral al otro. Si una unidad no entra en la huella, queda fuera
+ * del reparto; nunca se superpone con otra.
+ */
+export function repartirBahiAS(
+  modelos: readonly THREE.Object3D[],
+  espacio: EspacioBahias,
+): RepartoBahiAS {
+  const entradas = modelos.map((modelo, indice) => {
+    const caja = cajaLocal(modelo)
+    return {
+      indice,
+      ancho: caja.max.x - caja.min.x,
+      fondo: caja.max.z - caja.min.z,
+      maxX: caja.max.x,
+      minY: caja.min.y,
+      minZ: caja.min.z,
+    }
+  })
+  // Primero las unidades más profundas: así las filas de 3.5" se forman antes
+  // y no desplazan a las de 2.5" a una fila nueva sin necesidad.
+  entradas.sort(
+    (a, b) => b.fondo - a.fondo || b.ancho - a.ancho || a.indice - b.indice,
+  )
+
+  const posiciones: (Punto | null)[] = modelos.map(() => null)
+  let sinColocar = 0
+  const minX = espacio.minX + MARGEN_BAHIAS
+  const maxX = espacio.maxX - MARGEN_BAHIAS
+  const minZ = espacio.minZ + MARGEN_BAHIAS
+  const maxZ = espacio.maxZ - MARGEN_BAHIAS
+  let cursorX = maxX
+  let cursorZ = minZ
+  let fondoFila = 0
+
+  for (const entrada of entradas) {
+    const { ancho, fondo } = entrada
+    if (ancho > maxX - minX || fondo > maxZ - minZ) {
+      sinColocar += 1
+      continue
+    }
+    if (cursorX - ancho < minX - 1e-9) {
+      cursorX = maxX
+      cursorZ += fondoFila + SEPARACION_BAHIAS
+      fondoFila = 0
+    }
+    if (cursorZ + fondo > maxZ + 1e-9) {
+      sinColocar += 1
+      continue
+    }
+    posiciones[entrada.indice] = [
+      cursorX - entrada.maxX,
+      espacio.superficieY - entrada.minY,
+      cursorZ - entrada.minZ,
+    ]
+    cursorX -= ancho + SEPARACION_BAHIAS
+    fondoFila = Math.max(fondoFila, fondo)
+  }
+
+  return { posiciones, sinColocar }
 }
 
 /**

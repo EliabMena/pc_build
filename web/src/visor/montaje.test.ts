@@ -67,6 +67,7 @@ const { buildCPUGeneric } = await import('./modelos/M2_cpu_generic/cpu_generic.j
 const { buildCooler } = await import('./modelos/cooler.js')
 const { buildCoolerGeneric } = await import('./modelos/M5_cooler_generic/cooler_generic.js')
 const { buildSATA } = await import('./modelos/ssd.js')
+const { buildHDD35 } = await import('./modelos/M13_hdd_35/hdd_35.js')
 
 function pieza(categoria: Categoria, clave: ClaveModelo, anclaje: Anclaje): PiezaEnVisor {
   return { categoria, clave, anclaje }
@@ -85,6 +86,28 @@ function cargado(
 function cajaEnGrupo(objeto: THREE.Object3D, grupo: THREE.Group): THREE.Box3 {
   grupo.updateMatrixWorld(true)
   return new THREE.Box3().setFromObject(objeto)
+}
+
+/** Pares de cajas que se solapan; vacío si todas están separadas. */
+function solapamientos(cajas: readonly THREE.Box3[]): string[] {
+  const pares: string[] = []
+  for (let i = 0; i < cajas.length; i += 1) {
+    for (let j = i + 1; j < cajas.length; j += 1) {
+      if (cajas[i]!.intersectsBox(cajas[j]!)) {
+        pares.push(`${i}-${j}`)
+      }
+    }
+  }
+  return pares
+}
+
+/** Unidad SATA real en el anclaje indicado. */
+function unidadSata(
+  indice: number,
+  clave: ClaveModelo,
+  construir: () => THREE.Object3D,
+): ModeloCargado {
+  return cargado('storage', clave, { tipo: 'sata', indice }, construir())
 }
 
 describe('montaje geométrico (4.3)', () => {
@@ -117,6 +140,70 @@ describe('montaje geométrico (4.3)', () => {
       expect(caja.min.z).toBeGreaterThanOrEqual(cajaTecho.min.z - 1e-6)
       expect(caja.max.z).toBeLessThanOrEqual(cajaTecho.max.z + 1e-6)
     }
+  })
+
+  test('mezcla reales de 2.5" y 3.5" se separan sin solaparse dentro de la cubierta', () => {
+    const gabinete = buildCase()
+    const techo = gabinete.getObjectByName('shroud_top') as THREE.Object3D
+    const satas = [
+      unidadSata(0, 'hdd_35', buildHDD35),
+      unidadSata(1, 'ssd_sata_25', buildSATA),
+      unidadSata(2, 'hdd_35', buildHDD35),
+      unidadSata(3, 'ssd_sata_25', buildSATA),
+    ]
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas(
+      [cargado('case', 'case_midtower', { tipo: 'gabinete' }, gabinete), ...satas],
+      grupo,
+    )
+
+    expect(resultado.bahias).toEqual({ total: 4, colocadas: 4, sinColocar: 0 })
+    const cajaTecho = cajaEnGrupo(techo, grupo)
+    const cajas = satas.map((sata) => cajaEnGrupo(sata.modelo, grupo))
+    expect(solapamientos(cajas)).toEqual([])
+    for (const caja of cajas) {
+      expect(caja.min.y).toBeCloseTo(cajaTecho.max.y, 6)
+      expect(caja.min.x).toBeGreaterThanOrEqual(cajaTecho.min.x - 1e-6)
+      expect(caja.max.x).toBeLessThanOrEqual(cajaTecho.max.x + 1e-6)
+      expect(caja.min.z).toBeGreaterThanOrEqual(cajaTecho.min.z - 1e-6)
+      expect(caja.max.z).toBeLessThanOrEqual(cajaTecho.max.z + 1e-6)
+    }
+  })
+
+  test('ocho HDD 3.5" no caben en la cubierta: se colocan dos y ninguna se solapa', () => {
+    const gabinete = buildCase()
+    const satas = Array.from({ length: 8 }, (_, indice) =>
+      unidadSata(indice, 'hdd_35', buildHDD35),
+    )
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas(
+      [cargado('case', 'case_midtower', { tipo: 'gabinete' }, gabinete), ...satas],
+      grupo,
+    )
+
+    // La huella real del HDD con sus rieles solo deja dos unidades en la
+    // cubierta; el resto no se dibuja superpuesto.
+    expect(resultado.bahias).toEqual({ total: 8, colocadas: 2, sinColocar: 6 })
+    const colocadas = satas.filter((sata) => sata.modelo.parent === grupo)
+    expect(colocadas).toHaveLength(2)
+    expect(solapamientos(colocadas.map((sata) => cajaEnGrupo(sata.modelo, grupo)))).toEqual([])
+  })
+
+  test('las unidades de 2.5" llenan la cubierta sin solaparse hasta el límite geométrico', () => {
+    const gabinete = buildCase()
+    const nueve = Array.from({ length: 9 }, (_, indice) =>
+      unidadSata(indice, 'ssd_sata_25', buildSATA),
+    )
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas(
+      [cargado('case', 'case_midtower', { tipo: 'gabinete' }, gabinete), ...nueve],
+      grupo,
+    )
+
+    expect(resultado.bahias).toEqual({ total: 9, colocadas: 9, sinColocar: 0 })
+    expect(
+      solapamientos(nueve.map((sata) => cajaEnGrupo(sata.modelo, grupo))),
+    ).toEqual([])
   })
 
   test.each([
