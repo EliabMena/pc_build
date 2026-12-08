@@ -14,6 +14,7 @@ import { Route as ArmadorRouteImport } from './routes/armador'
 import { Route as CatalogoRouteImport } from './routes/catalogo'
 import { Route as CompararRouteImport } from './routes/comparar'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as FpsRouteImport } from './routes/fps'
 import { Route as ConfiguracionPublicIdRouteImport } from './routes/configuracion.$publicId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const DashboardRoute = DashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FpsRoute = FpsRouteImport.update({
+  id: '/fps',
+  path: '/fps',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConfiguracionPublicIdRoute = ConfiguracionPublicIdRouteImport.update({
   id: '/configuracion/$publicId',
   path: '/configuracion/$publicId',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/catalogo': typeof CatalogoRoute
   '/comparar': typeof CompararRoute
   '/dashboard': typeof DashboardRoute
+  '/fps': typeof FpsRoute
   '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/catalogo': typeof CatalogoRoute
   '/comparar': typeof CompararRoute
   '/dashboard': typeof DashboardRoute
+  '/fps': typeof FpsRoute
   '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
 }
 export interface FileRoutesById {
@@ -70,6 +78,7 @@ export interface FileRoutesById {
   '/catalogo': typeof CatalogoRoute
   '/comparar': typeof CompararRoute
   '/dashboard': typeof DashboardRoute
+  '/fps': typeof FpsRoute
   '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
 }
 export interface FileRouteTypes {
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/catalogo'
     | '/comparar'
     | '/dashboard'
+    | '/fps'
     | '/configuracion/$publicId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -88,6 +98,7 @@ export interface FileRouteTypes {
     | '/catalogo'
     | '/comparar'
     | '/dashboard'
+    | '/fps'
     | '/configuracion/$publicId'
   id:
     | '__root__'
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/catalogo'
     | '/comparar'
     | '/dashboard'
+    | '/fps'
     | '/configuracion/$publicId'
   fileRoutesById: FileRoutesById
 }
@@ -105,6 +117,7 @@ export interface RootRouteChildren {
   CatalogoRoute: typeof CatalogoRoute
   CompararRoute: typeof CompararRoute
   DashboardRoute: typeof DashboardRoute
+  FpsRoute: typeof FpsRoute
   ConfiguracionPublicIdRoute: typeof ConfiguracionPublicIdRoute
 }
 
@@ -145,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/fps': {
+      id: '/fps'
+      path: '/fps'
+      fullPath: '/fps'
+      preLoaderRoute: typeof FpsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/configuracion/$publicId': {
       id: '/configuracion/$publicId'
       path: '/configuracion/$publicId'
@@ -161,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   CatalogoRoute: CatalogoRoute,
   CompararRoute: CompararRoute,
   DashboardRoute: DashboardRoute,
+  FpsRoute: FpsRoute,
   ConfiguracionPublicIdRoute: ConfiguracionPublicIdRoute,
 }
 export const routeTree = rootRouteImport

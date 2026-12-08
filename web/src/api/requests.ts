@@ -18,6 +18,8 @@ type Configuration = components['schemas']['Configuration']
 type ConfigurationPreview = components['schemas']['ConfigurationPreview']
 type CompatibilityReport = components['schemas']['CompatibilityReport']
 type DashboardReport = components['schemas']['DashboardReport']
+type SimulationRequest = components['schemas']['SimulationRequest']
+type SimulationReport = components['schemas']['SimulationReport']
 type Category = components['schemas']['Category']
 
 /** Filtros aceptados por el listado del catálogo. */
@@ -183,4 +185,11 @@ export function consultarCompatibilidadGuardada(
 /** Dashboard agregado y anónimo de uso. */
 export function consultarDashboard(): Promise<ResultadoApi<DashboardReport>> {
   return ejecutar((cliente) => cliente.GET('/dashboard'))
+}
+
+/** Estima los FPS de una configuración por juego con el simulador de la API. */
+export function simularFps(
+  solicitud: SimulationRequest,
+): Promise<ResultadoApi<SimulationReport>> {
+  return ejecutar((cliente) => cliente.POST('/fps/simulations', { body: solicitud }))
 }
