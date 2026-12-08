@@ -4,17 +4,18 @@
  * Este módulo importa `three` y el paquete de modelos: solo entra en el bundle
  * del cliente porque `visor.tsx` lo carga con `lazy` después del montaje.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { cargarModelo, type ClaveModelo } from './registro'
 
 interface Visor3DProps {
   clave: ClaveModelo
+  /** Avisa al contenedor para mostrar la alternativa 2D. */
+  alFallar: () => void
 }
 
-export default function Visor3D({ clave }: Visor3DProps) {
+export default function Visor3D({ clave, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
-  const [error, setError] = useState(false)
 
   useEffect(() => {
     const nodo = contenedor.current
@@ -33,7 +34,7 @@ export default function Visor3D({ clave }: Visor3DProps) {
       })
       .catch(() => {
         if (activo) {
-          setError(true)
+          alFallar()
         }
       })
 
@@ -41,15 +42,7 @@ export default function Visor3D({ clave }: Visor3DProps) {
       activo = false
       desmontar?.()
     }
-  }, [clave])
-
-  if (error) {
-    return (
-      <p role="alert" className="rounded-xl border border-error bg-error-container p-gutter-md text-body-sm text-on-error-container">
-        No se pudo cargar el visor 3D. Prueba a recargar la página.
-      </p>
-    )
-  }
+  }, [clave, alFallar])
 
   return (
     <div
