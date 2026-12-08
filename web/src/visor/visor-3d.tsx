@@ -11,11 +11,12 @@
  * almacenamiento. El visor no decide compatibilidad ni consume datos de piezas:
  * solo dibuja lo que el armador le entrega y lo que el modelo expone.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { firmaPiezas, type PiezaEnVisor } from './configuracion'
+import { cargarModelos, type ModeloCargado } from './carga'
+import { firmaPiezas, nombreAnclaRam, type PiezaEnVisor } from './configuracion'
 import { cargarModelo } from './registro'
 import {
   ANGULO_VERTICAL,
@@ -43,12 +44,6 @@ interface Visor3DProps {
 interface EscenaMontada {
   aplicarVista: (id: VistaCamaraId) => void
   desmontar: () => void
-}
-
-/** Modelo cargado junto con la pieza que representa. */
-interface ModeloCargado {
-  pieza: PiezaEnVisor
-  modelo: THREE.Object3D
 }
 
 /**
@@ -97,44 +92,37 @@ const BASE_RAM = new THREE.Quaternion().setFromRotationMatrix(
 export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
-  const piezasActuales = useRef(piezas)
-  piezasActuales.current = piezas
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
   const firma = firmaPiezas(piezas)
+  // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
+  // mismo estado que disparó el efecto, aunque el padre entregue una lista
+  // nueva con la misma representación (por ejemplo, al llegar la vista previa
+  // con los módulos de RAM).
+  const piezasDelMontaje = useMemo(() => piezas, [firma])
 
   useEffect(() => {
     const nodo = contenedor.current
     if (nodo === null) {
       return
     }
-    let activo = true
     setVistaActiva(VISTA_INICIAL)
 
-    void Promise.all(
-      piezasActuales.current.map(async (pieza) => ({
-        pieza,
-        modelo: await cargarModelo(pieza.clave),
-      })),
-    )
-      .then((cargados) => {
-        if (!activo) {
-          for (const cargado of cargados) liberar(cargado.modelo)
-          return
-        }
+    const carga = cargarModelos({
+      piezas: piezasDelMontaje,
+      cargar: cargarModelo,
+      liberar,
+      montar: (cargados) => {
         escena.current = montarEscena(nodo, cargados)
-      })
-      .catch(() => {
-        if (activo) {
-          alFallar()
-        }
-      })
+      },
+      alFallar,
+    })
 
     return () => {
-      activo = false
+      carga.cancelar()
       escena.current?.desmontar()
       escena.current = null
     }
-  }, [firma, alFallar])
+  }, [firma, piezasDelMontaje, alFallar])
 
   const irA = (id: VistaCamaraId) => {
     setVistaActiva(id)
@@ -223,7 +211,7 @@ function montarEscena(contenedor: HTMLDivElement, cargados: readonly ModeloCarga
         break
       }
       case 'ram': {
-        const base = anclaDe(`anchor_ram_${anclaje.ranura}`) ?? ANCLAJES_POR_DEFECTO.ram(anclaje.ranura)
+        const base = anclaDe(nombreAnclaRam(anclaje.ranura)) ?? ANCLAJES_POR_DEFECTO.ram(anclaje.ranura)
         modelo.quaternion.copy(BASE_RAM)
         modelo.position.set(base[0], base[1], base[2] - 0.62)
         break

@@ -43,14 +43,45 @@ export interface PiezaEnVisor {
 }
 
 /**
+ * Ranuras físicas de RAM que modela la placa (A1, A2, B1, B2).
+ *
+ * El valor es el número de anclaje del paquete de modelos: la placa los crea de
+ * izquierda a derecha con ese mismo índice (`anchor_ram_0` a `anchor_ram_3`),
+ * sin invertir el orden. No se puede reordenar sin montar el módulo en otra
+ * ranura, así que `nombreAnclaRam` ata cada ranura a su anclaje.
+ */
+export const RANURA_RAM = {
+  A1: 0,
+  A2: 1,
+  B1: 2,
+  B2: 3,
+} as const
+
+/**
  * Orden de ranuras de RAM para 1 a 4 módulos: A2, B2, A1 y B1.
  *
- * Con dos módulos se usan A2 y B2 (doble canal) y con cuatro, todas.
+ * Con dos módulos se usan A2 y B2 (uno de cada canal, doble canal) y con
+ * cuatro, todas.
  */
-export const RANURAS_RAM = [1, 3, 0, 2] as const
+export const RANURAS_RAM = [
+  RANURA_RAM.A2,
+  RANURA_RAM.B2,
+  RANURA_RAM.A1,
+  RANURA_RAM.B1,
+] as const
 
 /** Ranuras físicas de RAM que modela la placa (A1, A2, B1, B2). */
 export const MAX_MODULOS_RAM = RANURAS_RAM.length
+
+/**
+ * Nombre del anclaje del paquete para una ranura de RAM.
+ *
+ * El índice de anclaje es la ranura lógica: no hay desplazamiento entre ambos,
+ * de modo que el módulo que el armador pone en A2 se monta en `anchor_ram_1`.
+ */
+export function nombreAnclaRam(ranura: number): string {
+  return `anchor_ram_${ranura}`
+}
 
 /** Aviso de representación de la RAM; nunca declara compatibilidad. */
 export type AvisoVisor =
@@ -258,6 +289,25 @@ export function piezasConModulos(
 /** Firma estable de una lista resuelta; cambia cuando cambia lo dibujado. */
 export function firmaPiezas(piezas: readonly PiezaEnVisor[]): string {
   return piezas
-    .map((pieza) => `${pieza.clave}:${pieza.anclaje.tipo}:${'indice' in pieza.anclaje ? pieza.anclaje.indice : 'ranura' in pieza.anclaje ? pieza.anclaje.ranura : ''}`)
+    .map((pieza) => `${pieza.categoria}/${pieza.clave}/${firmaAnclaje(pieza.anclaje)}`)
     .join('|')
+}
+
+/**
+ * Anclaje en forma estable y completa.
+ *
+ * Incluye la ranura o el índice cuando existen: si la vista previa aporta los
+ * módulos de RAM, cambian las ranuras y la firma cambia, así el visor vuelve a
+ * montar con los módulos nuevos en lugar de quedarse con la escena anterior.
+ */
+function firmaAnclaje(anclaje: Anclaje): string {
+  switch (anclaje.tipo) {
+    case 'ram':
+      return `ram/${anclaje.ranura}`
+    case 'm2':
+    case 'sata':
+      return `${anclaje.tipo}/${anclaje.indice}`
+    default:
+      return anclaje.tipo
+  }
 }

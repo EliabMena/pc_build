@@ -1,14 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import {
   MAX_MODULOS_RAM,
+  RANURAS_RAM,
+  RANURA_RAM,
   avisosVisor,
   firmaPiezas,
   formatoAlmacenamiento,
   modulosDeVistaPrevia,
+  nombreAnclaRam,
   piezasConModulos,
   piezasEnVisor,
   resolverVisor,
   type PiezaConfiguracion,
+  type PiezaEnVisor,
 } from './configuracion'
 
 function pc(extra: readonly PiezaConfiguracion[]): PiezaConfiguracion[] {
@@ -247,5 +251,53 @@ describe('configuración a piezas del visor (4.3)', () => {
 
     expect(cargadas[0]?.modules).toBeNull()
     expect(resolverVisor(cargadas).avisos).toEqual([{ tipo: 'ram-sin-datos' }])
+  })
+
+  test('la firma cambia cuando la vista previa aporta los módulos de RAM', () => {
+    const piezas: PiezaConfiguracion[] = [
+      { id: 12, category: 'memory', quantity: 1, model_key: 'ram_rgb' },
+    ]
+    const antes = resolverVisor(piezasConModulos(piezas, modulosDeVistaPrevia([])))
+    const vistaPrevia = [{ category: 'memory' as const, component: { id: 12 }, modules: 2 }]
+    const despues = resolverVisor(piezasConModulos(piezas, modulosDeVistaPrevia(vistaPrevia)))
+    const repetida = resolverVisor(piezasConModulos(piezas, modulosDeVistaPrevia(vistaPrevia)))
+
+    expect(firmaPiezas(antes.piezas)).not.toBe(firmaPiezas(despues.piezas))
+    expect(firmaPiezas(despues.piezas)).toContain('ram/1')
+    expect(firmaPiezas(despues.piezas)).toContain('ram/3')
+    // Repetir la misma lista produce la misma firma: no hay remontajes inútiles.
+    expect(firmaPiezas(repetida.piezas)).toBe(firmaPiezas(despues.piezas))
+  })
+
+  test('la firma distingue la ranura de RAM y el tipo de anclaje', () => {
+    const enRanura = (ranura: number): PiezaEnVisor[] => [
+      { clave: 'ram_rgb', categoria: 'memory', anclaje: { tipo: 'ram', ranura } },
+    ]
+
+    expect(firmaPiezas(enRanura(1))).not.toBe(firmaPiezas(enRanura(3)))
+    expect(firmaPiezas([{ clave: 'ram_rgb', categoria: 'memory', anclaje: { tipo: 'ram', ranura: 1 } }])).not.toBe(
+      firmaPiezas([{ clave: 'ram_rgb', categoria: 'memory', anclaje: { tipo: 'm2', indice: 1 } }]),
+    )
+  })
+
+  test('cada ranura lógica usa el anclaje del modelo con su mismo índice', () => {
+    expect(RANURA_RAM).toEqual({ A1: 0, A2: 1, B1: 2, B2: 3 })
+    expect(RANURAS_RAM).toEqual([RANURA_RAM.A2, RANURA_RAM.B2, RANURA_RAM.A1, RANURA_RAM.B1])
+    expect(new Set(RANURAS_RAM).size).toBe(MAX_MODULOS_RAM)
+    expect(RANURAS_RAM.map(nombreAnclaRam)).toEqual([
+      'anchor_ram_1',
+      'anchor_ram_3',
+      'anchor_ram_0',
+      'anchor_ram_2',
+    ])
+  })
+
+  test('dos módulos ocupan una ranura de cada canal', () => {
+    const ranuras = piezasEnVisor([
+      { category: 'memory', quantity: 1, modules: 2, model_key: 'ram_rgb' },
+    ]).map((pieza) => (pieza.anclaje.tipo === 'ram' ? pieza.anclaje.ranura : -1))
+
+    // Pares 0-1 y 2-3: los dos primeros módulos no se apilan en el mismo canal.
+    expect(ranuras.map((ranura) => Math.floor(ranura / 2))).toEqual([0, 1])
   })
 })
