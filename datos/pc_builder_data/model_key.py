@@ -3,6 +3,10 @@
 Las reglas viven en la tabla ``model_key_rules`` y se cambian en la base sin
 tocar código. ``model_key/reglas.json`` solo siembra reglas cuando la tabla
 está vacía (o cuando se pide explícitamente); una edición en PostgreSQL manda.
+Al sembrar de forma explícita, las reglas que aún coinciden con una versión
+anterior de ``model_key/reglas-versiones.json`` se actualizan a la versión
+actual; las reglas editadas o añadidas por el usuario se conservan intactas.
+El informe solo declara la versión de reglas que la base contiene de verdad.
 
 La asignación no crea ni altera tablas y no calcula compatibilidad, consumo ni
 FPS: solo elige la representación visual. Primero aplica las reglas directas
@@ -41,6 +45,7 @@ from pc_builder_data.carga import CATEGORY_SPECS
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 RULES_PATH = Path("model_key") / "reglas.json"
+HISTORY_PATH = Path("model_key") / "reglas-versiones.json"
 REPORT_PATH = Path("informes") / "1.7-asignacion-model-key.json"
 CATEGORY_FIELDS = {
     spec.category: frozenset({"brand", *spec.columns})
@@ -156,6 +161,25 @@ class ComponentAssignment:
     @property
     def model_key(self) -> str:
         return self.rule.model_key
+
+
+@dataclass(frozen=True)
+class RuleSeedVersion:
+    """Conjunto completo de reglas de una versión anterior del seed."""
+
+    version: int
+    rules: tuple[ModelKeyRule, ...]
+
+
+@dataclass
+class SeedResult:
+    """Cambios hechos por una siembra de reglas."""
+
+    inserted: int = 0
+    updated: int = 0
+    removed: int = 0
+    preserved: int = 0
+    skipped: bool = False
 
 
 class ModelKeyRulesError(RuntimeError):
@@ -324,32 +348,193 @@ def load_rule_seed(root: Path = DEFAULT_ROOT) -> tuple[int, tuple[ModelKeyRule, 
     return version, rules
 
 
+def load_rule_history(
+    root: Path = DEFAULT_ROOT,
+) -> tuple[RuleSeedVersion, ...]:
+    """Carga las versiones anteriores de reglas, si el archivo existe.
+
+    El historial solo sirve para reconocer reglas sin editar de versiones
+    previas y para reportar la versión real de la base. No siembra ni
+    reemplaza nada por sí mismo.
+    """
+
+    path = Path(root) / HISTORY_PATH
+    if not path.exists():
+        return ()
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema") != "1.7":
+        raise ModelKeyRulesError(f"{path} no declara schema 1.7")
+    raw_versions = payload.get("versions")
+    if raw_versions is None:
+        return ()
+    if not isinstance(raw_versions, list):
+        raise ModelKeyRulesError(f"{path} no declara una lista de versiones")
+    seen: set[int] = set()
+    snapshots: list[RuleSeedVersion] = []
+    for item in raw_versions:
+        if not isinstance(item, Mapping):
+            raise ModelKeyRulesError(f"{path} contiene una versión inválida")
+        version = item.get("version")
+        if (
+            isinstance(version, bool)
+            or not isinstance(version, int)
+            or version < 1
+        ):
+            raise ModelKeyRulesError(
+                f"{path} contiene una versión inválida: {version!r}"
+            )
+        if version in seen:
+            raise ModelKeyRulesError(f"{path} repite la versión {version}")
+        seen.add(version)
+        raw_rules = item.get("rules")
+        if not isinstance(raw_rules, list) or not raw_rules:
+            raise ModelKeyRulesError(
+                f"{path} no contiene reglas para la versión {version}"
+            )
+        rules = tuple(_rule_from_mapping(rule) for rule in raw_rules)
+        _validate_rules(rules, require_all_categories=True)
+        snapshots.append(RuleSeedVersion(version=version, rules=rules))
+    current_version, _current_rules = load_rule_seed(root)
+    if current_version in seen:
+        raise ModelKeyRulesError(
+            f"{path} repite la versión actual {current_version}"
+        )
+    return tuple(sorted(snapshots, key=lambda snapshot: snapshot.version))
+
+
+def _rule_signature(rule: ModelKeyRule) -> tuple[object, ...]:
+    """Contenido editable de una regla, sin ``id`` ni orden de campos."""
+
+    return (
+        rule.category,
+        rule.priority,
+        json.dumps(
+            _sort_condition(rule.condition), sort_keys=True, ensure_ascii=False
+        ),
+        rule.model_key,
+        rule.is_fallback,
+        rule.notes,
+    )
+
+
+def detect_rule_version(
+    rules: Sequence[ModelKeyRule],
+    root: Path = DEFAULT_ROOT,
+) -> int | None:
+    """Versión real de un conjunto de reglas, o ``None`` si fue editado.
+
+    Solo devuelve una versión cuando el contenido coincide exactamente con
+    la versión actual o con una anterior. Una regla editada, añadida o
+    eliminada hace que la versión deje de ser verificable: el informe no
+    debe atribuir una versión que la base no contiene.
+    """
+
+    current_version, current_rules = load_rule_seed(root)
+    snapshots = [
+        RuleSeedVersion(version=current_version, rules=current_rules),
+        *load_rule_history(root),
+    ]
+    signature = sorted(_rule_signature(rule) for rule in rules)
+    for snapshot in snapshots:
+        if signature == sorted(
+            _rule_signature(rule) for rule in snapshot.rules
+        ):
+            return snapshot.version
+    return None
+
+
+def _legacy_signatures(
+    history: Sequence[RuleSeedVersion],
+) -> dict[tuple[str, int], set[tuple[object, ...]]]:
+    legacy: dict[tuple[str, int], set[tuple[object, ...]]] = defaultdict(set)
+    for snapshot in history:
+        for rule in snapshot.rules:
+            legacy[(rule.category, rule.priority)].add(
+                _rule_signature(rule)
+            )
+    return legacy
+
+
 def seed_model_key_rules(
     conn: psycopg.Connection,
     root: Path = DEFAULT_ROOT,
     *,
     only_if_empty: bool = False,
-) -> int:
-    """Inserta las reglas iniciales sin sobrescribir las editadas.
+) -> SeedResult:
+    """Inserta o actualiza las reglas iniciales sin sobrescribir ediciones.
 
-    ``ON CONFLICT (category, priority) DO NOTHING`` conserva cualquier cambio
-    hecho en PostgreSQL. Con ``only_if_empty`` no toca una tabla ya poblada.
+    Con ``only_if_empty`` no toca una tabla ya poblada. Al sembrar de forma
+    explícita, una regla que todavía coincide con una versión anterior del
+    historial se actualiza a la versión actual, una regla editada o añadida
+    por el usuario se conserva, y una regla antigua ya retirada se elimina.
     """
 
     if only_if_empty:
         with conn.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM model_key_rules")
             if int(cursor.fetchone()[0]) > 0:
-                return 0
+                return SeedResult(skipped=True)
     _version, rules = load_rule_seed(root)
-    inserted = 0
+    legacy = _legacy_signatures(load_rule_history(root))
+    current = {(rule.category, rule.priority): rule for rule in rules}
     with conn.cursor() as cursor:
-        for rule in rules:
+        cursor.execute(
+            "SELECT id, category, priority, condition, model_key, "
+            "is_fallback, notes FROM model_key_rules"
+        )
+        existing = cursor.fetchall()
+
+    result = SeedResult()
+    existing_keys = {(row[1], int(row[2])) for row in existing}
+    with conn.cursor() as cursor:
+        for row in existing:
+            rule = ModelKeyRule(
+                id=int(row[0]),
+                category=row[1],
+                priority=int(row[2]),
+                condition=row[3],
+                model_key=row[4],
+                is_fallback=bool(row[5]),
+                notes=row[6],
+            )
+            key = (rule.category, rule.priority)
+            signature = _rule_signature(rule)
+            replacement = current.get(key)
+            if replacement is not None:
+                if signature == _rule_signature(replacement):
+                    continue
+                if signature in legacy.get(key, ()):
+                    cursor.execute(
+                        "UPDATE model_key_rules SET condition = %s, "
+                        "model_key = %s, is_fallback = %s, notes = %s "
+                        "WHERE id = %s",
+                        (
+                            Jsonb(dict(replacement.condition)),
+                            replacement.model_key,
+                            replacement.is_fallback,
+                            replacement.notes,
+                            rule.id,
+                        ),
+                    )
+                    result.updated += 1
+                else:
+                    result.preserved += 1
+                continue
+            if signature in legacy.get(key, ()):
+                cursor.execute(
+                    "DELETE FROM model_key_rules WHERE id = %s",
+                    (rule.id,),
+                )
+                result.removed += 1
+            else:
+                result.preserved += 1
+        for key, rule in current.items():
+            if key in existing_keys:
+                continue
             cursor.execute(
                 "INSERT INTO model_key_rules "
                 "(category, priority, condition, model_key, is_fallback, notes) "
-                "VALUES (%s, %s, %s, %s, %s, %s) "
-                "ON CONFLICT (category, priority) DO NOTHING",
+                "VALUES (%s, %s, %s, %s, %s, %s)",
                 (
                     rule.category,
                     rule.priority,
@@ -359,8 +544,8 @@ def seed_model_key_rules(
                     rule.notes,
                 ),
             )
-            inserted += cursor.rowcount
-    return inserted
+            result.inserted += 1
+    return result
 
 
 def load_model_key_rules(
@@ -581,7 +766,8 @@ def build_report(
     rules: Sequence[ModelKeyRule],
     assignments: Sequence[ComponentAssignment],
     rows: Sequence[ComponentValues],
-    rule_version: int,
+    rule_version: int | None,
+    seed_version: int,
 ) -> dict[str, Any]:
     """Informe calculado desde la base y las reglas aplicadas."""
 
@@ -685,7 +871,9 @@ def build_report(
     notes = [
         "Las reglas se leen de model_key_rules y se editan en PostgreSQL sin "
         "tocar código. model_key/reglas.json solo siembra reglas cuando la "
-        "tabla está vacía o se pide con --seed-rules.",
+        "tabla está vacía o se pide con --seed-rules; al sembrar, las reglas "
+        "sin editar de una versión anterior se actualizan y las ediciones del "
+        "usuario se conservan.",
         "model_key es solo representación visual: no afirma compatibilidad, "
         "consumo ni FPS. Esos datos salen del catálogo y los calcula el "
         "backend.",
@@ -717,6 +905,8 @@ def build_report(
         "rule_source": {
             "path": RULES_PATH.as_posix(),
             "version": rule_version,
+            "seed_version": seed_version,
+            "matches_seed": rule_version == seed_version,
             "rules": len(rules),
         },
         "rules": {
@@ -754,8 +944,9 @@ def assign_model_keys(
     """
 
     seed_model_key_rules(conn, root, only_if_empty=True)
-    rule_version, _seed_rules = load_rule_seed(root)
+    seed_version, _seed_rules = load_rule_seed(root)
     rules = load_model_key_rules(conn)
+    rule_version = detect_rule_version(rules, root)
     rows = load_component_values(conn)
     if not rows:
         raise ModelKeyRulesError(
@@ -779,7 +970,9 @@ def assign_model_keys(
                 for assignment in assignments
             ],
         )
-    return build_report(conn, rules, assignments, rows, rule_version)
+    return build_report(
+        conn, rules, assignments, rows, rule_version, seed_version
+    )
 
 
 def _write_report(report: Mapping[str, Any], path: Path) -> None:
@@ -824,9 +1017,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     root = args.root.resolve()
     try:
         with psycopg.connect(args.database_url) as conn:
-            inserted = 0
+            seed_result = None
             if args.seed_rules:
-                inserted = seed_model_key_rules(conn, root)
+                seed_result = seed_model_key_rules(conn, root)
             report = assign_model_keys(conn, root)
     except ModelKeyRulesError as error:
         print(f"Asignación bloqueada: {error}", file=sys.stderr)
@@ -842,8 +1035,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{components['without_model_key']} sin modelo. "
         f"Informe en {output}"
     )
-    if args.seed_rules:
-        print(f"Reglas iniciales insertadas: {inserted}")
+    if seed_result is not None:
+        print(
+            "Reglas: "
+            f"{seed_result.inserted} insertadas, "
+            f"{seed_result.updated} actualizadas, "
+            f"{seed_result.removed} retiradas, "
+            f"{seed_result.preserved} editadas por el usuario conservadas."
+        )
     return 0
 
 

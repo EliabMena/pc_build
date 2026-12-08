@@ -4,6 +4,8 @@
   "rule_source": {
     "path": "model_key/reglas.json",
     "version": 4,
+    "seed_version": 4,
+    "matches_seed": true,
     "rules": 29
   },
   "rules": {
@@ -784,7 +786,7 @@
     }
   ],
   "notes": [
-    "Las reglas se leen de model_key_rules y se editan en PostgreSQL sin tocar código. model_key/reglas.json solo siembra reglas cuando la tabla está vacía o se pide con --seed-rules.",
+    "Las reglas se leen de model_key_rules y se editan en PostgreSQL sin tocar código. model_key/reglas.json solo siembra reglas cuando la tabla está vacía o se pide con --seed-rules; al sembrar, las reglas sin editar de una versión anterior se actualizan y las ediciones del usuario se conservan.",
     "model_key es solo representación visual: no afirma compatibilidad, consumo ni FPS. Esos datos salen del catálogo y los calcula el backend.",
     "Se aplican primero las reglas directas y, si ninguna coincide, la regla de respaldo is_fallback de la categoría: el 100 % de las piezas queda con model_key y el respaldo se cuenta aquí.",
     "Solo se aceptan las claves del paquete de modelos: anexo A y M1–M15. Una regla con otra clave bloquea la asignación sin escribir nada.",

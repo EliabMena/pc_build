@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,11 @@ from pc_builder_data.model_key import (
     _validate_rules,
     assign_components,
     assign_model_keys,
+    detect_rule_version,
+    load_model_key_rules,
+    load_rule_history,
     load_rule_seed,
+    seed_model_key_rules,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,6 +150,34 @@ def test_reglas_iniciales_cubren_las_ocho_categorias_con_respaldo() -> None:
         assert len(category_rules) == 1
         assert not category_rules[0].is_fallback
         assert category_rules[0].condition == {}
+
+
+def test_historial_conserva_las_versiones_anteriores() -> None:
+    current_version, _current_rules = load_rule_seed(ROOT)
+    history = load_rule_history(ROOT)
+    versions = {snapshot.version for snapshot in history}
+    assert 3 in versions
+    assert max(versions) < current_version
+    previous = next(item for item in history if item.version == 3)
+    assert len(previous.rules) == 20
+    assert {item.model_key for item in previous.rules} <= ALL_KEYS
+    assert {item.category for item in previous.rules} == CATEGORY_IDS
+
+
+def test_version_real_distingue_actual_anterior_y_editada() -> None:
+    current_version, current_rules = load_rule_seed(ROOT)
+    assert detect_rule_version(current_rules, ROOT) == current_version
+    previous = next(item for item in load_rule_history(ROOT) if item.version == 3)
+    assert detect_rule_version(previous.rules, ROOT) == 3
+    edited = list(current_rules)
+    edited[0] = replace(
+        edited[0],
+        model_key=(
+            "mobo_msi" if edited[0].model_key != "mobo_msi" else "mobo_asus"
+        ),
+    )
+    # Una edición no se disfraza de versión 4: la versión deja de ser cierta.
+    assert detect_rule_version(edited, ROOT) is None
 
 
 def test_condicion_igualdad_sin_distinguir_mayusculas_y_nulos() -> None:
@@ -924,3 +957,141 @@ def test_sin_respaldo_bloquea_antes_de_dejar_null(
 def test_informe_versionado_esta_actualizado(assigned: dict[str, Any]) -> None:
     stored = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
     assert stored == assigned["report"]
+
+
+def _insert_rule_snapshot(connection: Any, snapshot: Any) -> None:
+    """Carga una versión anterior completa de reglas en la base de prueba."""
+
+    from psycopg.types.json import Jsonb
+
+    with connection.cursor() as cursor:
+        for rule in snapshot.rules:
+            cursor.execute(
+                "INSERT INTO model_key_rules "
+                "(category, priority, condition, model_key, is_fallback, notes) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (
+                    rule.category,
+                    rule.priority,
+                    Jsonb(dict(rule.condition)),
+                    rule.model_key,
+                    rule.is_fallback,
+                    rule.notes,
+                ),
+            )
+
+
+def test_sembrar_actualiza_reglas_anteriores_y_conserva_ediciones(
+    assigned: dict[str, Any],
+) -> None:
+    connection = assigned["connection"]
+    previous = next(
+        item for item in load_rule_history(ROOT) if item.version == 3
+    )
+
+    class Rollback(Exception):
+        pass
+
+    with pytest.raises(Rollback):
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM model_key_rules")
+            _insert_rule_snapshot(connection, previous)
+            # Una regla antigua editada por el usuario y una regla propia.
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE model_key_rules SET model_key = 'gpu_amd', "
+                    "notes = 'personalizada' "
+                    "WHERE category = 'gpu' AND priority = 900"
+                )
+                cursor.execute(
+                    "INSERT INTO model_key_rules "
+                    "(category, priority, condition, model_key, is_fallback, "
+                    "notes) VALUES ('psu', 500, '{}'::jsonb, 'psu_generic', "
+                    "false, 'propia')"
+                )
+
+            result = seed_model_key_rules(connection, ROOT)
+            # 9 reglas nuevas, 5 respaldos antiguos sin editar y 2 reglas
+            # personalizadas que no se tocan.
+            assert result.inserted == 9
+            assert result.updated == 5
+            assert result.removed == 0
+            assert result.preserved == 2
+
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT count(*) FROM model_key_rules")
+                assert cursor.fetchone()[0] == 30
+                cursor.execute(
+                    "SELECT model_key, notes FROM model_key_rules "
+                    "WHERE category = 'gpu' AND priority = 900"
+                )
+                assert cursor.fetchone() == ("gpu_amd", "personalizada")
+                cursor.execute(
+                    "SELECT model_key, notes FROM model_key_rules "
+                    "WHERE category = 'memory' AND priority = 900"
+                )
+                assert cursor.fetchone() == (
+                    "ram_generic",
+                    "Respaldo: iluminación no declarada usa la RAM genérica "
+                    "(M4). Es representación visual, no afirma ausencia de "
+                    "RGB.",
+                )
+            # Con ediciones, la versión real no es 4.
+            assert (
+                detect_rule_version(
+                    load_model_key_rules(connection), ROOT
+                )
+                is None
+            )
+            raise Rollback
+
+
+def test_informe_no_atribuye_version_actual_a_reglas_antiguas(
+    assigned: dict[str, Any],
+) -> None:
+    connection = assigned["connection"]
+    previous = next(
+        item for item in load_rule_history(ROOT) if item.version == 3
+    )
+    current_version, _current_rules = load_rule_seed(ROOT)
+
+    class Rollback(Exception):
+        pass
+
+    with pytest.raises(Rollback):
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM model_key_rules")
+            _insert_rule_snapshot(connection, previous)
+
+            assert (
+                detect_rule_version(
+                    load_model_key_rules(connection), ROOT
+                )
+                == 3
+            )
+            stale = assign_model_keys(connection, ROOT)
+            # Asignar no reseembra una tabla poblada: el informe dice 3.
+            assert stale["rule_source"] == {
+                "path": "model_key/reglas.json",
+                "version": 3,
+                "seed_version": current_version,
+                "matches_seed": False,
+                "rules": 20,
+            }
+
+            result = seed_model_key_rules(connection, ROOT)
+            assert result.inserted == 9
+            assert result.updated == 6
+            assert result.preserved == 0
+
+            fresh = assign_model_keys(connection, ROOT)
+            assert fresh["rule_source"] == {
+                "path": "model_key/reglas.json",
+                "version": current_version,
+                "seed_version": current_version,
+                "matches_seed": True,
+                "rules": 29,
+            }
+            raise Rollback
