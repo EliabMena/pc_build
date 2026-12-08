@@ -3,8 +3,10 @@ import {
   ANGULO_VERTICAL,
   VISTAS_CAMARA,
   VISTA_INICIAL,
+  ajustarEncuadre,
   distanciaEncuadre,
   distanciaSegura,
+  esVistaConjunto,
   limitesOrbita,
   mantenerCamaraFuera,
   margenCamara,
@@ -39,6 +41,47 @@ function producto(
   b: readonly [number, number, number],
 ): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/** Comprueba que los ocho vértices de la caja entran en el frustum. */
+function comprobarEncuadre(
+  posicion: readonly [number, number, number],
+  objetivo: readonly [number, number, number],
+  aspecto: number,
+  caja: CajaEscena = CAJA,
+): void {
+  const tanVertical = Math.tan((ANGULO_VERTICAL * Math.PI) / 360)
+  const tanHorizontal = tanVertical * aspecto
+  const adelante = normalizar([
+    objetivo[0] - posicion[0],
+    objetivo[1] - posicion[1],
+    objetivo[2] - posicion[2],
+  ])
+  const derecha = normalizar([-adelante[2], 0, adelante[0]])
+  const arriba: readonly [number, number, number] = [
+    derecha[1] * adelante[2] - derecha[2] * adelante[1],
+    derecha[2] * adelante[0] - derecha[0] * adelante[2],
+    derecha[0] * adelante[1] - derecha[1] * adelante[0],
+  ]
+  for (const ix of [-1, 1]) {
+    for (const iy of [-1, 1]) {
+      for (const iz of [-1, 1]) {
+        const relativa: readonly [number, number, number] = [
+          caja.centro[0] + (ix * caja.tamano[0]) / 2 - posicion[0],
+          caja.centro[1] + (iy * caja.tamano[1]) / 2 - posicion[1],
+          caja.centro[2] + (iz * caja.tamano[2]) / 2 - posicion[2],
+        ]
+        const profundidad = producto(relativa, adelante)
+        expect(profundidad).toBeGreaterThan(0)
+        expect(Math.abs(producto(relativa, derecha)) / profundidad).toBeLessThanOrEqual(
+          tanHorizontal + 1e-9,
+        )
+        expect(Math.abs(producto(relativa, arriba)) / profundidad).toBeLessThanOrEqual(
+          tanVertical + 1e-9,
+        )
+      }
+    }
+  }
 }
 
 /** Indica si un punto de la dirección está dentro de la caja ampliada. */
@@ -118,6 +161,51 @@ test('las vistas de conjunto encuadran la caja completa en un lienzo ancho', () 
         }
       }
     }
+  }
+})
+
+test('el lienzo estrecho aleja la cámara y las cuatro vistas siguen encuadrando la caja', () => {
+  for (const id of ['tres-cuartos', 'frontal', 'lateral', 'trasera'] as const) {
+    const estrecho = vistaCamara(id, CAJA, 0.45)
+    comprobarEncuadre(estrecho.posicion, estrecho.objetivo, 0.45)
+    // Un lienzo ancho posterior no recorta lo que ya estaba en cuadro.
+    comprobarEncuadre(estrecho.posicion, estrecho.objetivo, 3.2)
+  }
+  for (const id of ['tres-cuartos', 'frontal'] as const) {
+    const estrecho = vistaCamara(id, CAJA, 0.45)
+    const ancho = vistaCamara(id, CAJA, 3.2)
+    expect(distancia(estrecho.posicion, estrecho.objetivo)).toBeGreaterThan(
+      distancia(ancho.posicion, ancho.objetivo),
+    )
+  }
+})
+
+test('ajustarEncuadre corrige el resize estrecho sin tocar giro ni objetivo', () => {
+  const objetivo = [12, -8, 5] as const
+  const [ux, uy, uz] = normalizar([48, -32, 40])
+  const posicion = [
+    objetivo[0] + ux * 120,
+    objetivo[1] + uy * 120,
+    objetivo[2] + uz * 120,
+  ] as const
+  const inicial = distancia(posicion, objetivo)
+
+  const estrecha = ajustarEncuadre(CAJA, objetivo, posicion, 0.45)
+  expect(distancia(estrecha, objetivo)).toBeGreaterThan(inicial)
+  expect(alineada(estrecha, posicion, objetivo)).toBe(true)
+  comprobarEncuadre(estrecha, objetivo, 0.45)
+
+  // Ya encuadra en ancho: la posición del usuario queda intacta.
+  expect(ajustarEncuadre(CAJA, objetivo, posicion, 3.2)).toEqual([...posicion])
+  expect(ajustarEncuadre(CAJA, objetivo, estrecha, 3.2)).toEqual([...estrecha])
+})
+
+test('solo las vistas generales se reencuadran al redimensionar', () => {
+  for (const id of ['tres-cuartos', 'frontal', 'lateral', 'trasera'] as const) {
+    expect(esVistaConjunto(id)).toBe(true)
+  }
+  for (const id of ['socket', 'gpu', 'ram', 'almacenamiento', 'cables'] as const) {
+    expect(esVistaConjunto(id)).toBe(false)
   }
 })
 

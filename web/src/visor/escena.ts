@@ -66,6 +66,15 @@ const DEFINICIONES: Record<VistaCamaraId, DefinicionVista> = {
   cables: { direccion: [0.65, 0.35, 0.68], distancia: 0.6, objetivo: [-0.296, 0.396, -0.687] },
 }
 
+/**
+ * Indica si la vista encuadra la caja completa. Las vistas de conjunto se
+ * reajustan al cambiar el tamaño del lienzo; las de zona conservan su encuadre
+ * porque apuntan a una pieza concreta.
+ */
+export function esVistaConjunto(id: VistaCamaraId): boolean {
+  return DEFINICIONES[id].conjunto === true
+}
+
 /** Posición y objetivo resueltos de una cámara. */
 export interface VistaResuelta {
   posicion: readonly [number, number, number]
@@ -273,6 +282,36 @@ function normalizar(vector: readonly [number, number, number]): [number, number,
   const largo = Math.hypot(vector[0], vector[1], vector[2])
   if (largo < 1e-9) return [1, 0, 0]
   return [vector[0] / largo, vector[1] / largo, vector[2] / largo]
+}
+
+/**
+ * Corrige el encuadre tras un cambio de tamaño del lienzo sin tocar el giro ni
+ * el objetivo elegidos por el usuario: si la caja se recorta, aleja la cámara
+ * sobre la misma recta objetivo→cámara. Nunca la acerca, así que un zoom manual
+ * previo no se pierde mientras siga entrando en cuadro. Si el encuadre ya
+ * contiene la caja, devuelve la posición intacta.
+ */
+export function ajustarEncuadre(
+  caja: CajaEscena,
+  objetivo: readonly [number, number, number],
+  posicion: readonly [number, number, number],
+  aspecto: number,
+): [number, number, number] {
+  const direccion: [number, number, number] = [
+    posicion[0] - objetivo[0],
+    posicion[1] - objetivo[1],
+    posicion[2] - objetivo[2],
+  ]
+  const actual = Math.hypot(direccion[0], direccion[1], direccion[2])
+  if (!Number.isFinite(actual) || actual < 1e-6) return [...posicion]
+  const requerida = distanciaEncuadre(caja, objetivo, direccion, aspecto)
+  if (!Number.isFinite(requerida) || requerida <= actual) return [...posicion]
+  const factor = requerida / actual
+  return [
+    objetivo[0] + direccion[0] * factor,
+    objetivo[1] + direccion[1] * factor,
+    objetivo[2] + direccion[2] * factor,
+  ]
 }
 
 /**

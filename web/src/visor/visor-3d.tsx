@@ -17,6 +17,8 @@ import {
   ANGULO_VERTICAL,
   VISTAS_CAMARA,
   VISTA_INICIAL,
+  ajustarEncuadre,
+  esVistaConjunto,
   limitesOrbita,
   mantenerCamaraFuera,
   margenCamara,
@@ -198,23 +200,68 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
     return cambio
   }
 
-  const dibujar = () => {
+  const actualizarLienzo = () => {
     const ancho = Math.max(contenedor.clientWidth, 1)
     const alto = Math.max(contenedor.clientHeight, 1)
     renderizador.setSize(ancho, alto, false)
     camara.aspect = ancho / alto
     camara.updateProjectionMatrix()
+  }
+
+  const dibujar = () => {
+    actualizarLienzo()
+    renderizador.render(escena, camara)
+  }
+
+  // Las vistas de conjunto se reajustan al cambiar el tamaño del lienzo: sin
+  // esto, un contenedor estrecho recorta el gabinete aunque la cámara no se
+  // mueva. Si el usuario ya orbitó o hizo zoom, se conserva su encuadre y solo
+  // se aleja si la caja se recorta; si no lo tocó, se vuelve al encuadre exacto
+  // del nuevo aspecto. Las vistas por zona mantienen su distancia.
+  let vistaActual: VistaCamaraId = VISTA_INICIAL
+  let interactuado = false
+  const alEmpezar = () => {
+    interactuado = true
+  }
+  controles.addEventListener('start', alEmpezar)
+
+  const alRedimensionar = () => {
+    actualizarLienzo()
+    if (esVistaConjunto(vistaActual)) {
+      if (interactuado) {
+        const objetivo: readonly [number, number, number] = [
+          controles.target.x,
+          controles.target.y,
+          controles.target.z,
+        ]
+        const ajustada = ajustarEncuadre(
+          caja,
+          objetivo,
+          camara.position.toArray() as [number, number, number],
+          camara.aspect,
+        )
+        camara.position.set(...ajustada)
+      } else {
+        const vista = vistaCamara(vistaActual, caja, camara.aspect)
+        camara.position.set(...vista.posicion)
+        controles.target.set(...vista.objetivo)
+      }
+      controles.update()
+      mantenerFueraDeLaCaja()
+    }
     renderizador.render(escena, camara)
   }
 
   const aplicarVista = (id: VistaCamaraId) => {
-    camara.aspect = Math.max(contenedor.clientWidth, 1) / Math.max(contenedor.clientHeight, 1)
+    actualizarLienzo()
     const vista = vistaCamara(id, caja, camara.aspect)
     camara.position.set(...vista.posicion)
     controles.target.set(...vista.objetivo)
+    vistaActual = id
+    interactuado = false
     controles.update()
     mantenerFueraDeLaCaja()
-    dibujar()
+    renderizador.render(escena, camara)
   }
 
   aplicarVista(VISTA_INICIAL)
@@ -224,9 +271,10 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   }
   controles.addEventListener('change', alCambiar)
 
-  const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(dibujar)
+  const observador =
+    typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(alRedimensionar)
   observador?.observe(contenedor)
-  window.addEventListener('resize', dibujar)
+  window.addEventListener('resize', alRedimensionar)
 
   // La amortiguación de la órbita necesita actualizaciones seguidas; solo se
   // redibuja cuando los controles avisan de un cambio.
@@ -245,8 +293,9 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
     desmontar: () => {
       window.cancelAnimationFrame(animacion)
       observador?.disconnect()
-      window.removeEventListener('resize', dibujar)
+      window.removeEventListener('resize', alRedimensionar)
       controles.removeEventListener('change', alCambiar)
+      controles.removeEventListener('start', alEmpezar)
       controles.dispose()
       escena.environment = null
       entorno.dispose()
