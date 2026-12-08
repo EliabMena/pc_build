@@ -1,0 +1,50 @@
+/**
+ * Funciones de servidor que consultan la API (spec 3.1).
+ *
+ * La web nunca habla directo con PostgreSQL ni calcula compatibilidad, consumo
+ * o FPS: estas funciones solo transportan lo que responde la API. Las
+ * peticiones y la traducción de fallos viven en `requests.ts`, donde construir
+ * el cliente también queda cubierto por el mismo manejo de errores.
+ */
+import { createServerFn } from '@tanstack/react-start'
+import type { ResultadoApi } from './errors'
+import {
+  consultarCatalogo,
+  consultarConfiguracion,
+  consultarDashboard,
+  consultarSalud,
+  type FiltrosCatalogo,
+} from './requests'
+import type { components } from './schema'
+
+type Health = components['schemas']['Health']
+type ComponentPage = components['schemas']['ComponentPage']
+type Configuration = components['schemas']['Configuration']
+type DashboardReport = components['schemas']['DashboardReport']
+
+export type { FiltrosCatalogo }
+
+/** Estado del servicio y de la base de datos. */
+export const obtenerSalud = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<ResultadoApi<Health>> => consultarSalud(),
+)
+
+/** Listado paginado de piezas del catálogo. */
+export const listarComponentes = createServerFn({ method: 'GET' })
+  .validator((entrada: FiltrosCatalogo) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<ComponentPage>> => consultarCatalogo(data),
+  )
+
+/** Configuración guardada a partir de su enlace público. */
+export const obtenerConfiguracion = createServerFn({ method: 'GET' })
+  .validator((entrada: { publicId: string }) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<Configuration>> =>
+      consultarConfiguracion(data.publicId),
+  )
+
+/** Dashboard agregado y anónimo de uso. */
+export const obtenerDashboard = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<ResultadoApi<DashboardReport>> => consultarDashboard(),
+)

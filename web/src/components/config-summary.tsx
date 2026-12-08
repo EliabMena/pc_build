@@ -1,0 +1,52 @@
+/** Resumen de precio y consumo de una configuración (spec 3.1). */
+import type { components } from '../api/schema'
+import { formatearConsumo, formatearPrecio } from '../lib/format'
+import { Icono } from './icon'
+import { claseTarjeta } from './ui'
+
+type ConfigurationSummary = components['schemas']['ConfigurationSummary']
+
+export function ResumenConfiguracion({ resumen }: { resumen: ConfigurationSummary }) {
+  return (
+    <div className="grid gap-gutter-md sm:grid-cols-2">
+      <div className={claseTarjeta}>
+        <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
+          Precio total
+        </p>
+        <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
+          {formatearPrecio(resumen.total_price)}
+        </p>
+        {resumen.price_complete ? (
+          <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
+            Todas las piezas tienen precio de referencia.
+          </p>
+        ) : (
+          <p className="mt-gutter-xs flex items-start gap-gutter-xs text-body-sm text-warning">
+            <Icono nombre="info" className="mt-gutter-xs size-4 shrink-0" />
+            <span>
+              {resumen.missing_prices.length === 0
+                ? 'Precio parcial: no hay precio de referencia para todas las piezas.'
+                : `Precio parcial: falta el precio de ${resumen.missing_prices
+                    .map((pieza) => pieza.name)
+                    .join(', ')}.`}
+            </span>
+          </p>
+        )}
+      </div>
+
+      <div className={claseTarjeta}>
+        <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
+          Consumo estimado
+        </p>
+        <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
+          {formatearConsumo(resumen.estimated_consumption_w)}
+        </p>
+        <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
+          {resumen.consumption_partial
+            ? 'Cálculo parcial: aún faltan piezas por considerar.'
+            : 'El cálculo cubre las piezas de la configuración.'}
+        </p>
+      </div>
+    </div>
+  )
+}

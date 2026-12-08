@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ArmadorRouteImport } from './routes/armador'
+import { Route as CatalogoRouteImport } from './routes/catalogo'
+import { Route as CompararRouteImport } from './routes/comparar'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as ConfiguracionPublicIdRouteImport } from './routes/configuracion.$publicId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ArmadorRoute = ArmadorRouteImport.update({
+  id: '/armador',
+  path: '/armador',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CatalogoRoute = CatalogoRouteImport.update({
+  id: '/catalogo',
+  path: '/catalogo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompararRoute = CompararRouteImport.update({
+  id: '/comparar',
+  path: '/comparar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfiguracionPublicIdRoute = ConfiguracionPublicIdRouteImport.update({
+  id: '/configuracion/$publicId',
+  path: '/configuracion/$publicId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/armador': typeof ArmadorRoute
+  '/catalogo': typeof CatalogoRoute
+  '/comparar': typeof CompararRoute
+  '/dashboard': typeof DashboardRoute
+  '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/armador': typeof ArmadorRoute
+  '/catalogo': typeof CatalogoRoute
+  '/comparar': typeof CompararRoute
+  '/dashboard': typeof DashboardRoute
+  '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/armador': typeof ArmadorRoute
+  '/catalogo': typeof CatalogoRoute
+  '/comparar': typeof CompararRoute
+  '/dashboard': typeof DashboardRoute
+  '/configuracion/$publicId': typeof ConfiguracionPublicIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/armador'
+    | '/catalogo'
+    | '/comparar'
+    | '/dashboard'
+    | '/configuracion/$publicId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/armador'
+    | '/catalogo'
+    | '/comparar'
+    | '/dashboard'
+    | '/configuracion/$publicId'
+  id:
+    | '__root__'
+    | '/'
+    | '/armador'
+    | '/catalogo'
+    | '/comparar'
+    | '/dashboard'
+    | '/configuracion/$publicId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ArmadorRoute: typeof ArmadorRoute
+  CatalogoRoute: typeof CatalogoRoute
+  CompararRoute: typeof CompararRoute
+  DashboardRoute: typeof DashboardRoute
+  ConfiguracionPublicIdRoute: typeof ConfiguracionPublicIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/armador': {
+      id: '/armador'
+      path: '/armador'
+      fullPath: '/armador'
+      preLoaderRoute: typeof ArmadorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/catalogo': {
+      id: '/catalogo'
+      path: '/catalogo'
+      fullPath: '/catalogo'
+      preLoaderRoute: typeof CatalogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comparar': {
+      id: '/comparar'
+      path: '/comparar'
+      fullPath: '/comparar'
+      preLoaderRoute: typeof CompararRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/configuracion/$publicId': {
+      id: '/configuracion/$publicId'
+      path: '/configuracion/$publicId'
+      fullPath: '/configuracion/$publicId'
+      preLoaderRoute: typeof ConfiguracionPublicIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ArmadorRoute: ArmadorRoute,
+  CatalogoRoute: CatalogoRoute,
+  CompararRoute: CompararRoute,
+  DashboardRoute: DashboardRoute,
+  ConfiguracionPublicIdRoute: ConfiguracionPublicIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
