@@ -14,7 +14,10 @@ import {
 } from '../components/ui'
 import { CATEGORIAS } from '../lib/categories'
 import { formatearPrecio } from '../lib/format'
-import { aplicarSiRevisionActual } from '../lib/guardado-configuracion'
+import {
+  aplicarErrorSiRevisionActual,
+  aplicarSiRevisionActual,
+} from '../lib/guardado-configuracion'
 import {
   actualizarCantidad,
   CLAVE_MI_CONFIGURACION,
@@ -22,7 +25,7 @@ import {
   quitarPieza,
   type PiezaElegida,
 } from '../lib/mi-configuracion'
-import { copiarEnlace } from '../lib/share'
+import { copiarEnlaceSiVigente } from '../lib/share'
 
 export const Route = createFileRoute('/armador')({
   component: Armador,
@@ -34,6 +37,7 @@ function Armador() {
   const [listo, setListo] = useState(false)
   const [enlace, setEnlace] = useState<string | null>(null)
   const [estadoCopia, setEstadoCopia] = useState<'copiado' | 'error' | null>(null)
+  const [errorGuardar, setErrorGuardar] = useState(false)
   const revisionBorrador = useRef(0)
   const guardar = useMutation({
     mutationFn: async (solicitud: { revision: number; piezas: PiezaElegida[] }) =>
@@ -49,7 +53,15 @@ function Armador() {
         if (actual.ok) {
           setEnlace(`${window.location.origin}/configuracion/${actual.data.public_id}`)
           setResumenApi(actual.data.summary)
+          setErrorGuardar(false)
+        } else {
+          setErrorGuardar(true)
         }
+      })
+    },
+    onError: (_error, solicitud) => {
+      aplicarErrorSiRevisionActual(solicitud.revision, revisionBorrador.current, () => {
+        setErrorGuardar(true)
       })
     },
   })
@@ -64,6 +76,7 @@ function Armador() {
         setEnlace(null)
         setResumenApi(null)
         setEstadoCopia(null)
+        setErrorGuardar(false)
         guardar.reset()
       }
     }
@@ -77,6 +90,7 @@ function Armador() {
     setEnlace(null)
     setResumenApi(null)
     setEstadoCopia(null)
+    setErrorGuardar(false)
     guardar.reset()
   }
 
@@ -130,12 +144,12 @@ function Armador() {
         <h2 id="resumen" className="mb-gutter-sm text-title-md text-on-surface">Resumen de la configuración</h2>
         <ResumenConfiguracion resumen={resumenApi} piezasCount={piezas.length} />
         <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
-          <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { setEnlace(null); setEstadoCopia(null); guardar.mutate({ revision: revisionBorrador.current, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
+          <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { revisionBorrador.current += 1; setEnlace(null); setEstadoCopia(null); setErrorGuardar(false); guardar.mutate({ revision: revisionBorrador.current, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
           {enlace ? <a href={enlace} className={claseBotonSecundario}>Abrir configuración compartida</a> : null}
-          {enlace ? <button type="button" className={claseBotonSecundario} onClick={async () => setEstadoCopia(await copiarEnlace(enlace, (texto) => navigator.clipboard.writeText(texto)) ? 'copiado' : 'error')}>Copiar enlace</button> : null}
+          {enlace ? <button type="button" className={claseBotonSecundario} onClick={() => { const revision = revisionBorrador.current; void copiarEnlaceSiVigente(enlace, (texto) => navigator.clipboard.writeText(texto), revision, () => revisionBorrador.current, (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error')) }}>Copiar enlace</button> : null}
           {estadoCopia === 'copiado' ? <p role="status" className="text-body-sm text-success">Enlace copiado.</p> : null}
           {estadoCopia === 'error' ? <p role="alert" className="text-body-sm text-error">No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.</p> : null}
-          {guardar.isError || (guardar.data && !guardar.data.ok) ? <p role="alert" className="text-body-sm text-error">No se pudo guardar la configuración. Inténtalo de nuevo.</p> : null}
+          {errorGuardar ? <p role="alert" className="text-body-sm text-error">No se pudo guardar la configuración. Inténtalo de nuevo.</p> : null}
         </div>
       </section>
     </div>

@@ -49,6 +49,9 @@ function esPiezaElegida(valor: unknown): valor is PiezaElegida {
     typeof pieza['quantity'] === 'number' &&
     Number.isInteger(pieza['quantity']) &&
     pieza['quantity'] >= 1 &&
+    pieza['quantity'] <= 32767 &&
+    ((pieza['category'] === 'memory' || pieza['category'] === 'storage') ||
+      pieza['quantity'] === 1) &&
     (pieza['reference_price'] === null ||
       typeof pieza['reference_price'] === 'undefined' ||
       (typeof pieza['reference_price'] === 'number' &&

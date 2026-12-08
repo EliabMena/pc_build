@@ -147,6 +147,15 @@ describe('mi configuración en el navegador', () => {
     expect(actualizarCantidad(memoria, 40, 32767)[0]?.quantity).toBe(32767)
   })
 
+  test('descarta cantidades locales que el API no acepta', () => {
+    const memoria = almacen(JSON.stringify([
+      { id: 50, category: 'storage', brand: 'X', name: 'SSD', quantity: 32768 },
+      { id: 51, category: 'cpu', brand: 'X', name: 'CPU', quantity: 2 },
+    ]))
+
+    expect(leerPiezas(memoria)).toEqual([])
+  })
+
   test('la ficha explica que almacenamiento se acumula', () => {
     expect(textoAgregarPieza('storage')).toContain('se suma a las unidades')
     expect(textoAgregarPieza('cpu')).toContain('reemplaza')

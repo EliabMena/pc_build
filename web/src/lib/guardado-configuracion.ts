@@ -9,3 +9,14 @@ export function aplicarSiRevisionActual<T>(
   aplicar(valor)
   return true
 }
+
+/** Registra un fallo solo si la petición corresponde al borrador actual. */
+export function aplicarErrorSiRevisionActual(
+  revisionPeticion: number,
+  revisionActual: number,
+  aplicar: () => void,
+): boolean {
+  if (revisionPeticion !== revisionActual) return false
+  aplicar()
+  return true
+}
