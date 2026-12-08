@@ -13,6 +13,7 @@ import {
   obtenerConfiguracion,
   obtenerDashboard,
   obtenerSalud,
+  simularFps,
   verificarCompatibilidad,
   type FiltrosCatalogo,
 } from './server'
@@ -25,6 +26,7 @@ import {
 import type { components } from './schema'
 
 type CompatibilityReport = components['schemas']['CompatibilityReport']
+type SimulationRequest = components['schemas']['SimulationRequest']
 
 /** Claves de caché de la aplicación. */
 export const queryKeys = {
@@ -34,6 +36,7 @@ export const queryKeys = {
   configuracion: (publicId: string) => ['configuracion', publicId] as const,
   compatibilidadGuardada: (publicId: string) =>
     ['configuracion-compatibilidad', publicId] as const,
+  fps: (solicitud: SimulationRequest) => ['fps-simulacion', solicitud] as const,
   dashboard: ['dashboard'] as const,
 }
 
@@ -112,6 +115,21 @@ export function useDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: async () => desenvolver(await obtenerDashboard()),
+  })
+}
+
+/**
+ * Estimación de FPS por juego (spec 3.5).
+ *
+ * La consulta se hace con la configuración, los juegos, la resolución y la
+ * calidad tal como están; el rango y la confianza salen de la API. Sin juegos
+ * no se pide nada.
+ */
+export function useSimulacionFps(solicitud: SimulationRequest, habilitado: boolean) {
+  return useQuery({
+    queryKey: queryKeys.fps(solicitud),
+    queryFn: async () => desenvolver(await simularFps({ data: solicitud })),
+    enabled: habilitado,
   })
 }
 

@@ -8,6 +8,7 @@ const ENLACES = [
   { to: '/', etiqueta: 'Inicio' },
   { to: '/catalogo', etiqueta: 'Catálogo' },
   { to: '/armador', etiqueta: 'Armador' },
+  { to: '/fps', etiqueta: 'FPS' },
   { to: '/comparar', etiqueta: 'Comparar' },
   { to: '/dashboard', etiqueta: 'Dashboard' },
 ] as const

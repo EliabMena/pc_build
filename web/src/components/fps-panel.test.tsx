@@ -1,0 +1,115 @@
+import { expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { components } from '../api/schema'
+import { PanelFps } from './fps-panel'
+
+type SimulationReport = components['schemas']['SimulationReport']
+type GameEstimate = components['schemas']['GameEstimate']
+
+const NOTA = 'Los valores son aproximados y provienen de datasets públicos.'
+
+function estimacion(parcial: Partial<GameEstimate> = {}): GameEstimate {
+  return {
+    game: 'Juego sintético',
+    status: 'ok',
+    origin: 'direct',
+    bottleneck_note: 'La GPU marca el ritmo en esta configuración.',
+    message: 'Dato directo del dataset.',
+    label: 'Estimado',
+    fps: { min: 61.4, point: 72.6, max: 84.6 },
+    confidence: 'alta',
+    classification: 'fluido',
+    bottleneck: 'gpu',
+    ...parcial,
+  }
+}
+
+function informe(results: GameEstimate[], missing: SimulationReport['missing'] = []): SimulationReport {
+  return {
+    resolution: '1920x1080',
+    quality: 'high',
+    missing,
+    results,
+    notes: [NOTA],
+  }
+}
+
+test('muestra el rango con etiqueta, confianza, clasificación y cuello de botella de la API', () => {
+  const html = renderToStaticMarkup(createElement(PanelFps, { informe: informe([estimacion()]) }))
+
+  expect(html).toContain('61–85 FPS')
+  expect(html).toContain('Estimado')
+  expect(html).toContain('Confianza alta')
+  expect(html).toContain('Fluido')
+  expect(html).toContain('Limitado por GPU')
+  expect(html).toContain('La GPU marca el ritmo en esta configuración.')
+})
+
+test('sin datos suficientes no muestra FPS ni etiqueta de estimación para ese juego', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe([
+        estimacion({
+          status: 'insufficient',
+          origin: 'insufficient',
+          message: 'La GPU no tiene datos para este juego.',
+          label: null,
+          fps: null,
+          confidence: null,
+          classification: null,
+          bottleneck: null,
+          bottleneck_note: 'Sin datos suficientes para estimar el cuello de botella.',
+        }),
+      ]),
+    }),
+  )
+
+  expect(html).toContain('Sin datos suficientes')
+  expect(html).toContain('La GPU no tiene datos para este juego.')
+  expect(html).not.toContain('61–85 FPS')
+  expect(html).not.toContain('>Estimado<')
+})
+
+test('si la API informa piezas faltantes invita a completarlas', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe([estimacion()], ['cpu', 'gpu']),
+    }),
+  )
+
+  expect(html).toContain('Faltan piezas para estimar los FPS')
+  expect(html).toContain('Procesador')
+  expect(html).toContain('Tarjeta gráfica')
+  expect(html).toContain('href="/catalogo?categoria=cpu"')
+  expect(html).toContain('href="/catalogo?categoria=gpu"')
+})
+
+test('la nota de dataset es permanente aunque la API no la repita', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, { informe: { ...informe([]), notes: [] } }),
+  )
+
+  expect(html).toContain(NOTA)
+})
+
+test('sin informe explica que hace falta elegir juegos', () => {
+  const html = renderToStaticMarkup(createElement(PanelFps, { informe: null }))
+
+  expect(html).toContain('Elige al menos un juego')
+  expect(html).not.toContain('FPS</')
+})
+
+test('mientras estima lo dice como estado y no como resultado', () => {
+  const html = renderToStaticMarkup(createElement(PanelFps, { informe: null, estado: 'cargando' }))
+
+  expect(html).toContain('Estimando FPS…')
+  expect(html).toContain('role="status"')
+})
+
+test('si la estimación falla lo informa sin detalle técnico', () => {
+  const html = renderToStaticMarkup(createElement(PanelFps, { informe: null, estado: 'error' }))
+
+  expect(html).toContain('No se pudieron estimar los FPS')
+  expect(html).toContain('role="alert"')
+})

@@ -7,6 +7,7 @@ import {
   consultarDashboard,
   consultarSalud,
   previsualizarConfiguracion,
+  simularFps,
   verificarCompatibilidad,
 } from './requests'
 
@@ -77,6 +78,27 @@ const dashboard = {
   notes: ['Datos sintéticos'],
 }
 
+const informeFps = {
+  resolution: '1920x1080',
+  quality: 'high',
+  missing: [],
+  results: [
+    {
+      game: 'Juego sintético',
+      status: 'ok',
+      origin: 'direct',
+      bottleneck: 'gpu',
+      bottleneck_note: 'La GPU marca el ritmo.',
+      message: 'Dato directo del dataset.',
+      label: 'Estimado',
+      fps: { min: 61, point: 72, max: 85 },
+      confidence: 'alta',
+      classification: 'fluido',
+    },
+  ],
+  notes: ['Los valores son aproximados y provienen de datasets públicos.'],
+}
+
 const detalle = {
   id: 7,
   brand: 'Marca',
@@ -106,6 +128,7 @@ beforeAll(() => {
       ultimoMetodo = peticion.method
       if (peticion.method === 'POST') ultimoCuerpo = await peticion.json()
       if (url.pathname === '/configurations/preview') return json(vistaPrevia)
+      if (url.pathname === '/fps/simulations') return json(informeFps)
       if (url.pathname === '/compatibility') return json(informeCompatibilidad)
       if (url.pathname === '/configurations/abc123/compatibility') {
         return json(informeCompatibilidad)
@@ -263,6 +286,27 @@ describe('respuestas normales de la API', () => {
     expect(new URL(ultimaConsulta).pathname).toBe('/configurations/abc123/compatibility')
     expect(ultimoMetodo).toBe('GET')
     if (resultado.ok) expect(resultado.data.status).toBe('compatible')
+  })
+
+  test('el simulador envía piezas, juegos, resolución y calidad y devuelve el informe', async () => {
+    process.env['API_URL'] = base
+    const solicitud = {
+      components: [{ category: 'cpu' as const, component_id: 7, quantity: 1 }],
+      games: ['Juego sintético'],
+      resolution: '1440p',
+      quality: 'ultra',
+    }
+
+    const resultado = await simularFps(solicitud)
+
+    expect(resultado.ok).toBe(true)
+    expect(new URL(ultimaConsulta).pathname).toBe('/fps/simulations')
+    expect(ultimoMetodo).toBe('POST')
+    expect(ultimoCuerpo).toEqual(solicitud)
+    if (resultado.ok) {
+      expect(resultado.data.results[0]?.label).toBe('Estimado')
+      expect(resultado.data.results[0]?.fps).toEqual({ min: 61, point: 72, max: 85 })
+    }
   })
 
   test('el dashboard devuelve el agregado', async () => {
