@@ -255,8 +255,8 @@ function Armador() {
               <div>
                 <h2 id="visor" className="text-headline-md text-on-surface">Vista 3D</h2>
                 <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-                  La escena se carga solo en tu navegador cuando la abres. En esta entrega muestra el
-                  gabinete; la conexión con tu configuración llega en la siguiente.
+                  La escena se carga solo en tu navegador cuando la abres. Muestra las piezas de
+                  tu configuración actual; si quitas una, desaparece del visor.
                 </p>
               </div>
               <button
@@ -272,7 +272,7 @@ function Armador() {
             </div>
             <div id="visor-3d">
               {visorAbierto ? (
-                <Visor clave="case_midtower" categoria="case" />
+                <Visor piezas={piezas} />
               ) : (
                 <EstadoVacio
                   titulo="Vista 3D cerrada"

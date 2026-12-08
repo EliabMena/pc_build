@@ -17,6 +17,8 @@ export interface PiezaElegida {
   name: string
   reference_price: number | null
   quantity: number
+  /** `model_key` que publica la API; el visor lo usa para elegir el modelo 3D. */
+  model_key?: string | null
 }
 
 /** Parte del almacenamiento del navegador que usa este módulo. */
@@ -55,7 +57,10 @@ function esPiezaElegida(valor: unknown): valor is PiezaElegida {
     (pieza['reference_price'] === null ||
       typeof pieza['reference_price'] === 'undefined' ||
       (typeof pieza['reference_price'] === 'number' &&
-        Number.isFinite(pieza['reference_price'])))
+        Number.isFinite(pieza['reference_price']))) &&
+    (pieza['model_key'] === null ||
+      typeof pieza['model_key'] === 'undefined' ||
+      typeof pieza['model_key'] === 'string')
   )
 }
 
@@ -73,6 +78,7 @@ export function leerPiezas(almacen: Almacen): PiezaElegida[] {
     return datos.filter(esPiezaElegida).map((pieza) => ({
       ...pieza,
       reference_price: typeof pieza.reference_price === 'number' ? pieza.reference_price : null,
+      model_key: typeof pieza.model_key === 'string' ? pieza.model_key : null,
     }))
   } catch {
     return []
@@ -92,6 +98,7 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
     name: pieza.name,
     reference_price: pieza.reference_price ?? null,
     quantity: 1,
+    model_key: typeof pieza.model_key === 'string' ? pieza.model_key : null,
   }
   const actuales = leerPiezas(almacen)
   const repetida = pieza.category === 'storage'

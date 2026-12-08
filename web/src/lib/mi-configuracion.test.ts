@@ -80,6 +80,25 @@ describe('mi configuración en el navegador', () => {
     expect(piezas[1]?.reference_price).toBeNull()
   })
 
+  test('conserva el model_key para que el visor elija el modelo 3D', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, gpu)
+    agregarPieza(memoria, cpu)
+
+    expect(leerPiezas(memoria).map(({ category, model_key }) => [category, model_key])).toEqual([
+      ['gpu', 'gpu_triple_fan'],
+      ['cpu', null],
+    ])
+  })
+
+  test('las piezas guardadas sin model_key siguen siendo válidas', () => {
+    const memoria = almacen(
+      JSON.stringify([{ id: 7, category: 'cpu', brand: 'AMD', name: 'Válida', quantity: 1 }]),
+    )
+
+    expect(leerPiezas(memoria)[0]?.model_key).toBeNull()
+  })
+
   test('las entradas dañadas se descartan al leer', () => {
     const memoria = almacen(
       JSON.stringify([

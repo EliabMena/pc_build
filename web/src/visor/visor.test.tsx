@@ -2,10 +2,18 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AvisoSinVisor, ContenidoVisor, Visor, elegirVista } from './visor'
+import { piezasEnVisor } from './configuracion'
+
+const PIEZAS = piezasEnVisor([
+  { category: 'case', quantity: 1, model_key: 'case_midtower' },
+  { category: 'cpu', quantity: 1, model_key: 'cpu_amd' },
+])
 
 test('en el servidor el visor no renderiza la escena: solo prepara la carga', () => {
   const html = renderToStaticMarkup(
-    createElement(Visor, { clave: 'case_midtower', categoria: 'case' }),
+    createElement(Visor, {
+      piezas: [{ category: 'case', quantity: 1, model_key: 'case_midtower' }],
+    }),
   )
 
   expect(html).toContain('Preparando el visor 3D')
@@ -17,7 +25,7 @@ test('en el servidor el visor no renderiza la escena: solo prepara la carga', ()
 test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa', () => {
   const html = renderToStaticMarkup(
     createElement(ContenidoVisor, {
-      clave: 'case_midtower',
+      piezas: PIEZAS,
       soporte: false,
       fallo3d: false,
       alFallar3d: () => {},
@@ -33,7 +41,7 @@ test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa',
 test('si el renderizador 3D falla, muestra el mismo aviso sin listar piezas', () => {
   const html = renderToStaticMarkup(
     createElement(ContenidoVisor, {
-      clave: 'case_midtower',
+      piezas: PIEZAS,
       soporte: true,
       fallo3d: true,
       alFallar3d: () => {},
@@ -48,7 +56,7 @@ test('si el renderizador 3D falla, muestra el mismo aviso sin listar piezas', ()
 test('con soporte el visor carga la escena 3D', () => {
   const html = renderToStaticMarkup(
     createElement(ContenidoVisor, {
-      clave: 'case_midtower',
+      piezas: PIEZAS,
       soporte: true,
       fallo3d: false,
       alFallar3d: () => {},
