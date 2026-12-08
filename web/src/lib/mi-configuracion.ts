@@ -27,6 +27,13 @@ export interface Almacen {
 
 export const CLAVE_MI_CONFIGURACION = 'pc-builder:mi-configuracion'
 
+/** Explica si una pieza reemplaza una categoría o se suma a almacenamiento. */
+export function textoAgregarPieza(categoria: Categoria): string {
+  return categoria === 'storage'
+    ? 'Al agregarla, se suma a las unidades de almacenamiento de tu configuración en curso.'
+    : 'Al agregarla, reemplaza la pieza de la misma categoría en tu configuración en curso.'
+}
+
 function esPiezaElegida(valor: unknown): valor is PiezaElegida {
   if (typeof valor !== 'object' || valor === null) {
     return false
@@ -42,6 +49,9 @@ function esPiezaElegida(valor: unknown): valor is PiezaElegida {
     typeof pieza['quantity'] === 'number' &&
     Number.isInteger(pieza['quantity']) &&
     pieza['quantity'] >= 1 &&
+    pieza['quantity'] <= 32767 &&
+    ((pieza['category'] === 'memory' || pieza['category'] === 'storage') ||
+      pieza['quantity'] === 1) &&
     (pieza['reference_price'] === null ||
       typeof pieza['reference_price'] === 'undefined' ||
       (typeof pieza['reference_price'] === 'number' &&
@@ -83,10 +93,20 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
     reference_price: pieza.reference_price ?? null,
     quantity: 1,
   }
-  const piezas = leerPiezas(almacen).filter(
-    (existente) => existente.category !== pieza.category,
+  const actuales = leerPiezas(almacen)
+  const repetida = pieza.category === 'storage'
+    ? actuales.find((existente) => existente.id === pieza.id)
+    : undefined
+  const piezas = actuales.filter(
+    (existente) =>
+      existente.category !== pieza.category || pieza.category === 'storage',
   )
-  piezas.push(elegida)
+  if (repetida !== undefined) {
+    const indice = piezas.findIndex((existente) => existente.id === pieza.id)
+    piezas[indice] = { ...elegida, quantity: Math.min(repetida.quantity + 1, 32767) }
+  } else {
+    piezas.push(elegida)
+  }
 
   try {
     almacen.setItem(CLAVE_MI_CONFIGURACION, JSON.stringify(piezas))
@@ -95,4 +115,37 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
   }
 
   return piezas
+}
+
+/** Cambia unidades de memoria o almacenamiento y devuelve la lista actualizada. */
+export function actualizarCantidad(
+  almacen: Almacen,
+  id: number,
+  cantidad: number,
+): PiezaElegida[] {
+  if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 32767) {
+    return leerPiezas(almacen)
+  }
+  const piezas = leerPiezas(almacen).map((pieza) =>
+    pieza.id === id && (pieza.category === 'memory' || pieza.category === 'storage')
+      ? { ...pieza, quantity: cantidad }
+      : pieza,
+  )
+  guardarPiezas(almacen, piezas)
+  return piezas
+}
+
+/** Quita una pieza elegida por su identificador. */
+export function quitarPieza(almacen: Almacen, id: number): PiezaElegida[] {
+  const piezas = leerPiezas(almacen).filter((pieza) => pieza.id !== id)
+  guardarPiezas(almacen, piezas)
+  return piezas
+}
+
+function guardarPiezas(almacen: Almacen, piezas: PiezaElegida[]): void {
+  try {
+    almacen.setItem(CLAVE_MI_CONFIGURACION, JSON.stringify(piezas))
+  } catch {
+    // Sin espacio o almacenamiento bloqueado: los cambios siguen en memoria.
+  }
 }

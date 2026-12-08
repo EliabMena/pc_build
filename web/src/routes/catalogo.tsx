@@ -20,7 +20,7 @@ import {
   type FiltrosUrlCatalogo,
 } from '../lib/catalog-filters'
 import { formatearEntero, formatearPrecio } from '../lib/format'
-import { agregarPieza } from '../lib/mi-configuracion'
+import { agregarPieza, textoAgregarPieza } from '../lib/mi-configuracion'
 import { etiquetaCampo, filasEspecificacion } from '../lib/specs'
 
 const TAMANO_PAGINA = 12
@@ -640,8 +640,7 @@ function FichaPieza({ id, alCerrar }: FichaPiezaProps) {
 
             <div className="flex flex-col gap-gutter-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md">
               <p className="text-body-sm text-on-surface-variant">
-                Al agregarla, reemplaza la pieza de la misma categoría en tu configuración en
-                curso.
+                {textoAgregarPieza(pieza.category)}
               </p>
               <button
                 type="button"

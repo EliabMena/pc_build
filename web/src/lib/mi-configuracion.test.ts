@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas } from './mi-configuracion'
+import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas, quitarPieza, actualizarCantidad, textoAgregarPieza } from './mi-configuracion'
 
 function almacen(inicial?: string) {
   let valor = inicial ?? null
@@ -103,5 +103,69 @@ describe('mi configuración en el navegador', () => {
     }
 
     expect(agregarPieza(memoria, cpu)).toHaveLength(1)
+  })
+
+  test('permite varias unidades de almacenamiento y ajustar cantidad de RAM', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...cpu, category: 'memory', id: 30, name: 'Kit RAM' })
+    actualizarCantidad(memoria, 30, 2)
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 40, name: 'SSD A' })
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 41, name: 'SSD B' })
+
+    expect(leerPiezas(memoria).map(({ id, quantity }) => [id, quantity])).toEqual([
+      [30, 2],
+      [40, 1],
+      [41, 1],
+    ])
+  })
+
+  test('agregar de nuevo la misma unidad suma su cantidad', () => {
+    const memoria = almacen()
+    const unidad = { ...gpu, id: 40, category: 'storage' as const, name: 'SSD' }
+    agregarPieza(memoria, unidad)
+    actualizarCantidad(memoria, 40, 2)
+
+    expect(agregarPieza(memoria, unidad).map(({ id, quantity }) => [id, quantity])).toEqual([
+      [40, 3],
+    ])
+  })
+
+  test('no permite que sumar unidades supere el máximo aceptado', () => {
+    const memoria = almacen(
+      JSON.stringify([{ id: 40, category: 'storage', brand: 'X', name: 'SSD', quantity: 32767 }]),
+    )
+
+    expect(agregarPieza(memoria, { ...gpu, id: 40, category: 'storage' })[0]?.quantity).toBe(32767)
+  })
+
+  test('quantity respeta rango positivo hasta 32767', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...gpu, id: 40, category: 'storage' })
+
+    expect(actualizarCantidad(memoria, 40, 0)[0]?.quantity).toBe(1)
+    expect(actualizarCantidad(memoria, 40, 32768)[0]?.quantity).toBe(1)
+    expect(actualizarCantidad(memoria, 40, 32767)[0]?.quantity).toBe(32767)
+  })
+
+  test('descarta cantidades locales que el API no acepta', () => {
+    const memoria = almacen(JSON.stringify([
+      { id: 50, category: 'storage', brand: 'X', name: 'SSD', quantity: 32768 },
+      { id: 51, category: 'cpu', brand: 'X', name: 'CPU', quantity: 2 },
+    ]))
+
+    expect(leerPiezas(memoria)).toEqual([])
+  })
+
+  test('la ficha explica que almacenamiento se acumula', () => {
+    expect(textoAgregarPieza('storage')).toContain('se suma a las unidades')
+    expect(textoAgregarPieza('cpu')).toContain('reemplaza')
+  })
+
+  test('quitar elimina solo la pieza solicitada', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, cpu)
+    agregarPieza(memoria, gpu)
+
+    expect(quitarPieza(memoria, 7).map((pieza) => pieza.id)).toEqual([9])
   })
 })

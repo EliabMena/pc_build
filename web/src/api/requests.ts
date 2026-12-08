@@ -15,6 +15,7 @@ type Health = components['schemas']['Health']
 type ComponentPage = components['schemas']['ComponentPage']
 type ComponentDetail = components['schemas']['ComponentDetail']
 type Configuration = components['schemas']['Configuration']
+type ConfigurationPreview = components['schemas']['ConfigurationPreview']
 type DashboardReport = components['schemas']['DashboardReport']
 type Category = components['schemas']['Category']
 
@@ -137,6 +138,24 @@ export function consultarConfiguracion(
     cliente.GET('/configurations/{public_id}', {
       params: { path: { public_id: publicId } },
     }),
+  )
+}
+
+/** Guarda una configuración y devuelve su enlace público. */
+export function crearConfiguracion(
+  components: components['schemas']['ComponentLineInput'][],
+): Promise<ResultadoApi<Configuration>> {
+  return ejecutar((cliente) =>
+    cliente.POST('/configurations', { body: { components } }),
+  )
+}
+
+/** Previsualiza piezas y resumen consultando la API, sin guardar. */
+export function previsualizarConfiguracion(
+  components: components['schemas']['ComponentLineInput'][],
+): Promise<ResultadoApi<ConfigurationPreview>> {
+  return ejecutar((cliente) =>
+    cliente.POST('/configurations/preview', { body: { components } }),
   )
 }
 

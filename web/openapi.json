@@ -470,6 +470,108 @@
         }
       }
     },
+    "/configurations/preview": {
+      "post": {
+        "tags": [
+          "configuraciones"
+        ],
+        "summary": "Previsualiza el precio y consumo de una configuración",
+        "description": "Valida las piezas y devuelve sus datos y resumen usando el catálogo. No crea configuración, enlace público ni evento de uso.",
+        "operationId": "preview_configuration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConfiguration"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vista previa sin persistencia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración no válida o pieza fuera del catálogo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera el tamaño máximo que acepta la API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El cuerpo no se envió como JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al consultar el catálogo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/configurations/{public_id}": {
       "get": {
         "tags": [
@@ -1755,6 +1857,27 @@
             "type": "integer",
             "format": "int32",
             "description": "Unidades de la pieza; para memoria, kits."
+          }
+        }
+      },
+      "ConfigurationPreview": {
+        "type": "object",
+        "description": "Vista previa de una configuración, sin identificador ni persistencia.",
+        "required": [
+          "components",
+          "summary"
+        ],
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationComponent"
+            },
+            "description": "Piezas elegidas, una por categoría y varias de almacenamiento."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ConfigurationSummary",
+            "description": "Precio y consumo estimados con los datos del catálogo."
           }
         }
       },

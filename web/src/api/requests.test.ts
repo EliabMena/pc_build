@@ -5,6 +5,7 @@ import {
   consultarConfiguracion,
   consultarDashboard,
   consultarSalud,
+  previsualizarConfiguracion,
 } from './requests'
 
 const API_URL_ORIGINAL = process.env['API_URL']
@@ -12,6 +13,8 @@ let servidor: ReturnType<typeof Bun.serve>
 let base = ''
 let saludDegradada = false
 let ultimaConsulta = ''
+let ultimoMetodo = ''
+let ultimoCuerpo: unknown
 
 const pagina = {
   items: [
@@ -40,6 +43,11 @@ const configuracion = {
     price_complete: false,
     total_price: null,
   },
+}
+
+const vistaPrevia = {
+  components: [],
+  summary: configuracion.summary,
 }
 
 const dashboard = {
@@ -74,9 +82,12 @@ beforeAll(() => {
   servidor = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch(peticion) {
+    async fetch(peticion) {
       const url = new URL(peticion.url)
       ultimaConsulta = url.href
+      ultimoMetodo = peticion.method
+      if (peticion.method === 'POST') ultimoCuerpo = await peticion.json()
+      if (url.pathname === '/configurations/preview') return json(vistaPrevia)
       if (url.pathname === '/health') {
         return saludDegradada
           ? json({ status: 'degraded', database: 'error' }, 503)
@@ -184,6 +195,27 @@ describe('respuestas normales de la API', () => {
     if (resultado.ok) {
       expect(resultado.data.public_id).toBe('abc123')
     }
+  })
+
+  test('preview envía las líneas a la API y devuelve su summary sin cálculo web', async () => {
+    process.env['API_URL'] = base
+    const componentes = [{ category: 'cpu', component_id: 7, quantity: 1 }]
+    const resultado = await previsualizarConfiguracion(componentes)
+
+    expect(resultado.ok).toBe(true)
+    expect(new URL(ultimaConsulta).pathname).toBe('/configurations/preview')
+    expect(ultimoMetodo).toBe('POST')
+    expect(ultimoCuerpo).toEqual({ components: componentes })
+    if (resultado.ok) expect(resultado.data.summary).toEqual(configuracion.summary)
+  })
+
+  test('preview conserva quantity en kits de RAM según el contrato', async () => {
+    process.env['API_URL'] = base
+    const components = [{ category: 'memory', component_id: 12, quantity: 2 }]
+
+    await previsualizarConfiguracion(components)
+
+    expect(ultimoCuerpo).toEqual({ components })
   })
 
   test('el dashboard devuelve el agregado', async () => {
