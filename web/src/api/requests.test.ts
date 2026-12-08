@@ -113,12 +113,18 @@ describe('normalización de API_URL', () => {
     }
   })
 
-  test('una API_URL inválida tampoco escapa del manejador', async () => {
+  test('una API_URL inválida tampoco escapa en catálogo, configuración ni dashboard', async () => {
     process.env['API_URL'] = 'ftp://servidor'
-    const resultado = await consultarCatalogo({ category: 'gpu' })
-    expect(resultado.ok).toBe(false)
-    if (!resultado.ok) {
-      expect(resultado.message).toContain('no tiene configurada la dirección de la API')
+    const resultados = await Promise.all([
+      consultarCatalogo({ category: 'gpu' }),
+      consultarConfiguracion('abc123'),
+      consultarDashboard(),
+    ])
+    for (const resultado of resultados) {
+      expect(resultado.ok).toBe(false)
+      if (!resultado.ok) {
+        expect(resultado.message).toContain('no tiene configurada la dirección de la API')
+      }
     }
   })
 
