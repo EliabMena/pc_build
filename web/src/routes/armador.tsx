@@ -43,6 +43,10 @@ import {
 import { claseDisposicionArmador, claseResumenArmador } from '../lib/armador-layout'
 import { copiarEnlaceSiVigente } from '../lib/share'
 import { Visor } from '../visor/visor'
+import {
+  modulosDeVistaPrevia,
+  piezasConModulos,
+} from '../visor/configuracion'
 
 export const Route = createFileRoute('/armador')({
   component: Armador,
@@ -58,6 +62,7 @@ const TEXTO_RESALTADO: Record<Severity, string> = {
 function Armador() {
   const [piezas, setPiezas] = useState<PiezaElegida[]>([])
   const [resumenApi, setResumenApi] = useState<components['schemas']['ConfigurationSummary'] | null>(null)
+  const [componentesPreview, setComponentesPreview] = useState<components['schemas']['ConfigurationComponent'][]>([])
   const [informeApi, setInformeApi] = useState<CompatibilityReport | null>(null)
   const [listo, setListo] = useState(false)
   const [enlace, setEnlace] = useState<string | null>(null)
@@ -106,6 +111,7 @@ function Armador() {
         setPiezas(leerPiezas(window.localStorage))
         setEnlace(null)
         setResumenApi(null)
+        setComponentesPreview([])
         setInformeApi(null)
         setEstadoCopia(null)
         setErrorGuardar(false)
@@ -120,6 +126,7 @@ function Armador() {
     if (!listo) return
     const revision = revisionBorrador.current
     setResumenApi(null)
+    setComponentesPreview([])
     setErrorPreview(false)
     if (piezas.length === 0) {
       setCargandoPreview(false)
@@ -134,6 +141,7 @@ function Armador() {
         setCargandoPreview(false)
         if (resultado.ok) {
           setResumenApi(resultado.data.summary)
+          setComponentesPreview(resultado.data.components)
         } else {
           setErrorPreview(true)
         }
@@ -181,6 +189,7 @@ function Armador() {
     setPiezas(accion(window.localStorage))
     setEnlace(null)
     setResumenApi(null)
+    setComponentesPreview([])
     setInformeApi(null)
     setEstadoCopia(null)
     setErrorGuardar(false)
@@ -191,6 +200,7 @@ function Armador() {
 
   const porCategoria = new Map(piezas.filter((pieza) => pieza.category !== 'storage').map((pieza) => [pieza.category, pieza]))
   const severidadPiezas = informeApi === null ? new Map<number, Severity>() : severidadPorPieza(informeApi.results)
+  const piezasVisor = piezasConModulos(piezas, modulosDeVistaPrevia(componentesPreview))
 
   return (
     <div>
@@ -272,7 +282,7 @@ function Armador() {
             </div>
             <div id="visor-3d">
               {visorAbierto ? (
-                <Visor piezas={piezas} />
+                <Visor piezas={piezasVisor} />
               ) : (
                 <EstadoVacio
                   titulo="Vista 3D cerrada"

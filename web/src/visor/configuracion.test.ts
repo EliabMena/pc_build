@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  MAX_MODULOS_RAM,
+  avisosVisor,
   firmaPiezas,
   formatoAlmacenamiento,
+  modulosDeVistaPrevia,
+  piezasConModulos,
   piezasEnVisor,
+  resolverVisor,
   type PiezaConfiguracion,
 } from './configuracion'
 
@@ -56,29 +61,63 @@ describe('configuración a piezas del visor (4.3)', () => {
     expect(piezas.find((pieza) => pieza.categoria === 'cpu')?.clave).toBe('cpu_generic')
   })
 
-  test('dos módulos de RAM van a A2 y B2; cuatro ocupan todas', () => {
-    const dos = piezasEnVisor([{ category: 'memory', quantity: 2, model_key: 'ram_rgb' }])
-    expect(
-      dos.filter((pieza) => pieza.anclaje.tipo === 'ram').map((pieza) => pieza.anclaje),
-    ).toEqual([
-      { tipo: 'ram', ranura: 1 },
-      { tipo: 'ram', ranura: 3 },
+  test('un kit de dos módulos dibuja dos módulos en A2 y B2', () => {
+    const piezas = piezasEnVisor([
+      { category: 'memory', quantity: 1, modules: 2, model_key: 'ram_rgb' },
     ])
 
-    const cuatro = piezasEnVisor([
-      { category: 'memory', quantity: 4, model_key: 'ram_norgb' },
-    ])
     expect(
-      cuatro
+      piezas
+        .filter((pieza) => pieza.anclaje.tipo === 'ram')
+        .map((pieza) => pieza.anclaje.tipo === 'ram' && pieza.anclaje.ranura),
+    ).toEqual([1, 3])
+    expect(
+      avisosVisor([{ category: 'memory', quantity: 1, modules: 2 }]),
+    ).toEqual([])
+  })
+
+  test('dos kits de dos módulos llenan las cuatro ranuras y no avisan', () => {
+    const piezas = resolverVisor([
+      { category: 'memory', quantity: 2, modules: 4, model_key: 'ram_rgb' },
+    ])
+
+    expect(
+      piezas.piezas
         .filter((pieza) => pieza.anclaje.tipo === 'ram')
         .map((pieza) => pieza.anclaje.tipo === 'ram' && pieza.anclaje.ranura),
     ).toEqual([1, 3, 0, 2])
+    expect(piezas.avisos).toEqual([])
   })
 
-  test('más módulos que ranuras se limitan a las cuatro de la placa', () => {
-    const piezas = piezasEnVisor([{ category: 'memory', quantity: 9, model_key: 'ram_rgb' }])
+  test('más de cuatro módulos dibuja los cuatro anclajes y avisa', () => {
+    const { piezas, avisos } = resolverVisor([
+      { category: 'memory', quantity: 3, modules: 6, model_key: 'ram_rgb' },
+    ])
 
-    expect(piezas.filter((pieza) => pieza.categoria === 'memory')).toHaveLength(4)
+    expect(piezas.filter((pieza) => pieza.categoria === 'memory')).toHaveLength(
+      MAX_MODULOS_RAM,
+    )
+    expect(avisos).toEqual([
+      { tipo: 'ram-representacion-incompleta', modulos: 6 },
+    ])
+  })
+
+  test('sin módulos declarados no dibuja RAM ni inventa cantidad', () => {
+    const { piezas, avisos } = resolverVisor([
+      { category: 'memory', quantity: 2, modules: null, model_key: 'ram_rgb' },
+    ])
+
+    expect(piezas.some((pieza) => pieza.categoria === 'memory')).toBe(false)
+    expect(avisos).toEqual([{ tipo: 'ram-sin-datos' }])
+  })
+
+  test('la cantidad de kits sola no se convierte en módulos', () => {
+    const { piezas, avisos } = resolverVisor([
+      { category: 'memory', quantity: 2, model_key: 'ram_rgb' },
+    ])
+
+    expect(piezas.some((pieza) => pieza.categoria === 'memory')).toBe(false)
+    expect(avisos).toEqual([{ tipo: 'ram-sin-datos' }])
   })
 
   test('el tipo de cooler sale de su model_key', () => {
@@ -122,7 +161,7 @@ describe('configuración a piezas del visor (4.3)', () => {
   test('una PC completa de las ocho categorías no deja piezas fuera', () => {
     const piezas = piezasEnVisor([
       ...pc([]),
-      { category: 'memory', quantity: 2, model_key: 'ram_rgb' },
+      { category: 'memory', quantity: 1, modules: 2, model_key: 'ram_rgb' },
       { category: 'cooler', quantity: 1, model_key: 'cooler_liquid' },
       { category: 'storage', quantity: 1, model_key: 'ssd_m2_nvme' },
       { category: 'storage', quantity: 1, model_key: 'ssd_sata_25' },
@@ -166,5 +205,47 @@ describe('configuración a piezas del visor (4.3)', () => {
     ])
 
     expect(firmaPiezas(uno)).not.toBe(firmaPiezas(dos))
+  })
+
+  test('extrae los módulos totales de la vista previa y los aplica al visor', () => {
+    const componentes = [
+      {
+        category: 'memory' as const,
+        component: { id: 12 },
+        quantity: 2,
+        modules: 4,
+      },
+      {
+        category: 'cpu' as const,
+        component: { id: 7 },
+        quantity: 1,
+        modules: null,
+      },
+    ]
+    const modulos = modulosDeVistaPrevia(componentes)
+    const cargadas = piezasConModulos(
+      [
+        { id: 12, category: 'memory', quantity: 2, model_key: 'ram_rgb' },
+        { id: 7, category: 'cpu', quantity: 1, model_key: 'cpu_amd' },
+      ],
+      modulos,
+    )
+
+    expect(modulos.get('memory:12')).toBe(4)
+    expect(cargadas[0]?.modules).toBe(4)
+    expect(cargadas[1]?.modules).toBeNull()
+    expect(
+      piezasEnVisor(cargadas).filter((pieza) => pieza.categoria === 'memory'),
+    ).toHaveLength(4)
+  })
+
+  test('una pieza sin correspondencia en la vista previa queda sin módulos', () => {
+    const cargadas = piezasConModulos(
+      [{ id: 99, category: 'memory', quantity: 1, model_key: 'ram_rgb' }],
+      modulosDeVistaPrevia([]),
+    )
+
+    expect(cargadas[0]?.modules).toBeNull()
+    expect(resolverVisor(cargadas).avisos).toEqual([{ tipo: 'ram-sin-datos' }])
   })
 })

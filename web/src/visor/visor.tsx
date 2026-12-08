@@ -10,7 +10,13 @@
  * qué piezas hay: cada cambio en la lista vuelve a resolver los modelos.
  */
 import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { piezasEnVisor, type PiezaConfiguracion, type PiezaEnVisor } from './configuracion'
+import {
+  MAX_MODULOS_RAM,
+  resolverVisor,
+  type AvisoVisor,
+  type PiezaConfiguracion,
+  type PiezaEnVisor,
+} from './configuracion'
 import { puedeMostrar3d } from './soporte'
 
 const Visor3D = lazy(() => import('./visor-3d'))
@@ -43,10 +49,12 @@ export function Visor({ piezas }: VisorProps) {
   }, [])
 
   const alFallar3d = useCallback(() => setFallo3d(true), [])
+  const resolucion = resolverVisor(piezas)
 
   return (
     <ContenidoVisor
-      piezas={piezasEnVisor(piezas)}
+      piezas={resolucion.piezas}
+      avisos={resolucion.avisos}
       soporte={soporte}
       fallo3d={fallo3d}
       alFallar3d={alFallar3d}
@@ -56,13 +64,15 @@ export function Visor({ piezas }: VisorProps) {
 
 interface ContenidoVisorProps {
   piezas: readonly PiezaEnVisor[]
+  /** Avisos de representación de la RAM; no declaran compatibilidad. */
+  avisos?: readonly AvisoVisor[]
   soporte: boolean | null
   fallo3d: boolean
   alFallar3d: () => void
 }
 
 /** Renderiza el estado elegido; separado para probar cada caso sin navegador. */
-export function ContenidoVisor({ piezas, soporte, fallo3d, alFallar3d }: ContenidoVisorProps) {
+export function ContenidoVisor({ piezas, avisos = [], soporte, fallo3d, alFallar3d }: ContenidoVisorProps) {
   const vista = elegirVista(soporte, fallo3d)
 
   if (vista === 'preparando') {
@@ -78,17 +88,42 @@ export function ContenidoVisor({ piezas, soporte, fallo3d, alFallar3d }: Conteni
   }
 
   return (
-    <LimiteVisor fallback={<AvisoSinVisor />}>
-      <Suspense
-        fallback={
-          <p role="status" className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
-            Cargando visor 3D…
-          </p>
-        }
-      >
-        <Visor3D piezas={piezas} alFallar={alFallar3d} />
-      </Suspense>
-    </LimiteVisor>
+    <div>
+      <AvisosRam avisos={avisos} />
+      <LimiteVisor fallback={<AvisoSinVisor />}>
+        <Suspense
+          fallback={
+            <p role="status" className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
+              Cargando visor 3D…
+            </p>
+          }
+        >
+          <Visor3D piezas={piezas} alFallar={alFallar3d} />
+        </Suspense>
+      </LimiteVisor>
+    </div>
+  )
+}
+
+/** Avisos de la RAM dibujada: dato ausente o representación incompleta. */
+export function AvisosRam({ avisos }: { avisos: readonly AvisoVisor[] }) {
+  if (avisos.length === 0) {
+    return null
+  }
+
+  return (
+    <ul
+      role="status"
+      className="mb-gutter-sm space-y-gutter-xs rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant"
+    >
+      {avisos.map((aviso) => (
+        <li key={aviso.tipo}>
+          {aviso.tipo === 'ram-sin-datos'
+            ? 'Sin datos suficientes para dibujar los módulos de RAM.'
+            : `Se dibujan ${MAX_MODULOS_RAM} de ${aviso.modulos} módulos de RAM. La representación está incompleta.`}
+        </li>
+      ))}
+    </ul>
   )
 }
 

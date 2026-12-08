@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AvisoSinVisor, ContenidoVisor, Visor, elegirVista } from './visor'
+import { AvisoSinVisor, AvisosRam, ContenidoVisor, Visor, elegirVista } from './visor'
 import { piezasEnVisor } from './configuracion'
 
 const PIEZAS = piezasEnVisor([
@@ -73,6 +73,32 @@ test('el aviso no promete alternativas ni compatibilidad', () => {
   expect(html).toContain('Visor 3D no disponible')
   expect(html).not.toContain('vista 2D')
   expect(html).not.toContain('lista de piezas')
+})
+
+test('más de cuatro módulos avisa representación incompleta sin hablar de compatibilidad', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoVisor, {
+      piezas: PIEZAS,
+      avisos: [{ tipo: 'ram-representacion-incompleta', modulos: 6 }],
+      soporte: true,
+      fallo3d: false,
+      alFallar3d: () => {},
+    }),
+  )
+
+  expect(html).toContain('Se dibujan 4 de 6 módulos de RAM')
+  expect(html).toContain('representación está incompleta')
+  expect(html).not.toContain('compatible')
+})
+
+test('sin módulos declarados avisa que faltan datos y no inventa cantidad', () => {
+  const html = renderToStaticMarkup(
+    createElement(AvisosRam, { avisos: [{ tipo: 'ram-sin-datos' }] }),
+  )
+
+  expect(html).toContain('Sin datos suficientes para dibujar los módulos de RAM')
+  expect(html).not.toContain('compatible')
+  expect(html).not.toContain('NaN')
 })
 
 test('el fallo del renderizador pesa más que el soporte detectado', () => {
