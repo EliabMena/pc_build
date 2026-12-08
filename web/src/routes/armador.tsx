@@ -41,6 +41,7 @@ import {
   type PiezaElegida,
 } from '../lib/mi-configuracion'
 import { copiarEnlaceSiVigente } from '../lib/share'
+import { Visor } from '../visor/visor'
 
 export const Route = createFileRoute('/armador')({
   component: Armador,
@@ -66,6 +67,7 @@ function Armador() {
   const [cargandoCompat, setCargandoCompat] = useState(false)
   const [errorCompat, setErrorCompat] = useState(false)
   const [revalidaciones, setRevalidaciones] = useState(0)
+  const [visorAbierto, setVisorAbierto] = useState(false)
   const revisionBorrador = useRef(0)
   const guardar = useMutation({
     mutationFn: async (solicitud: { revision: number; piezas: PiezaElegida[] }) =>
@@ -243,6 +245,38 @@ function Armador() {
           piezasCount={piezas.length}
           estado={cargandoCompat ? 'cargando' : errorCompat ? 'error' : undefined}
         />
+      </section>
+
+      <section aria-labelledby="visor" className="mb-section">
+        <div className="mb-gutter-md flex flex-wrap items-end justify-between gap-gutter-sm">
+          <div>
+            <h2 id="visor" className="text-headline-md text-on-surface">Vista 3D</h2>
+            <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
+              La escena se carga solo en tu navegador cuando la abres. En esta entrega muestra el
+              gabinete; la conexión con tu configuración llega en la siguiente.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={claseBotonSecundario}
+            aria-expanded={visorAbierto}
+            aria-controls="visor-3d"
+            onClick={() => setVisorAbierto((abierto) => !abierto)}
+          >
+            <Icono nombre="box" className="size-4" />
+            {visorAbierto ? 'Ocultar vista 3D' : 'Abrir vista 3D'}
+          </button>
+        </div>
+        <div id="visor-3d">
+          {visorAbierto ? (
+            <Visor clave="case_midtower" categoria="case" />
+          ) : (
+            <EstadoVacio
+              titulo="Vista 3D cerrada"
+              detalle="Ábrela para cargar el visor. Mientras tanto, el resto de la aplicación funciona igual."
+            />
+          )}
+        </div>
       </section>
 
       <section aria-labelledby="resumen" className="sticky bottom-0 z-10 -mx-gutter-md border-t border-outline-variant bg-surface/95 p-gutter-md backdrop-blur">

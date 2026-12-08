@@ -1,0 +1,75 @@
+import { expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { AvisoSinVisor, ContenidoVisor, Visor, elegirVista } from './visor'
+
+test('en el servidor el visor no renderiza la escena: solo prepara la carga', () => {
+  const html = renderToStaticMarkup(
+    createElement(Visor, { clave: 'case_midtower', categoria: 'case' }),
+  )
+
+  expect(html).toContain('Preparando el visor 3D')
+  expect(html).toContain('role="status"')
+  expect(html).not.toContain('<canvas')
+  expect(html).not.toContain('Cargando visor 3D')
+})
+
+test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoVisor, {
+      clave: 'case_midtower',
+      soporte: false,
+      fallo3d: false,
+      alFallar3d: () => {},
+    }),
+  )
+
+  expect(html).toContain('Visor 3D no disponible')
+  expect(html).toContain('role="alert"')
+  expect(html).not.toContain('<canvas')
+  expect(html).not.toContain('<ul')
+})
+
+test('si el renderizador 3D falla, muestra el mismo aviso sin listar piezas', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoVisor, {
+      clave: 'case_midtower',
+      soporte: true,
+      fallo3d: true,
+      alFallar3d: () => {},
+    }),
+  )
+
+  expect(html).toContain('Visor 3D no disponible')
+  expect(html).not.toContain('Cargando visor 3D')
+  expect(html).not.toContain('<canvas')
+})
+
+test('con soporte el visor carga la escena 3D', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoVisor, {
+      clave: 'case_midtower',
+      soporte: true,
+      fallo3d: false,
+      alFallar3d: () => {},
+    }),
+  )
+
+  expect(html).toContain('Cargando visor 3D')
+  expect(html).not.toContain('Visor 3D no disponible')
+})
+
+test('el aviso no promete alternativas ni compatibilidad', () => {
+  const html = renderToStaticMarkup(createElement(AvisoSinVisor))
+
+  expect(html).toContain('Visor 3D no disponible')
+  expect(html).not.toContain('vista 2D')
+  expect(html).not.toContain('lista de piezas')
+})
+
+test('el fallo del renderizador pesa más que el soporte detectado', () => {
+  expect(elegirVista(true, false)).toBe('3d')
+  expect(elegirVista(true, true)).toBe('no-disponible')
+  expect(elegirVista(false, false)).toBe('no-disponible')
+  expect(elegirVista(null, false)).toBe('preparando')
+})

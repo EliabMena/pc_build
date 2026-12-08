@@ -52,7 +52,7 @@ El **Agente Principal** es arquitecto, coordinador y revisor final. Ejecución o
 3. **"No verificable" ≠ compatible.** Falta dato → decir cuál falta.
 4. **Backend única verdad.** Web y visor no calculan compatibilidad, consumo ni FPS. Solo muestran lo que dice la API.
 5. **Modelo 3D = tipo de pieza, no producto.** Toda pieza tiene `model_key`. Sin regla → genérico de su categoría.
-6. **3D solo en navegador.** Sin soporte → vista 2D.
+6. **3D solo en navegador.** Sin WebGL → «Visor 3D no disponible», sin vista 2D.
 7. **UI y errores en español.** Detalle técnico solo en logs.
 8. **Sin login. Sin datos personales.** Eventos de uso anónimos.
 9. **Sin secretos en repo.** Todo por variables de entorno.
@@ -127,7 +127,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 3.7 Dashboard y reporte
 
 - [ ] **Fase 4 — Visor 3D**
-  - [ ] 4.1 Integración del paquete de modelos
+  - [x] 4.1 Integración del paquete de modelos
   - [ ] 4.2 Escena base
   - [ ] 4.3 De la configuración al modelo
   - [ ] 4.4 Montaje animado
