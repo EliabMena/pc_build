@@ -48,19 +48,31 @@ export function previsualizarSiVigente<T>(
   }
 }
 
-/** Revisión del borrador y contador de revalidaciones tras guardar. */
-export interface RevisionesAlGuardar {
-  revision: number
-  revalidaciones: number
+/**
+ * Versiones que descartan respuestas asíncronas viejas.
+ *
+ * `guardado` identifica el borrador ante los guardados y la compatibilidad;
+ * avanza al editar y al guardar. `vistaPrevia` solo avanza cuando cambian las
+ * piezas: guardar no las cambia, así una vista previa en vuelo sigue vigente y
+ * sus módulos de RAM no se pierden.
+ */
+export interface RevisionesBorrador {
+  guardado: number
+  vistaPrevia: number
 }
 
-/**
- * Guardar invalida las respuestas en vuelo, pero no cambia las piezas: la
- * compatibilidad debe volver a consultarse en vez de quedarse sin informe.
- */
-export function revisionesAlGuardar(actual: RevisionesAlGuardar): RevisionesAlGuardar {
+/** Editar piezas invalida toda respuesta en vuelo del borrador anterior. */
+export function revisionesTrasEdicion(actual: RevisionesBorrador): RevisionesBorrador {
   return {
-    revision: actual.revision + 1,
-    revalidaciones: actual.revalidaciones + 1,
+    guardado: actual.guardado + 1,
+    vistaPrevia: actual.vistaPrevia + 1,
+  }
+}
+
+/** Guardar invalida los guardados en vuelo, pero no la vista previa vigente. */
+export function revisionesTrasGuardar(actual: RevisionesBorrador): RevisionesBorrador {
+  return {
+    guardado: actual.guardado + 1,
+    vistaPrevia: actual.vistaPrevia,
   }
 }
