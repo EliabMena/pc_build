@@ -1,7 +1,8 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
-import { useConfiguracion } from '../api/queries'
+import { useCompatibilidadGuardada, useConfiguracion } from '../api/queries'
 import { ResumenConfiguracion } from '../components/config-summary'
+import { InformeCompatibilidad } from '../components/compatibility-report'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
@@ -23,6 +24,7 @@ type EstadoCopia = 'inicial' | 'copiado' | 'fallo'
 function ConfiguracionCompartida() {
   const { publicId } = Route.useParams()
   const consulta = useConfiguracion(publicId)
+  const compatibilidad = useCompatibilidadGuardada(publicId)
   const [copia, setCopia] = useState<EstadoCopia>('inicial')
 
   const copiarEnlace = async () => {
@@ -58,6 +60,23 @@ function ConfiguracionCompartida() {
         {(configuracion) => (
           <div className="flex flex-col gap-gutter-xl">
             <ResumenConfiguracion resumen={configuracion.summary} />
+
+            <section aria-labelledby="compatibilidad">
+              <h2 id="compatibilidad" className="mb-gutter-md text-headline-md text-on-surface">
+                Compatibilidad
+              </h2>
+              <InformeCompatibilidad
+                informe={compatibilidad.data ?? null}
+                piezasCount={configuracion.components.length}
+                estado={
+                  compatibilidad.isPending
+                    ? 'cargando'
+                    : compatibilidad.isError
+                      ? 'error'
+                      : undefined
+                }
+              />
+            </section>
 
             <section aria-labelledby="piezas">
               <h2 id="piezas" className="mb-gutter-md text-headline-md text-on-surface">

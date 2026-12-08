@@ -10,12 +10,14 @@ import { createServerFn } from '@tanstack/react-start'
 import type { ResultadoApi } from './errors'
 import {
   consultarCatalogo,
+  consultarCompatibilidadGuardada,
   consultarComponente,
   consultarConfiguracion,
   consultarDashboard,
   consultarSalud,
   crearConfiguracion,
   previsualizarConfiguracion,
+  verificarCompatibilidad as verificarCompatibilidadApi,
   type FiltrosCatalogo,
 } from './requests'
 import type { components } from './schema'
@@ -25,6 +27,7 @@ type ComponentPage = components['schemas']['ComponentPage']
 type ComponentDetail = components['schemas']['ComponentDetail']
 type Configuration = components['schemas']['Configuration']
 type ConfigurationPreview = components['schemas']['ConfigurationPreview']
+type CompatibilityReport = components['schemas']['CompatibilityReport']
 type DashboardReport = components['schemas']['DashboardReport']
 
 export type { FiltrosCatalogo }
@@ -70,6 +73,22 @@ export const obtenerVistaPreviaConfiguracion = createServerFn({ method: 'POST' }
   .handler(
     async ({ data }): Promise<ResultadoApi<ConfigurationPreview>> =>
       previsualizarConfiguracion(data),
+  )
+
+/** Valida la compatibilidad de las piezas con el validador de la API. */
+export const verificarCompatibilidad = createServerFn({ method: 'POST' })
+  .validator((entrada: components['schemas']['ComponentLineInput'][]) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<CompatibilityReport>> =>
+      verificarCompatibilidadApi(data),
+  )
+
+/** Compatibilidad de una configuración guardada, por su enlace público. */
+export const obtenerCompatibilidadGuardada = createServerFn({ method: 'GET' })
+  .validator((entrada: { publicId: string }) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<CompatibilityReport>> =>
+      consultarCompatibilidadGuardada(data.publicId),
   )
 
 /** Dashboard agregado y anónimo de uso. */

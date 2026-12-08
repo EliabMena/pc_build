@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   consultarCatalogo,
+  consultarCompatibilidadGuardada,
   consultarComponente,
   consultarConfiguracion,
   consultarDashboard,
   consultarSalud,
   previsualizarConfiguracion,
+  verificarCompatibilidad,
 } from './requests'
 
 const API_URL_ORIGINAL = process.env['API_URL']
@@ -50,6 +52,22 @@ const vistaPrevia = {
   summary: configuracion.summary,
 }
 
+const informeCompatibilidad = {
+  status: 'compatible',
+  results: [],
+  measurements: {},
+  consumption: {
+    estimated: false,
+    missing: [],
+    notes: [],
+    parts: [],
+    safety_margin_percent: 20,
+    status: 'incompleto',
+    suggested_margin_percent: 50,
+    uncertainty_margin_percent: 10,
+  },
+}
+
 const dashboard = {
   budget_ranges: [],
   compatibility_errors: [],
@@ -88,6 +106,10 @@ beforeAll(() => {
       ultimoMetodo = peticion.method
       if (peticion.method === 'POST') ultimoCuerpo = await peticion.json()
       if (url.pathname === '/configurations/preview') return json(vistaPrevia)
+      if (url.pathname === '/compatibility') return json(informeCompatibilidad)
+      if (url.pathname === '/configurations/abc123/compatibility') {
+        return json(informeCompatibilidad)
+      }
       if (url.pathname === '/health') {
         return saludDegradada
           ? json({ status: 'degraded', database: 'error' }, 503)
@@ -216,6 +238,31 @@ describe('respuestas normales de la API', () => {
     await previsualizarConfiguracion(components)
 
     expect(ultimoCuerpo).toEqual({ components })
+  })
+
+  test('la compatibilidad envía las líneas y devuelve el informe de la API', async () => {
+    process.env['API_URL'] = base
+    const componentes = [
+      { category: 'cpu', component_id: 7, quantity: 1 },
+      { category: 'motherboard', component_id: 8, quantity: 1 },
+    ]
+    const resultado = await verificarCompatibilidad(componentes)
+
+    expect(resultado.ok).toBe(true)
+    expect(new URL(ultimaConsulta).pathname).toBe('/compatibility')
+    expect(ultimoMetodo).toBe('POST')
+    expect(ultimoCuerpo).toEqual({ components: componentes })
+    if (resultado.ok) expect(resultado.data.status).toBe('compatible')
+  })
+
+  test('la compatibilidad guardada consulta el enlace público', async () => {
+    process.env['API_URL'] = base
+    const resultado = await consultarCompatibilidadGuardada('abc123')
+
+    expect(resultado.ok).toBe(true)
+    expect(new URL(ultimaConsulta).pathname).toBe('/configurations/abc123/compatibility')
+    expect(ultimoMetodo).toBe('GET')
+    if (resultado.ok) expect(resultado.data.status).toBe('compatible')
   })
 
   test('el dashboard devuelve el agregado', async () => {
