@@ -31,6 +31,7 @@ import {
   aplicarErrorSiRevisionActual,
   aplicarSiRevisionActual,
   previsualizarSiVigente,
+  revisionesAlGuardar,
 } from '../lib/guardado-configuracion'
 import {
   actualizarCantidad,
@@ -64,6 +65,7 @@ function Armador() {
   const [errorPreview, setErrorPreview] = useState(false)
   const [cargandoCompat, setCargandoCompat] = useState(false)
   const [errorCompat, setErrorCompat] = useState(false)
+  const [revalidaciones, setRevalidaciones] = useState(0)
   const revisionBorrador = useRef(0)
   const guardar = useMutation({
     mutationFn: async (solicitud: { revision: number; piezas: PiezaElegida[] }) =>
@@ -116,20 +118,15 @@ function Armador() {
     const revision = revisionBorrador.current
     setResumenApi(null)
     setErrorPreview(false)
-    setInformeApi(null)
-    setErrorCompat(false)
     if (piezas.length === 0) {
       setCargandoPreview(false)
-      setCargandoCompat(false)
       return
     }
     setCargandoPreview(true)
-    setCargandoCompat(true)
-    const lineas = lineasConfiguracion(piezas)
     const cancelarPreview = previsualizarSiVigente(
       revision,
       () => revisionBorrador.current,
-      () => obtenerVistaPreviaConfiguracion({ data: lineas }),
+      () => obtenerVistaPreviaConfiguracion({ data: lineasConfiguracion(piezas) }),
       (resultado) => {
         setCargandoPreview(false)
         if (resultado.ok) {
@@ -143,10 +140,23 @@ function Armador() {
         setErrorPreview(true)
       },
     )
+    return cancelarPreview
+  }, [piezas, listo])
+
+  useEffect(() => {
+    if (!listo) return
+    const revision = revisionBorrador.current
+    setInformeApi(null)
+    setErrorCompat(false)
+    if (piezas.length === 0) {
+      setCargandoCompat(false)
+      return
+    }
+    setCargandoCompat(true)
     const cancelarCompat = previsualizarSiVigente(
       revision,
       () => revisionBorrador.current,
-      () => verificarCompatibilidad({ data: lineas }),
+      () => verificarCompatibilidad({ data: lineasConfiguracion(piezas) }),
       (resultado) => {
         setCargandoCompat(false)
         if (resultado.ok) {
@@ -160,11 +170,8 @@ function Armador() {
         setErrorCompat(true)
       },
     )
-    return () => {
-      cancelarPreview()
-      cancelarCompat()
-    }
-  }, [piezas, listo])
+    return cancelarCompat
+  }, [piezas, listo, revalidaciones])
 
   function actualizar(accion: (almacen: Storage) => PiezaElegida[]) {
     revisionBorrador.current += 1
@@ -246,7 +253,7 @@ function Armador() {
           estado={cargandoPreview ? 'cargando' : errorPreview ? 'error' : undefined}
         />
         <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
-          <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { revisionBorrador.current += 1; setCargandoPreview(false); setCargandoCompat(false); setEnlace(null); setEstadoCopia(null); setErrorGuardar(false); guardar.mutate({ revision: revisionBorrador.current, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
+          <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { const siguientes = revisionesAlGuardar({ revision: revisionBorrador.current, revalidaciones }); revisionBorrador.current = siguientes.revision; setRevalidaciones(siguientes.revalidaciones); setCargandoPreview(false); setEnlace(null); setEstadoCopia(null); setErrorGuardar(false); guardar.mutate({ revision: siguientes.revision, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
           {enlace ? <a href={enlace} className={claseBotonSecundario}>Abrir configuración compartida</a> : null}
           {enlace ? <button type="button" className={claseBotonSecundario} onClick={() => { const revision = revisionBorrador.current; void copiarEnlaceSiVigente(enlace, (texto) => navigator.clipboard.writeText(texto), revision, () => revisionBorrador.current, (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error')) }}>Copiar enlace</button> : null}
           {estadoCopia === 'copiado' ? <p role="status" className="text-body-sm text-success">Enlace copiado.</p> : null}

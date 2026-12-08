@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { aplicarErrorSiRevisionActual, aplicarSiRevisionActual, previsualizarSiVigente } from './guardado-configuracion'
+import { aplicarErrorSiRevisionActual, aplicarSiRevisionActual, previsualizarSiVigente, revisionesAlGuardar } from './guardado-configuracion'
 
 test('edición durante guardado descarta la respuesta anterior', async () => {
   let revisionActual = 1
@@ -64,4 +64,61 @@ test('cambio previo al debounce evita enviar preview obsoleto', async () => {
   revision = 2
   await new Promise((resolve) => setTimeout(resolve, 200))
   expect(pedida).toBe(false)
+})
+
+test('guardar sube la revisión y pide revalidar la compatibilidad', () => {
+  expect(revisionesAlGuardar({ revision: 3, revalidaciones: 1 })).toEqual({
+    revision: 4,
+    revalidaciones: 2,
+  })
+})
+
+test('guardar durante una validación en vuelo revalida y no deja el panel colgado', async () => {
+  let revision = 1
+  let revalidaciones = 0
+  let informe: string | null = null
+  let cargando = true
+  let completarActual: ((valor: string) => void) | null = null
+
+  const lanzarValidacion = () =>
+    previsualizarSiVigente<string>(
+      revision,
+      () => revision,
+      () =>
+        new Promise<string>((resolve) => {
+          completarActual = resolve
+        }),
+      (valor) => {
+        informe = valor
+        cargando = false
+      },
+      () => {
+        cargando = false
+      },
+    )
+
+  const cancelarVieja = lanzarValidacion()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const responderVieja = completarActual!
+
+  const siguientes = revisionesAlGuardar({ revision, revalidaciones })
+  revision = siguientes.revision
+  revalidaciones = siguientes.revalidaciones
+  cargando = true
+  const cancelarNueva = lanzarValidacion()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const responderNueva = completarActual!
+
+  responderVieja('informe anterior')
+  await Promise.resolve()
+  expect(informe).toBeNull()
+  expect(cargando).toBe(true)
+
+  responderNueva('compatible')
+  await Promise.resolve()
+  expect<string | null>(informe).toBe('compatible')
+  expect(cargando).toBe(false)
+
+  cancelarVieja()
+  cancelarNueva()
 })
