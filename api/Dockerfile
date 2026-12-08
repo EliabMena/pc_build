@@ -4,6 +4,11 @@ WORKDIR /app
 
 COPY Cargo.toml Cargo.lock ./
 COPY migrations ./migrations
+# `sqlx::migrate!` calcula un SHA-384 sobre los bytes crudos. Un checkout
+# Windows (CRLF) produciría un checksum distinto al de la base creada con LF
+# y la API se negaría a arrancar. Normalizar antes de compilar conserva los
+# checksums históricos.
+RUN find migrations -type f -name '*.sql' -exec sed -i 's/\r$//' {} +
 COPY src ./src
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
