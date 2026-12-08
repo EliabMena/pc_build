@@ -176,9 +176,11 @@ async fn compatibility_errors(db: &PgPool) -> Result<Vec<CompatibilityErrorCount
 
 /// Distribución de presupuestos observados por banda.
 ///
-/// Un presupuesto heredado con más de 15 dígitos enteros no cabe en `double
-/// precision` y el cast fallaría con un error de PostgreSQL. Se omite sin
-/// contarlo en ninguna banda ni escribirlo en los logs.
+/// Un presupuesto heredado con más de 15 dígitos enteros o decimales se
+/// descarta antes del cast a `double precision`: así el valor siempre cabe sin
+/// desbordar por arriba (overflow) ni por abajo (underflow, como un decimal con
+/// cientos de ceros). Se omite sin contarlo en ninguna banda ni escribirlo en
+/// los logs.
 async fn budget_ranges(db: &PgPool) -> Result<Vec<BudgetRangeCount>, StoreError> {
     let thresholds: Vec<f64> = BUDGET_BANDS
         .iter()
@@ -190,7 +192,7 @@ async fn budget_ranges(db: &PgPool) -> Result<Vec<BudgetRangeCount>, StoreError>
          FROM usage_events e \
          WHERE e.event_type = $2 \
            AND e.payload ? 'total_price' \
-           AND (e.payload->>'total_price') ~ '^[0-9]{1,15}(\\.[0-9]+)?$' \
+           AND (e.payload->>'total_price') ~ '^[0-9]{1,15}(\\.[0-9]{1,15})?$' \
          GROUP BY 1",
     )
     .bind(&thresholds)

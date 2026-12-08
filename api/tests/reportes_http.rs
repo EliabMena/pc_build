@@ -859,7 +859,7 @@ async fn el_dashboard_omite_presupuestos_fuera_de_rango_sin_romperse() -> Result
     sqlx::query(
         "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
     )
-    .bind(json!({ "total_price": 1200.0 }))
+    .bind("{\"total_price\": 1200.0}")
     .execute(&db.pool)
     .await?;
 
@@ -883,6 +883,79 @@ async fn el_dashboard_omite_presupuestos_fuera_de_rango_sin_romperse() -> Result
         .find(|range| range["configurations"] == 1)
         .ok_or("falta la banda con el presupuesto legítimo")?;
     assert_eq!(band["label"], "1000 a 1499 USD");
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_omite_decimales_extremos_sin_romperse() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+
+    // Decimales heredados con cientos de dígitos: un valor diminuto que
+    // desborda por abajo, uno cercano a 1 y ceros extensos. Ninguno debe romper
+    // el cast a double precision, contarse ni aparecer en los logs.
+    let extremos = [
+        // 0.[399 ceros]1 = 1e-400: desborda por abajo el double precision.
+        format!("0.{}1", "0".repeat(399)),
+        // 0.[400 nueves]: 400 dígitos decimales con valor cercano a 1.
+        format!("0.{}", "9".repeat(400)),
+        // 0.[400 ceros]: ceros extensos a la izquierda.
+        format!("0.{}", "0".repeat(400)),
+        // 1234.[400 ceros]: ceros extensos a la derecha.
+        format!("1234.{}", "0".repeat(400)),
+    ];
+    let (logs, guard) = capture_logs();
+    for total in &extremos {
+        let payload = format!("{{\"total_price\": {total}}}");
+        sqlx::query(
+            "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+        )
+        .bind(payload)
+        .execute(&db.pool)
+        .await?;
+    }
+
+    // Un presupuesto legítimo con decimales se sigue contando.
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+    )
+    .bind("{\"total_price\": 1200.0}")
+    .execute(&db.pool)
+    .await?;
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let total: i64 = ranges
+        .iter()
+        .filter_map(|range| range["configurations"].as_i64())
+        .sum();
+    assert_eq!(
+        total, 1,
+        "los decimales extremos se omiten sin romper el dashboard"
+    );
+
+    let band = ranges
+        .iter()
+        .find(|range| range["configurations"] == 1)
+        .ok_or("falta la banda con el presupuesto legítimo")?;
+    assert_eq!(band["label"], "1000 a 1499 USD");
+
+    drop(guard);
+    let captured = logs
+        .lock()
+        .map(|logs| String::from_utf8_lossy(&logs).to_string())
+        .unwrap_or_default();
+    assert!(
+        !captured.contains("000000000000000000") && !captured.contains("999999999999999999"),
+        "los logs no escriben el presupuesto heredado"
+    );
 
     db.close().await
 }
@@ -933,6 +1006,49 @@ async fn el_dashboard_cuenta_los_presupuestos_legitimos_en_las_fronteras()
         configurations("3000 USD o más"),
         2,
         "3000.0 y el entero máximo legítimo caen en la última banda"
+    );
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_cuenta_decimales_legitimos_en_el_limite() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+
+    // El límite de 15 decimales: un valor con 15 decimales se cuenta, uno con
+    // 16 se omite sin romper el dashboard.
+    let limite = format!("{{\"total_price\": 0.{}1}}", "0".repeat(14));
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+    )
+    .bind(limite)
+    .execute(&db.pool)
+    .await?;
+
+    let excedente = format!("{{\"total_price\": 0.{}1}}", "0".repeat(15));
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+    )
+    .bind(excedente)
+    .execute(&db.pool)
+    .await?;
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let first = ranges
+        .iter()
+        .find(|range| range["label"] == "Menos de 500 USD")
+        .ok_or("falta la primera banda")?;
+    assert_eq!(
+        first["configurations"], 1,
+        "el decimal con 15 dígitos se cuenta; el de 16 se omite"
     );
 
     db.close().await
