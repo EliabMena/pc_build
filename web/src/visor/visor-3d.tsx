@@ -11,8 +11,10 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { cargarModelo, type ClaveModelo } from './registro'
 import {
+  ANGULO_VERTICAL,
   VISTAS_CAMARA,
   VISTA_INICIAL,
   limitesOrbita,
@@ -121,7 +123,7 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   const radio = radioCaja(caja)
   const planos = planosCamara(caja)
 
-  const camara = new THREE.PerspectiveCamera(38, 1, planos.cercano, planos.lejano)
+  const camara = new THREE.PerspectiveCamera(ANGULO_VERTICAL, 1, planos.cercano, planos.lejano)
   const renderizador = new THREE.WebGLRenderer({ antialias: true })
   renderizador.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderizador.toneMapping = THREE.ACESFilmicToneMapping
@@ -129,23 +131,36 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
 
+  // Entorno de estudio para los materiales metálicos: sin él, el acero y la
+  // malla del frente reflejan negro y la vista frontal queda apagada.
+  const generadorEntorno = new THREE.PMREMGenerator(renderizador)
+  const entorno = generadorEntorno.fromScene(new RoomEnvironment(), 0.04)
+  escena.environment = entorno.texture
+  escena.environmentIntensity = 0.1
+  generadorEntorno.dispose()
+
   // Luz general + clave + relleno. El frente (+X) y el vidrio (+Z) llevan luz
   // propia para que la vista frontal no quede oscura como en el prototipo.
   escena.add(new THREE.AmbientLight(0xffffff, 0.35))
   escena.add(new THREE.HemisphereLight(0xd8e6ff, 0x1b1f26, 1.4))
-  const luzClave = new THREE.DirectionalLight(0xffffff, 2.6)
+  const luzClave = new THREE.DirectionalLight(0xffffff, 2.8)
+  luzClave.name = 'luz_clave'
   luzClave.position.set(radio * 1.3, radio * 1.7, radio * 1.1)
   escena.add(luzClave)
   const luzRelleno = new THREE.DirectionalLight(0x9dc0ff, 1.4)
+  luzRelleno.name = 'luz_relleno'
   luzRelleno.position.set(-radio * 1.6, radio * 0.5, -radio * 1.2)
   escena.add(luzRelleno)
-  const luzFrontal = new THREE.DirectionalLight(0xffffff, 2.2)
+  const luzFrontal = new THREE.DirectionalLight(0xffffff, 8)
+  luzFrontal.name = 'luz_frontal'
   luzFrontal.position.set(radio * 2.4, radio * 0.5, radio * 0.2)
   escena.add(luzFrontal)
-  const luzVidrio = new THREE.DirectionalLight(0xffffff, 1.6)
+  const luzVidrio = new THREE.DirectionalLight(0xffffff, 1.5)
+  luzVidrio.name = 'luz_vidrio'
   luzVidrio.position.set(radio * 0.6, radio * 0.7, radio * 2.2)
   escena.add(luzVidrio)
   const luzInterior = new THREE.PointLight(0xffe6c4, radio * 12, radio * 5)
+  luzInterior.name = 'luz_interior'
   luzInterior.position.set(0, radio * 0.1, 0)
   escena.add(luzInterior)
 
@@ -193,7 +208,8 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   }
 
   const aplicarVista = (id: VistaCamaraId) => {
-    const vista = vistaCamara(id, caja)
+    camara.aspect = Math.max(contenedor.clientWidth, 1) / Math.max(contenedor.clientHeight, 1)
+    const vista = vistaCamara(id, caja, camara.aspect)
     camara.position.set(...vista.posicion)
     controles.target.set(...vista.objetivo)
     controles.update()
@@ -232,6 +248,8 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
       window.removeEventListener('resize', dibujar)
       controles.removeEventListener('change', alCambiar)
       controles.dispose()
+      escena.environment = null
+      entorno.dispose()
       renderizador.dispose()
       renderizador.domElement.remove()
       liberar(modelo)

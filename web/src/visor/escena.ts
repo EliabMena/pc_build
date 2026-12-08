@@ -44,13 +44,21 @@ interface DefinicionVista {
   distancia: number
   /** Objetivo, como desplazamiento por unidad de semitamaño de la caja. */
   objetivo?: readonly [number, number, number]
+  /** Vista de conjunto: la cámara se aleja hasta que la caja entra completa. */
+  conjunto?: boolean
 }
 
+/** Campo de visión vertical del visor, en grados. */
+export const ANGULO_VERTICAL = 38
+
+/** Holgura del encuadre de conjunto sobre el borde proyectado. */
+const MARGEN_ENCUADRE = 1.06
+
 const DEFINICIONES: Record<VistaCamaraId, DefinicionVista> = {
-  'tres-cuartos': { direccion: [0.55, 0.4, 0.72], distancia: 1.75 },
-  frontal: { direccion: [1, 0.06, 0.1], distancia: 1.7 },
-  lateral: { direccion: [0.05, 0.06, 1], distancia: 1.65 },
-  trasera: { direccion: [-1, 0.08, 0.14], distancia: 1.7 },
+  'tres-cuartos': { direccion: [0.55, 0.4, 0.72], distancia: 1.75, conjunto: true },
+  frontal: { direccion: [1, 0.06, 0.35], distancia: 1.7, conjunto: true },
+  lateral: { direccion: [0.05, 0.06, 1], distancia: 1.65, conjunto: true },
+  trasera: { direccion: [-1, 0.08, 0.14], distancia: 1.7, conjunto: true },
   socket: { direccion: [0.5, 0.08, 0.86], distancia: 0.55, objetivo: [-0.489, 0.416, -0.6] },
   gpu: { direccion: [0.72, -0.42, 0.55], distancia: 0.6, objetivo: [-0.339, -0.135, -0.122] },
   ram: { direccion: [0.7, 0.12, 0.7], distancia: 0.55, objetivo: [-0.189, 0.416, -0.426] },
@@ -197,8 +205,85 @@ export function limitesOrbita(caja: CajaEscena): LimitesOrbita {
   }
 }
 
-/** Resuelve la posición y el objetivo de una cámara predefinida. */
-export function vistaCamara(id: VistaCamaraId, caja: CajaEscena): VistaResuelta {
+/**
+ * Distancia mínima para que los ocho vértices de la caja queden dentro del
+ * frustum, dada la dirección de la cámara y el aspecto del lienzo. Proyecta
+ * cada vértice en los ejes de pantalla y despeja la distancia que lo deja en
+ * el borde; el vértice más cercano suele mandar porque se ve más grande.
+ */
+export function distanciaEncuadre(
+  caja: CajaEscena,
+  objetivo: readonly [number, number, number],
+  direccion: readonly [number, number, number],
+  aspecto: number,
+): number {
+  const largo = Math.hypot(direccion[0], direccion[1], direccion[2])
+  if (!Number.isFinite(largo) || largo < 1e-6 || !Number.isFinite(aspecto) || aspecto <= 0) {
+    return 0
+  }
+  const d: readonly [number, number, number] = [
+    direccion[0] / largo,
+    direccion[1] / largo,
+    direccion[2] / largo,
+  ]
+  const adelante: readonly [number, number, number] = [-d[0], -d[1], -d[2]]
+  const mundialArriba: readonly [number, number, number] = [0, 1, 0]
+  const derecha = normalizar([
+    adelante[1] * mundialArriba[2] - adelante[2] * mundialArriba[1],
+    adelante[2] * mundialArriba[0] - adelante[0] * mundialArriba[2],
+    adelante[0] * mundialArriba[1] - adelante[1] * mundialArriba[0],
+  ])
+  const arriba = normalizar([
+    derecha[1] * adelante[2] - derecha[2] * adelante[1],
+    derecha[2] * adelante[0] - derecha[0] * adelante[2],
+    derecha[0] * adelante[1] - derecha[1] * adelante[0],
+  ])
+  const tanVertical = Math.tan((ANGULO_VERTICAL * Math.PI) / 360)
+  const tanHorizontal = tanVertical * aspecto
+  const mitades = caja.tamano.map((valor) => Math.abs(valor) / 2)
+  let distancia = 0
+  for (const ix of [-1, 1]) {
+    for (const iy of [-1, 1]) {
+      for (const iz of [-1, 1]) {
+        const relativa: readonly [number, number, number] = [
+          caja.centro[0] + ix * mitades[0] - objetivo[0],
+          caja.centro[1] + iy * mitades[1] - objetivo[1],
+          caja.centro[2] + iz * mitades[2] - objetivo[2],
+        ]
+        const profundidad =
+          relativa[0] * adelante[0] + relativa[1] * adelante[1] + relativa[2] * adelante[2]
+        const horizontal = Math.abs(
+          relativa[0] * derecha[0] + relativa[1] * derecha[1] + relativa[2] * derecha[2],
+        )
+        const vertical = Math.abs(
+          relativa[0] * arriba[0] + relativa[1] * arriba[1] + relativa[2] * arriba[2],
+        )
+        distancia = Math.max(
+          distancia,
+          horizontal / tanHorizontal - profundidad,
+          vertical / tanVertical - profundidad,
+        )
+      }
+    }
+  }
+  return Math.max(distancia, 0) * MARGEN_ENCUADRE
+}
+
+function normalizar(vector: readonly [number, number, number]): [number, number, number] {
+  const largo = Math.hypot(vector[0], vector[1], vector[2])
+  if (largo < 1e-9) return [1, 0, 0]
+  return [vector[0] / largo, vector[1] / largo, vector[2] / largo]
+}
+
+/**
+ * Resuelve la posición y el objetivo de una cámara predefinida. `aspecto` es
+ * el del lienzo; las vistas de conjunto lo usan para encuadrar la caja entera.
+ */
+export function vistaCamara(
+  id: VistaCamaraId,
+  caja: CajaEscena,
+  aspecto = 1,
+): VistaResuelta {
   const definicion = DEFINICIONES[id]
   const radio = radioCaja(caja)
   const desplazamiento = definicion.objetivo ?? [0, 0, 0]
@@ -211,8 +296,12 @@ export function vistaCamara(id: VistaCamaraId, caja: CajaEscena): VistaResuelta 
   const largo = Math.hypot(dx, dy, dz) || 1
   const limites = limitesOrbita(caja)
   const segura = distanciaSegura(caja, objetivo, definicion.direccion, margenCamara(caja))
+  const encuadre = definicion.conjunto
+    ? distanciaEncuadre(caja, objetivo, definicion.direccion, aspecto)
+    : 0
   const distancia = Math.max(
     definicion.distancia * radio,
+    encuadre,
     limites.distanciaMinima,
     segura + separacionCamara(caja),
   )

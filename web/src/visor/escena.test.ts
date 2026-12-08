@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
 import {
+  ANGULO_VERTICAL,
   VISTAS_CAMARA,
   VISTA_INICIAL,
+  distanciaEncuadre,
   distanciaSegura,
   limitesOrbita,
   mantenerCamaraFuera,
@@ -25,6 +27,18 @@ function distancia(
     posicion[1] - objetivo[1],
     posicion[2] - objetivo[2],
   )
+}
+
+function normalizar(vector: readonly [number, number, number]): [number, number, number] {
+  const largo = Math.hypot(vector[0], vector[1], vector[2])
+  return [vector[0] / largo, vector[1] / largo, vector[2] / largo]
+}
+
+function producto(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /** Indica si un punto de la dirección está dentro de la caja ampliada. */
@@ -68,6 +82,51 @@ test('cada cámara queda dentro de los límites de la órbita', () => {
   }
 })
 
+test('las vistas de conjunto encuadran la caja completa en un lienzo ancho', () => {
+  const aspecto = 2.9
+  const tanVertical = Math.tan((ANGULO_VERTICAL * Math.PI) / 360)
+  const tanHorizontal = tanVertical * aspecto
+  for (const id of ['tres-cuartos', 'frontal', 'lateral', 'trasera'] as const) {
+    const { posicion, objetivo } = vistaCamara(id, CAJA, aspecto)
+    const adelante = normalizar([
+      objetivo[0] - posicion[0],
+      objetivo[1] - posicion[1],
+      objetivo[2] - posicion[2],
+    ])
+    const derecha = normalizar([-adelante[2], 0, adelante[0]])
+    const arriba: readonly [number, number, number] = [
+      derecha[1] * adelante[2] - derecha[2] * adelante[1],
+      derecha[2] * adelante[0] - derecha[0] * adelante[2],
+      derecha[0] * adelante[1] - derecha[1] * adelante[0],
+    ]
+    for (const ix of [-1, 1]) {
+      for (const iy of [-1, 1]) {
+        for (const iz of [-1, 1]) {
+          const relativa: readonly [number, number, number] = [
+            (ix * CAJA.tamano[0]) / 2 - posicion[0],
+            (iy * CAJA.tamano[1]) / 2 - posicion[1],
+            (iz * CAJA.tamano[2]) / 2 - posicion[2],
+          ]
+          const profundidad = producto(relativa, adelante)
+          expect(profundidad).toBeGreaterThan(0)
+          expect(Math.abs(producto(relativa, derecha)) / profundidad).toBeLessThanOrEqual(
+            tanHorizontal + 1e-9,
+          )
+          expect(Math.abs(producto(relativa, arriba)) / profundidad).toBeLessThanOrEqual(
+            tanVertical + 1e-9,
+          )
+        }
+      }
+    }
+  }
+})
+
+test('el encuadre es degenerado sin dirección o sin aspecto', () => {
+  expect(distanciaEncuadre(CAJA, [0, 0, 0], [0, 0, 0], 2)).toBe(0)
+  expect(distanciaEncuadre(CAJA, [0, 0, 0], [1, 0, 0], 0)).toBe(0)
+  expect(distanciaEncuadre(CAJA, [0, 0, 0], [1, 0, 0], 1)).toBeGreaterThan(0)
+})
+
 test('las vistas de conjunto miran al centro de la escena', () => {
   for (const id of ['tres-cuartos', 'frontal', 'lateral', 'trasera'] as const) {
     const { objetivo } = vistaCamara(id, CAJA)
@@ -88,7 +147,10 @@ test('frontal, lateral y trasera miran desde lados distintos', () => {
   const trasera = vistaCamara('trasera', CAJA).posicion
 
   expect(frontal[0]).toBeGreaterThan(30)
-  expect(Math.abs(frontal[2])).toBeLessThan(10)
+  // La vista frontal se abre hacia el vidrio (+Z) para mostrar también el
+  // interior; sigue dominando el eje frontal.
+  expect(frontal[0]).toBeGreaterThan(frontal[2])
+  expect(frontal[2]).toBeGreaterThan(10)
   expect(lateral[2]).toBeGreaterThan(30)
   expect(trasera[0]).toBeLessThan(-30)
 })
