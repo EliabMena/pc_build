@@ -8,13 +8,17 @@
  * ver el interior y el frente, cámara orbital con límites y cámaras
  * predefinidas. En 4.3 cada pieza de la configuración se monta sobre los
  * anclajes del paquete: placa, CPU, GPU, ranuras de RAM, fuente, cooler y
- * almacenamiento. El visor no decide compatibilidad ni consume datos de piezas:
- * solo dibuja lo que el armador le entrega y lo que el modelo expone.
+ * almacenamiento. Los anclajes se resuelven en coordenadas del grupo de montaje
+ * (no en las locales del modelo), así una placa trasladada, girada o escalada
+ * mantiene sus piezas en su sitio. El visor no decide compatibilidad ni consume
+ * datos de piezas: solo dibuja lo que el armador le entrega y lo que el modelo
+ * expone.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { colocarEnAnclaje, puntoDeModeloEnEspacio } from './anclajes'
 import { cargarModelos, type ModeloCargado } from './carga'
 import { firmaPiezas, nombreAnclaRam, type PiezaEnVisor } from './configuracion'
 import { cargarModelo } from './registro'
@@ -176,17 +180,21 @@ function montarEscena(contenedor: HTMLDivElement, cargados: readonly ModeloCarga
   if (gabinete !== undefined) grupo.add(gabinete.modelo)
   if (placa !== undefined) grupo.add(placa.modelo)
 
-  const anclaDe = (nombre: string): readonly [number, number, number] | null => {
-    const encontrada = placa?.modelo.getObjectByName(nombre)
-    return encontrada === undefined ? null : [encontrada.position.x, encontrada.position.y, encontrada.position.z]
-  }
   const anclaFuente = (): readonly [number, number, number] => {
     const anclajes = (gabinete?.modelo.userData as { anchors?: { psu?: number[] } } | undefined)
       ?.anchors
     const psu = anclajes?.psu
-    return psu !== undefined && psu.length === 3
-      ? [psu[0] ?? 0, psu[1] ?? 0, psu[2] ?? 0]
-      : ANCLAJES_POR_DEFECTO.psu
+    const punto =
+      psu !== undefined && psu.length === 3
+        ? puntoDeModeloEnEspacio(
+            gabinete?.modelo,
+            [psu[0] ?? 0, psu[1] ?? 0, psu[2] ?? 0],
+            grupo,
+          )
+        : null
+    return punto === null
+      ? ANCLAJES_POR_DEFECTO.psu
+      : [punto.x, punto.y, punto.z]
   }
 
   for (const cargado of cargados) {
@@ -197,23 +205,36 @@ function montarEscena(contenedor: HTMLDivElement, cargados: readonly ModeloCarga
     const modelo = cargado.modelo
     switch (anclaje.tipo) {
       case 'cpu': {
-        const base = anclaDe('anchor_cpu') ?? ANCLAJES_POR_DEFECTO.cpu
-        modelo.position.set(
-          base[0],
-          base[1],
-          base[2] + (cargado.pieza.categoria === 'cooler' ? 0.4 : 0),
-        )
+        const esCooler = cargado.pieza.categoria === 'cooler'
+        const desplazamiento: readonly [number, number, number] = [0, 0, esCooler ? 0.4 : 0]
+        if (!colocarEnAnclaje(modelo, placa?.modelo, 'anchor_cpu', grupo, desplazamiento)) {
+          const base = ANCLAJES_POR_DEFECTO.cpu
+          modelo.position.set(base[0], base[1], base[2] + (esCooler ? 0.4 : 0))
+        }
         break
       }
       case 'gpu': {
-        const base = anclaDe('anchor_gpu') ?? ANCLAJES_POR_DEFECTO.gpu
-        modelo.position.set(base[0], base[1], base[2] - 0.55)
+        if (!colocarEnAnclaje(modelo, placa?.modelo, 'anchor_gpu', grupo, [0, 0, -0.55])) {
+          const base = ANCLAJES_POR_DEFECTO.gpu
+          modelo.position.set(base[0], base[1], base[2] - 0.55)
+        }
         break
       }
       case 'ram': {
-        const base = anclaDe(nombreAnclaRam(anclaje.ranura)) ?? ANCLAJES_POR_DEFECTO.ram(anclaje.ranura)
-        modelo.quaternion.copy(BASE_RAM)
-        modelo.position.set(base[0], base[1], base[2] - 0.62)
+        const nombre = nombreAnclaRam(anclaje.ranura)
+        const colocado = colocarEnAnclaje(
+          modelo,
+          placa?.modelo,
+          nombre,
+          grupo,
+          [0, 0, -0.62],
+          BASE_RAM,
+        )
+        if (!colocado) {
+          const base = ANCLAJES_POR_DEFECTO.ram(anclaje.ranura)
+          modelo.quaternion.copy(BASE_RAM)
+          modelo.position.set(base[0], base[1], base[2] - 0.62)
+        }
         break
       }
       case 'fuente': {
