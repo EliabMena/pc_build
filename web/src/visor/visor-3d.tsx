@@ -18,9 +18,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { colocarEnAnclaje, puntoDeModeloEnEspacio } from './anclajes'
 import { cargarModelos, type ModeloCargado } from './carga'
-import { firmaPiezas, nombreAnclaRam, type PiezaEnVisor } from './configuracion'
+import { firmaPiezas, type PiezaEnVisor } from './configuracion'
+import { montarPiezas } from './montaje'
 import { cargarModelo } from './registro'
 import {
   ANGULO_VERTICAL,
@@ -49,49 +49,6 @@ interface EscenaMontada {
   aplicarVista: (id: VistaCamaraId) => void
   desmontar: () => void
 }
-
-/**
- * Anclajes de respaldo, en coordenadas del gabinete. Se usan solo si falta la
- * placa madre o el paquete no expone el anclaje; así ninguna pieza elegida
- * queda fuera de la escena. Son posiciones de montaje, no datos de piezas.
- */
-const ANCLAJES_POR_DEFECTO = {
-  cpu: [-1.5, 8.5, 0.42] as const,
-  gpu: [-2.6, 8.9, 0.735] as const,
-  ram: (ranura: number): readonly [number, number, number] => [4.3 + ranura * 1.2, 8.5, 0.365],
-  psu: [-4.75, -19.8, 7.9] as const,
-}
-
-/** Cara superior de la placa, donde se apoyan las tarjetas M.2. */
-const SUPERFICIE_PLACA = 0.09
-
-/** Techo de la cubierta de la fuente, donde apoyan las unidades de 2.5"/3.5". */
-const SUPERFICIE_BAHIA = -15.4
-
-/** Posiciones de las ranuras M.2 sobre la placa (x, y). */
-const RANURAS_M2: readonly (readonly [number, number])[] = [
-  [-0.3, -3.2],
-  [-0.3, 2.9],
-  [-0.3, -9.0],
-  [-0.3, -13.0],
-]
-
-/** Posiciones de las bahías de 2.5"/3.5" sobre la cubierta de la fuente (x, z). */
-const BAHIAS_SATA: readonly (readonly [number, number])[] = [
-  [21.5, 6.5],
-  [13.5, 6.5],
-  [21.5, 14.0],
-  [13.5, 14.0],
-]
-
-/** Giro de los módulos de RAM: largo en Y, altura en Z, grosor en X. */
-const BASE_RAM = new THREE.Quaternion().setFromRotationMatrix(
-  new THREE.Matrix4().makeBasis(
-    new THREE.Vector3(0, 1, 0),
-    new THREE.Vector3(0, 0, 1),
-    new THREE.Vector3(1, 0, 0),
-  ),
-)
 
 export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
@@ -175,92 +132,7 @@ function montarEscena(contenedor: HTMLDivElement, cargados: readonly ModeloCarga
   escena.background = new THREE.Color(0x0e1117)
 
   const grupo = new THREE.Group()
-  const gabinete = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'gabinete')
-  const placa = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'placa')
-  if (gabinete !== undefined) grupo.add(gabinete.modelo)
-  if (placa !== undefined) grupo.add(placa.modelo)
-
-  const anclaFuente = (): readonly [number, number, number] => {
-    const anclajes = (gabinete?.modelo.userData as { anchors?: { psu?: number[] } } | undefined)
-      ?.anchors
-    const psu = anclajes?.psu
-    const punto =
-      psu !== undefined && psu.length === 3
-        ? puntoDeModeloEnEspacio(
-            gabinete?.modelo,
-            [psu[0] ?? 0, psu[1] ?? 0, psu[2] ?? 0],
-            grupo,
-          )
-        : null
-    return punto === null
-      ? ANCLAJES_POR_DEFECTO.psu
-      : [punto.x, punto.y, punto.z]
-  }
-
-  for (const cargado of cargados) {
-    if (cargado.pieza.anclaje.tipo === 'gabinete' || cargado.pieza.anclaje.tipo === 'placa') {
-      continue
-    }
-    const anclaje = cargado.pieza.anclaje
-    const modelo = cargado.modelo
-    switch (anclaje.tipo) {
-      case 'cpu': {
-        const esCooler = cargado.pieza.categoria === 'cooler'
-        const desplazamiento: readonly [number, number, number] = [0, 0, esCooler ? 0.4 : 0]
-        if (!colocarEnAnclaje(modelo, placa?.modelo, 'anchor_cpu', grupo, desplazamiento)) {
-          const base = ANCLAJES_POR_DEFECTO.cpu
-          modelo.position.set(base[0], base[1], base[2] + (esCooler ? 0.4 : 0))
-        }
-        break
-      }
-      case 'gpu': {
-        if (!colocarEnAnclaje(modelo, placa?.modelo, 'anchor_gpu', grupo, [0, 0, -0.55])) {
-          const base = ANCLAJES_POR_DEFECTO.gpu
-          modelo.position.set(base[0], base[1], base[2] - 0.55)
-        }
-        break
-      }
-      case 'ram': {
-        const nombre = nombreAnclaRam(anclaje.ranura)
-        const colocado = colocarEnAnclaje(
-          modelo,
-          placa?.modelo,
-          nombre,
-          grupo,
-          [0, 0, -0.62],
-          BASE_RAM,
-        )
-        if (!colocado) {
-          const base = ANCLAJES_POR_DEFECTO.ram(anclaje.ranura)
-          modelo.quaternion.copy(BASE_RAM)
-          modelo.position.set(base[0], base[1], base[2] - 0.62)
-        }
-        break
-      }
-      case 'fuente': {
-        const base = anclaFuente()
-        modelo.position.set(base[0], base[1], base[2])
-        break
-      }
-      case 'm2': {
-        const [x, y] = RANURAS_M2[anclaje.indice % RANURAS_M2.length] ?? RANURAS_M2[0]!
-        const alto = Math.floor(anclaje.indice / RANURAS_M2.length)
-        modelo.updateMatrixWorld(true)
-        const caja = new THREE.Box3().setFromObject(modelo)
-        modelo.position.set(x, y, SUPERFICIE_PLACA - caja.min.z + alto * 0.4)
-        break
-      }
-      case 'sata': {
-        const [x, z] = BAHIAS_SATA[anclaje.indice % BAHIAS_SATA.length] ?? BAHIAS_SATA[0]!
-        const alto = Math.floor(anclaje.indice / BAHIAS_SATA.length)
-        modelo.updateMatrixWorld(true)
-        const caja = new THREE.Box3().setFromObject(modelo)
-        modelo.position.set(x, SUPERFICIE_BAHIA - caja.min.y + alto * 1.4, z)
-        break
-      }
-    }
-    grupo.add(modelo)
-  }
+  montarPiezas(cargados, grupo)
 
   const caja = centrarEnOrigen(grupo)
   escena.add(grupo)
