@@ -17,6 +17,7 @@ import {
   type Suggestion,
   type ValueComparisonReport,
   type ValueReport,
+  type VeredictoRevalidacion,
 } from '../lib/costo-beneficio'
 import { nombreCategoria } from '../lib/categories'
 import { etiquetaConfianza, NOTA_ESTIMACION, textoRangoFps } from '../lib/fps'
@@ -390,5 +391,89 @@ export function SugerenciasValor({
         </ul>
       )}
     </section>
+  )
+}
+
+interface PanelRevalidacionProps {
+  mensaje: string
+  veredicto: VeredictoRevalidacion
+  puedeDeshacer: boolean
+  alDeshacer: () => void
+  alReintentar?: () => void
+}
+
+/**
+ * Estado de la revalidación posterior a una sugerencia.
+ *
+ * Solo afirma «revalidada» cuando la consulta vigente confirmó la
+ * compatibilidad; mientras carga o si falla lo dice sin inventar un veredicto.
+ */
+export function PanelRevalidacion({
+  mensaje,
+  veredicto,
+  puedeDeshacer,
+  alDeshacer,
+  alReintentar,
+}: PanelRevalidacionProps) {
+  const confirmada = veredicto.tipo === 'confirmada'
+  const compatible =
+    confirmada &&
+    (veredicto.compatibilidad === 'compatible' ||
+      veredicto.compatibilidad === 'compatible_con_advertencias')
+  const fallo =
+    veredicto.tipo === 'error' ||
+    (confirmada && veredicto.compatibilidad === 'incompatible')
+
+  const clasePanel = fallo
+    ? 'border-error bg-error-container text-on-error-container'
+    : compatible
+      ? 'border-success bg-success-container text-on-success-container'
+      : confirmada
+        ? 'border-warning bg-warning-container text-on-warning-container'
+        : 'border-outline-variant bg-surface-container-low'
+
+  return (
+    <div
+      role={fallo ? 'alert' : 'status'}
+      aria-live="polite"
+      className={`flex flex-col gap-gutter-sm rounded-xl border p-gutter-md ${clasePanel}`}
+    >
+      <p className="flex items-start gap-gutter-sm text-body-sm">
+        <Icono
+          nombre={fallo ? 'error' : compatible ? 'check' : 'info'}
+          className="mt-gutter-xs size-4 shrink-0"
+        />
+        <span>Sugerencia aplicada: {mensaje}</span>
+      </p>
+
+      {veredicto.tipo === 'pendiente' ? (
+        <p className="text-body-sm">Revalidando la compatibilidad con la API…</p>
+      ) : veredicto.tipo === 'error' ? (
+        <p className="text-body-sm">
+          No se pudo revalidar la compatibilidad. La sugerencia se aplicó, pero la API no
+          confirmó el resultado. Reintenta o deshaz el cambio.
+        </p>
+      ) : (
+        <p className="text-body-sm">
+          Compatibilidad revalidada: {etiquetaEstado(veredicto.compatibilidad)}.{' '}
+          {compatible
+            ? 'La configuración sigue siendo compatible.'
+            : 'Deshaz el cambio si la configuración no te sirve.'}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-gutter-sm">
+        {veredicto.tipo === 'error' && alReintentar !== undefined ? (
+          <button type="button" className={claseBotonSecundario} onClick={alReintentar}>
+            Reintentar
+          </button>
+        ) : null}
+        {puedeDeshacer ? (
+          <button type="button" className={claseBotonSecundario} onClick={alDeshacer}>
+            Deshacer cambio
+          </button>
+        ) : null}
+      </div>
+    </div>
   )
 }

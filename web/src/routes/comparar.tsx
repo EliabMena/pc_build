@@ -1,20 +1,20 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useComparacionValor, useConfiguraciones } from '../api/queries'
-import type { components } from '../api/schema'
 import { PanelError } from '../components/data-state'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
-import { SugerenciasValor, TablaComparativa } from '../components/value-comparison'
+import { SugerenciasValor, PanelRevalidacion, TablaComparativa } from '../components/value-comparison'
 import {
   claseBotonPrimario,
   claseBotonSecundario,
   claseTarjeta,
 } from '../components/ui'
-import { etiquetaEstado } from '../lib/compatibilidad'
 import {
   aplicarSugerencia,
   construirSolicitudValor,
+  evaluarRevalidacion,
+  firmaComponentes,
   type Suggestion,
   type ValueConfigurationInput,
 } from '../lib/costo-beneficio'
@@ -60,6 +60,7 @@ export const Route = createFileRoute('/comparar')({
 interface SugerenciaAplicada {
   indice: number
   mensaje: string
+  firma: string
 }
 
 function Comparar() {
@@ -137,18 +138,21 @@ function Comparar() {
   }
 
   function aplicar(indice: number, sugerencia: Suggestion) {
-    setAnterior(copias)
-    setCopias((actuales) =>
-      actuales.map((configuracion, posicion) =>
-        posicion === indice
-          ? {
-              ...configuracion,
-              components: aplicarSugerencia(configuracion.components ?? [], sugerencia),
-            }
-          : configuracion,
-      ),
+    const siguientes = copias.map((configuracion, posicion) =>
+      posicion === indice
+        ? {
+            ...configuracion,
+            components: aplicarSugerencia(configuracion.components ?? [], sugerencia),
+          }
+        : configuracion,
     )
-    setAplicada({ indice, mensaje: sugerencia.message })
+    setAnterior(copias)
+    setCopias(siguientes)
+    setAplicada({
+      indice,
+      mensaje: sugerencia.message,
+      firma: firmaComponentes(siguientes),
+    })
   }
 
   function deshacer() {
@@ -160,9 +164,18 @@ function Comparar() {
     setAplicada(null)
   }
 
-  const estadoRevalidado =
-    aplicada === null ? undefined : consulta.data?.configurations[aplicada.indice]?.compatibility
-  const revalidacionEnCurso = aplicada !== null && consulta.isFetching
+  const veredictoRevalidacion =
+    aplicada === null
+      ? null
+      : evaluarRevalidacion({
+          firmaAplicada: aplicada.firma,
+          firmaActual: firmaComponentes(copias),
+          cargando: consulta.isFetching,
+          error: consulta.isError,
+          exitoso: consulta.isSuccess,
+          placeholder: consulta.isPlaceholderData,
+          compatibilidad: consulta.data?.configurations[aplicada.indice]?.compatibility,
+        })
 
   return (
     <div>
@@ -217,10 +230,11 @@ function Comparar() {
             </p>
 
             <form onSubmit={agregar} className="mt-gutter-sm flex flex-col gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
-                Juego
+              <div className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
+                <label htmlFor="juego-comparacion">Juego</label>
                 <div className="flex gap-gutter-xs">
                   <input
+                    id="juego-comparacion"
                     value={textoJuego}
                     onChange={(evento) => setTextoJuego(evento.target.value)}
                     placeholder="Juego del catálogo"
@@ -234,7 +248,7 @@ function Comparar() {
                     Agregar
                   </button>
                 </div>
-              </label>
+              </div>
             </form>
 
             {juegos.length > 0 ? (
@@ -291,13 +305,13 @@ function Comparar() {
             </div>
           </section>
 
-          {aplicada !== null ? (
+          {aplicada !== null && veredictoRevalidacion !== null ? (
             <PanelRevalidacion
-              aplicada={aplicada}
-              revalidando={revalidacionEnCurso}
-              estado={estadoRevalidado}
+              mensaje={aplicada.mensaje}
+              veredicto={veredictoRevalidacion}
               puedeDeshacer={anterior !== null}
               alDeshacer={deshacer}
+              alReintentar={() => void consulta.refetch()}
             />
           ) : null}
 
@@ -406,54 +420,6 @@ function EstadoCarga({ mensaje }: { mensaje: string }) {
         className="size-5 animate-spin rounded-full border-2 border-outline-variant border-t-primary"
       />
       <span>{mensaje}</span>
-    </div>
-  )
-}
-
-function PanelRevalidacion({
-  aplicada,
-  revalidando,
-  estado,
-  puedeDeshacer,
-  alDeshacer,
-}: {
-  aplicada: SugerenciaAplicada
-  revalidando: boolean
-  estado: components['schemas']['OverallStatus'] | undefined
-  puedeDeshacer: boolean
-  alDeshacer: () => void
-}) {
-  const confirmada = estado === 'compatible' || estado === 'compatible_con_advertencias'
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={`flex flex-col gap-gutter-sm rounded-xl border p-gutter-md ${
-        revalidando || estado === undefined
-          ? 'border-outline-variant bg-surface-container-low'
-          : confirmada
-            ? 'border-success bg-success-container text-on-success-container'
-            : 'border-warning bg-warning-container text-on-warning-container'
-      }`}
-    >
-      <p className="flex items-start gap-gutter-sm text-body-sm">
-        <Icono nombre={confirmada ? 'check' : 'info'} className="mt-gutter-xs size-4 shrink-0" />
-        <span>Sugerencia aplicada: {aplicada.mensaje}</span>
-      </p>
-      <p className="text-body-sm">
-        {revalidando
-          ? 'Revalidando la compatibilidad con la API…'
-          : estado === undefined
-            ? 'Preparando la revalidación…'
-            : confirmada
-              ? `Compatibilidad revalidada: ${etiquetaEstado(estado)}. La configuración sigue siendo compatible.`
-              : `Atención: la compatibilidad revalidada es ${etiquetaEstado(estado)}. Deshaz el cambio si la configuración no te sirve.`}
-      </p>
-      {puedeDeshacer ? (
-        <button type="button" className={claseBotonSecundario} onClick={alDeshacer}>
-          Deshacer cambio
-        </button>
-      ) : null}
     </div>
   )
 }

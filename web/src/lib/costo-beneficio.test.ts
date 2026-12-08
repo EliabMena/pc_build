@@ -4,6 +4,8 @@ import {
   aplicarSugerencia,
   construirSolicitudValor,
   etiquetaEstadoPrecio,
+  evaluarRevalidacion,
+  firmaComponentes,
   formatearPrecioPorFps,
   formatearPrecioPorPunto,
   hayDiferencia,
@@ -139,5 +141,62 @@ describe('aplicar una sugerencia', () => {
     const resultado = aplicarSugerencia([], sugerencia())
 
     expect(resultado).toEqual([{ category: 'cpu', component_id: 11, quantity: 1 }])
+  })
+})
+
+describe('firma de las piezas comparadas', () => {
+  test('distingue configuraciones y piezas en orden', () => {
+    expect(
+      firmaComponentes([
+        configuracion,
+        {
+          label: 'Otra',
+          components: [{ category: 'cpu', component_id: 11, quantity: 1 }],
+        },
+      ]),
+    ).toBe('cpu:10:1,gpu:20:1||cpu:11:1')
+  })
+})
+
+describe('revalidación de la compatibilidad', () => {
+  const base = {
+    firmaAplicada: 'cpu:10:1',
+    firmaActual: 'cpu:10:1',
+    cargando: false,
+    error: false,
+    exitoso: true,
+    placeholder: false,
+    compatibilidad: 'compatible' as const,
+  }
+
+  test('no confirma con datos placeholder de la petición anterior', () => {
+    expect(evaluarRevalidacion({ ...base, placeholder: true })).toEqual({ tipo: 'pendiente' })
+  })
+
+  test('confirma solo cuando la respuesta vigente coincide con la solicitud aplicada', () => {
+    expect(evaluarRevalidacion(base)).toEqual({
+      tipo: 'confirmada',
+      compatibilidad: 'compatible',
+    })
+  })
+
+  test('una firma distinta sigue pendiente', () => {
+    expect(evaluarRevalidacion({ ...base, firmaActual: 'gpu:20:1' })).toEqual({
+      tipo: 'pendiente',
+    })
+  })
+
+  test('mientras carga no confirma aunque haya datos previos', () => {
+    expect(evaluarRevalidacion({ ...base, cargando: true })).toEqual({ tipo: 'pendiente' })
+  })
+
+  test('un error de la API se informa como error, no como revalidada', () => {
+    expect(evaluarRevalidacion({ ...base, error: true })).toEqual({ tipo: 'error' })
+  })
+
+  test('sin compatibilidad vigente no confirma', () => {
+    expect(evaluarRevalidacion({ ...base, compatibilidad: undefined })).toEqual({
+      tipo: 'pendiente',
+    })
   })
 })

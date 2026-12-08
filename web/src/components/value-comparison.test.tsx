@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { components } from '../api/schema'
-import { SugerenciasValor, TablaComparativa } from './value-comparison'
+import { SugerenciasValor, PanelRevalidacion, TablaComparativa } from './value-comparison'
 
 type ValueComparisonReport = components['schemas']['ValueComparisonReport']
 type ValueReport = components['schemas']['ValueReport']
@@ -219,4 +219,51 @@ test('sin sugerencias lo dice sin inventar alternativas', () => {
 
   expect(html).toContain('No hay sugerencias compatibles')
   expect(html).not.toContain('Aplicar sugerencia</button>')
+})
+
+test('el panel no dice revalidada mientras la API no confirma', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelRevalidacion, {
+      mensaje: 'Sugerencia aplicada de prueba.',
+      veredicto: { tipo: 'pendiente' },
+      puedeDeshacer: true,
+      alDeshacer: () => undefined,
+    }),
+  )
+
+  expect(html).toContain('Revalidando la compatibilidad con la API…')
+  expect(html).not.toContain('Compatibilidad revalidada')
+  expect(html).toContain('Deshacer cambio')
+})
+
+test('el panel informa el fallo sin afirmar compatibilidad', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelRevalidacion, {
+      mensaje: 'Sugerencia aplicada de prueba.',
+      veredicto: { tipo: 'error' },
+      puedeDeshacer: true,
+      alDeshacer: () => undefined,
+      alReintentar: () => undefined,
+    }),
+  )
+
+  expect(html).toContain('No se pudo revalidar la compatibilidad')
+  expect(html).toContain('role="alert"')
+  expect(html).toContain('Reintentar')
+  expect(html).not.toContain('Compatibilidad revalidada')
+})
+
+test('el panel confirma la compatibilidad solo con la respuesta vigente', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelRevalidacion, {
+      mensaje: 'Sugerencia aplicada de prueba.',
+      veredicto: { tipo: 'confirmada', compatibilidad: 'compatible' },
+      puedeDeshacer: true,
+      alDeshacer: () => undefined,
+    }),
+  )
+
+  expect(html).toContain('Compatibilidad revalidada: Compatible')
+  expect(html).toContain('La configuración sigue siendo compatible.')
+  expect(html).toContain('role="status"')
 })

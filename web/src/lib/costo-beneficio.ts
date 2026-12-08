@@ -16,6 +16,7 @@ export type GameValue = components['schemas']['GameValue']
 export type Suggestion = components['schemas']['Suggestion']
 export type PriceStatus = components['schemas']['PriceStatus']
 export type ComponentLineInput = components['schemas']['ComponentLineInput']
+export type OverallStatus = components['schemas']['OverallStatus']
 
 /** Entrada de la vista de comparación. */
 export interface ParametrosComparacion {
@@ -125,4 +126,63 @@ export function aplicarSugerencia(
       ? { ...linea, component_id: sugerencia.alternative.component_id }
       : { ...linea },
   )
+}
+
+/** Firma estable de las piezas de la comparación, en su orden. */
+export function firmaComponentes(
+  configuraciones: readonly ValueConfigurationInput[],
+): string {
+  return configuraciones
+    .map((configuracion) =>
+      (configuracion.components ?? [])
+        .map((linea) => `${linea.category}:${linea.component_id}:${linea.quantity}`)
+        .join(','),
+    )
+    .join('||')
+}
+
+/** Resultado de revalidar una sugerencia aplicada. */
+export type VeredictoRevalidacion =
+  | { tipo: 'pendiente' }
+  | { tipo: 'error' }
+  | { tipo: 'confirmada'; compatibilidad: OverallStatus }
+
+/** Datos de la consulta necesarios para decidir si la revalidación terminó. */
+export interface EntradaRevalidacion {
+  firmaAplicada: string
+  firmaActual: string
+  cargando: boolean
+  error: boolean
+  exitoso: boolean
+  placeholder: boolean
+  compatibilidad: OverallStatus | undefined
+}
+
+/**
+ * Solo confirma la compatibilidad con una respuesta vigente.
+ *
+ * Mientras la consulta muestra datos de una petición anterior (placeholder),
+ * sigue cargando o falla, no se afirma que la API haya revalidado el cambio.
+ */
+export function evaluarRevalidacion({
+  firmaAplicada,
+  firmaActual,
+  cargando,
+  error,
+  exitoso,
+  placeholder,
+  compatibilidad,
+}: EntradaRevalidacion): VeredictoRevalidacion {
+  if (cargando) {
+    return { tipo: 'pendiente' }
+  }
+  if (error) {
+    return { tipo: 'error' }
+  }
+  const vigente =
+    exitoso &&
+    !placeholder &&
+    firmaActual === firmaAplicada &&
+    compatibilidad !== undefined
+  return vigente ? { tipo: 'confirmada', compatibilidad } : { tipo: 'pendiente' }
 }
