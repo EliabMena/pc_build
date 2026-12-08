@@ -2,37 +2,38 @@
  * Entrada del visor 3D (spec 4.1).
  *
  * El servidor solo muestra un estado de preparación: `three` y los modelos se
- * cargan en el navegador cuando el usuario abre la vista. Sin WebGL, si el
- * módulo no carga o si el renderizador falla al iniciar, se muestra la lista
- * 2D con las piezas.
+ * cargan en el navegador cuando el usuario abre la vista. El visor es siempre
+ * 3D; sin WebGL o si el renderizador falla, se informa «Visor 3D no disponible»
+ * y no se dibuja una vista alternativa ni se simula compatibilidad.
  */
 import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { ClaveModelo } from './registro'
+import type { Categoria } from '../lib/categories'
+import { resolverClave, type ClaveModelo } from './registro'
 import { puedeMostrar3d } from './soporte'
-import { Vista2D, type PiezaLista } from './vista-2d'
 
 const Visor3D = lazy(() => import('./visor-3d'))
 
 interface VisorProps {
-  clave: ClaveModelo
-  piezas: readonly PiezaLista[]
+  /** `model_key` de la pieza; si no existe en el paquete se usa el genérico. */
+  clave: string
+  categoria: Categoria
 }
 
 /** Vista que corresponde mostrar según el soporte y el inicio del visor. */
-export type VistaVisor = 'preparando' | '2d' | '3d'
+export type VistaVisor = 'preparando' | 'no-disponible' | '3d'
 
-/** Un fallo al iniciar el renderizador también cae a la alternativa 2D. */
+/** Sin WebGL o con fallo del renderizador, el visor no se muestra. */
 export function elegirVista(soporte: boolean | null, fallo3d: boolean): VistaVisor {
   if (soporte === null) {
     return 'preparando'
   }
   if (!soporte || fallo3d) {
-    return '2d'
+    return 'no-disponible'
   }
   return '3d'
 }
 
-export function Visor({ clave, piezas }: VisorProps) {
+export function Visor({ clave, categoria }: VisorProps) {
   const [soporte, setSoporte] = useState<boolean | null>(null)
   const [fallo3d, setFallo3d] = useState(false)
 
@@ -44,8 +45,7 @@ export function Visor({ clave, piezas }: VisorProps) {
 
   return (
     <ContenidoVisor
-      clave={clave}
-      piezas={piezas}
+      clave={resolverClave(clave, categoria)}
       soporte={soporte}
       fallo3d={fallo3d}
       alFallar3d={alFallar3d}
@@ -53,14 +53,15 @@ export function Visor({ clave, piezas }: VisorProps) {
   )
 }
 
-interface ContenidoVisorProps extends VisorProps {
+interface ContenidoVisorProps {
+  clave: ClaveModelo
   soporte: boolean | null
   fallo3d: boolean
   alFallar3d: () => void
 }
 
-/** Renderiza la vista elegida; separado para probar cada estado sin navegador. */
-export function ContenidoVisor({ clave, piezas, soporte, fallo3d, alFallar3d }: ContenidoVisorProps) {
+/** Renderiza el estado elegido; separado para probar cada caso sin navegador. */
+export function ContenidoVisor({ clave, soporte, fallo3d, alFallar3d }: ContenidoVisorProps) {
   const vista = elegirVista(soporte, fallo3d)
 
   if (vista === 'preparando') {
@@ -71,12 +72,12 @@ export function ContenidoVisor({ clave, piezas, soporte, fallo3d, alFallar3d }: 
     )
   }
 
-  if (vista === '2d') {
-    return <Vista2D piezas={piezas} />
+  if (vista === 'no-disponible') {
+    return <AvisoSinVisor />
   }
 
   return (
-    <LimiteVisor fallback={<Vista2D piezas={piezas} />}>
+    <LimiteVisor fallback={<AvisoSinVisor />}>
       <Suspense
         fallback={
           <p role="status" className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
@@ -90,7 +91,22 @@ export function ContenidoVisor({ clave, piezas, soporte, fallo3d, alFallar3d }: 
   )
 }
 
-/** Si el módulo 3D falla al cargar, conserva la alternativa 2D. */
+/** Mensaje único cuando el navegador no puede mostrar el visor 3D. */
+export function AvisoSinVisor() {
+  return (
+    <div
+      role="alert"
+      className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md"
+    >
+      <p className="text-title-md text-on-surface">Visor 3D no disponible</p>
+      <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
+        Tu navegador no puede mostrar el visor 3D. El resto de la aplicación funciona igual.
+      </p>
+    </div>
+  )
+}
+
+/** Si el módulo 3D falla al cargar, muestra el mismo aviso, sin vista alternativa. */
 class LimiteVisor extends Component<{ children: ReactNode; fallback: ReactNode }, { fallo: boolean }> {
   state = { fallo: false }
 

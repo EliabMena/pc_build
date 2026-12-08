@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { MODELOS_3D, cargarModelo, esClaveModelo } from './registro'
+import { MODELOS_3D, cargarModelo, esClaveModelo, resolverClave } from './registro'
+import type { Categoria } from '../lib/categories'
 
 const documentoOriginal = globalThis.document
 
@@ -46,6 +47,34 @@ test('el registro publica las 29 claves del paquete sin duplicados', () => {
 test('esClaveModelo distingue claves del paquete de valores ajenos', () => {
   expect(esClaveModelo('gpu_nvidia')).toBe(true)
   expect(esClaveModelo('no_existe')).toBe(false)
+})
+
+test('resolverClave conserva la clave válida de la pieza', () => {
+  expect(resolverClave('gpu_amd', 'gpu')).toBe('gpu_amd')
+  expect(resolverClave('mobo_nzxt', 'motherboard')).toBe('mobo_nzxt')
+})
+
+test('resolverClave cae al genérico de la categoría si falta la clave o no existe', () => {
+  expect(resolverClave('no_existe', 'gpu')).toBe('gpu_generic')
+  expect(resolverClave(null, 'storage')).toBe('storage_generic')
+  expect(resolverClave(undefined, 'case')).toBe('case_midtower')
+  expect(resolverClave('', 'psu')).toBe('psu_generic')
+})
+
+test('cada categoría del catálogo tiene un modelo genérico registrado', () => {
+  const categorias: Categoria[] = [
+    'cpu',
+    'motherboard',
+    'memory',
+    'gpu',
+    'case',
+    'psu',
+    'cooler',
+    'storage',
+  ]
+  for (const categoria of categorias) {
+    expect(esClaveModelo(resolverClave(null, categoria))).toBe(true)
+  }
 })
 
 test(

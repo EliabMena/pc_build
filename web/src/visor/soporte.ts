@@ -2,7 +2,7 @@
  * Detección de soporte 3D en el navegador (spec 4.1).
  *
  * No confirma capacidades gráficas avanzadas: solo que exista un contexto
- * WebGL. Sin él la interfaz muestra la vista 2D y el resto sigue igual.
+ * WebGL. Sin él el visor muestra «Visor 3D no disponible» y el resto sigue igual.
  */
 export function puedeMostrar3d(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') {

@@ -25,7 +25,7 @@ test('con un contexto WebGL disponible el soporte 3D es verdadero', () => {
   entornoNavegador(undefined)
 })
 
-test('si crear el lienzo falla, cae a la vista 2D', () => {
+test('si crear el lienzo falla, no hay soporte 3D', () => {
   entornoNavegador({
     createElement: () => {
       throw new Error('sin lienzo')

@@ -10,7 +10,7 @@ import { cargarModelo, type ClaveModelo } from './registro'
 
 interface Visor3DProps {
   clave: ClaveModelo
-  /** Avisa al contenedor para mostrar la alternativa 2D. */
+  /** Avisa al contenedor que el visor 3D no está disponible. */
   alFallar: () => void
 }
 

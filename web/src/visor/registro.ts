@@ -95,6 +95,31 @@ export function esClaveModelo(valor: string): valor is ClaveModelo {
   return MODELOS_3D.some((modelo) => modelo.clave === valor)
 }
 
+/** Clave genérica de respaldo por categoría (anexo A y spec 1.7). */
+export const CLAVE_GENERICA: Record<Categoria, ClaveModelo> = {
+  motherboard: 'mobo_generic',
+  cpu: 'cpu_generic',
+  gpu: 'gpu_generic',
+  memory: 'ram_generic',
+  cooler: 'cooler_generic',
+  case: 'case_midtower',
+  psu: 'psu_generic',
+  storage: 'storage_generic',
+}
+
+/**
+ * Resuelve el `model_key` de una pieza.
+ *
+ * Si la clave no existe en el paquete, devuelve el genérico de su categoría:
+ * ninguna pieza queda sin representación en el visor.
+ */
+export function resolverClave(clave: string | null | undefined, categoria: Categoria): ClaveModelo {
+  if (clave !== null && clave !== undefined && esClaveModelo(clave)) {
+    return clave
+  }
+  return CLAVE_GENERICA[categoria]
+}
+
 /** Carga el modelo pedido. Solo se llama desde el navegador. */
 export async function cargarModelo(clave: ClaveModelo): Promise<Object3D> {
   return CARGADORES[clave]()

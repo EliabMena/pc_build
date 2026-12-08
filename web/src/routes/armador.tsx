@@ -269,10 +269,7 @@ function Armador() {
         </div>
         <div id="visor-3d">
           {visorAbierto ? (
-            <Visor
-              clave="case_midtower"
-              piezas={piezas.map((pieza) => ({ nombre: pieza.name, categoria: pieza.category }))}
-            />
+            <Visor clave="case_midtower" categoria="case" />
           ) : (
             <EstadoVacio
               titulo="Vista 3D cerrada"
