@@ -13,6 +13,7 @@ import type { components } from './schema'
 
 type Health = components['schemas']['Health']
 type ComponentPage = components['schemas']['ComponentPage']
+type ComponentDetail = components['schemas']['ComponentDetail']
 type Configuration = components['schemas']['Configuration']
 type DashboardReport = components['schemas']['DashboardReport']
 type Category = components['schemas']['Category']
@@ -21,6 +22,13 @@ type Category = components['schemas']['Category']
 export interface FiltrosCatalogo {
   category: Category
   q?: string
+  brand?: string
+  socket?: string
+  memory_type?: string
+  min_price?: number
+  max_price?: number
+  sort?: 'name' | 'price'
+  order?: 'asc' | 'desc'
   page?: number
   page_size?: number
 }
@@ -99,11 +107,25 @@ export function consultarCatalogo(entrada: FiltrosCatalogo): Promise<ResultadoAp
         query: {
           category: entrada.category,
           q: entrada.q,
+          brand: entrada.brand,
+          socket: entrada.socket,
+          memory_type: entrada.memory_type,
+          min_price: entrada.min_price,
+          max_price: entrada.max_price,
+          sort: entrada.sort,
+          order: entrada.order,
           page: entrada.page,
           page_size: entrada.page_size,
         },
       },
     }),
+  )
+}
+
+/** Detalle de una pieza, con sus especificaciones y datos faltantes. */
+export function consultarComponente(id: number): Promise<ResultadoApi<ComponentDetail>> {
+  return ejecutar((cliente) =>
+    cliente.GET('/components/{id}', { params: { path: { id } } }),
   )
 }
 

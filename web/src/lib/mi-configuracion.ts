@@ -1,0 +1,98 @@
+/**
+ * Piezas que la persona va agregando desde el catálogo (spec 3.2).
+ *
+ * El armador (3.3) leerá esta misma lista. Se guarda en el navegador para que
+ * sobreviva a la recarga; ningún dato personal sale del equipo.
+ */
+import type { components } from '../api/schema'
+import { esCategoria, type Categoria } from './categories'
+
+type ComponentSummary = components['schemas']['ComponentSummary']
+
+/** Pieza elegida dentro de la configuración en curso. */
+export interface PiezaElegida {
+  id: number
+  category: Categoria
+  brand: string
+  name: string
+  reference_price: number | null
+  quantity: number
+}
+
+/** Parte del almacenamiento del navegador que usa este módulo. */
+export interface Almacen {
+  getItem(clave: string): string | null
+  setItem(clave: string, valor: string): void
+}
+
+export const CLAVE_MI_CONFIGURACION = 'pc-builder:mi-configuracion'
+
+function esPiezaElegida(valor: unknown): valor is PiezaElegida {
+  if (typeof valor !== 'object' || valor === null) {
+    return false
+  }
+  const pieza = valor as Record<string, unknown>
+  return (
+    typeof pieza['id'] === 'number' &&
+    Number.isInteger(pieza['id']) &&
+    pieza['id'] >= 1 &&
+    esCategoria(pieza['category']) &&
+    typeof pieza['brand'] === 'string' &&
+    typeof pieza['name'] === 'string' &&
+    typeof pieza['quantity'] === 'number' &&
+    Number.isInteger(pieza['quantity']) &&
+    pieza['quantity'] >= 1 &&
+    (pieza['reference_price'] === null ||
+      typeof pieza['reference_price'] === 'undefined' ||
+      (typeof pieza['reference_price'] === 'number' &&
+        Number.isFinite(pieza['reference_price'])))
+  )
+}
+
+/** Lista guardada; los datos dañados se descartan en silencio. */
+export function leerPiezas(almacen: Almacen): PiezaElegida[] {
+  try {
+    const crudo = almacen.getItem(CLAVE_MI_CONFIGURACION)
+    if (crudo === null) {
+      return []
+    }
+    const datos: unknown = JSON.parse(crudo)
+    if (!Array.isArray(datos)) {
+      return []
+    }
+    return datos.filter(esPiezaElegida).map((pieza) => ({
+      ...pieza,
+      reference_price: typeof pieza.reference_price === 'number' ? pieza.reference_price : null,
+    }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Agrega una pieza y devuelve la lista actualizada.
+ *
+ * Una pieza por categoría: elegir otra del mismo tipo reemplaza la anterior.
+ */
+export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaElegida[] {
+  const elegida: PiezaElegida = {
+    id: pieza.id,
+    category: pieza.category,
+    brand: pieza.brand,
+    name: pieza.name,
+    reference_price: pieza.reference_price ?? null,
+    quantity: 1,
+  }
+  const piezas = leerPiezas(almacen).filter(
+    (existente) => existente.category !== pieza.category,
+  )
+  piezas.push(elegida)
+
+  try {
+    almacen.setItem(CLAVE_MI_CONFIGURACION, JSON.stringify(piezas))
+  } catch {
+    // Sin espacio o almacenamiento bloqueado: la pieza igual queda en memoria.
+  }
+
+  return piezas
+}

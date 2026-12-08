@@ -12,6 +12,7 @@ export type IconoNombre =
   | 'sun'
   | 'moon'
   | 'search'
+  | 'close'
   | 'error'
   | 'info'
   | 'arrowRight'
@@ -126,6 +127,8 @@ function trazos(nombre: IconoNombre) {
           <path d="m20 20-3.5-3.5" />
         </>
       )
+    case 'close':
+      return <path d="M6 6l12 12M18 6 6 18" />
     case 'error':
       return (
         <>
