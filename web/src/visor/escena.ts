@@ -89,7 +89,10 @@ export function margenCamara(caja: CajaEscena): number {
  * Distancia mínima para que la cámara quede fuera de la caja ampliada por
  * `margen`, medida desde `objetivo` en la dirección dada. Recorre los tres ejes
  * y se queda con la salida más restrictiva: así ninguna dirección atraviesa
- * caras ni esquinas. Devuelve 0 si la dirección es degenerada.
+ * caras ni esquinas. Es la distancia exacta al borde, sin holgura extra; la
+ * separación para quedar estrictamente fuera la añade `separacionCamara`.
+ * Devuelve 0 si la dirección es degenerada o si el objetivo ya está fuera y la
+ * dirección se aleja de la caja.
  */
 export function distanciaSegura(
   caja: CajaEscena,
@@ -102,6 +105,7 @@ export function distanciaSegura(
     return 0
   }
   const holgura = Math.max(margen, 0)
+  let entrada = Number.NEGATIVE_INFINITY
   let salida = Number.POSITIVE_INFINITY
   for (let eje = 0; eje < 3; eje += 1) {
     const componente = direccion[eje] / largo
@@ -109,14 +113,71 @@ export function distanciaSegura(
     const origen = objetivo[eje] - caja.centro[eje]
     if (Math.abs(componente) < 1e-9) {
       if (Math.abs(origen) > mitad) {
-        salida = Math.min(salida, 0)
+        return 0
       }
       continue
     }
-    const borde = Math.sign(componente) * mitad
-    salida = Math.min(salida, Math.max((borde - origen) / componente, 0))
+    const primero = (-mitad - origen) / componente
+    const segundo = (mitad - origen) / componente
+    entrada = Math.max(entrada, Math.min(primero, segundo))
+    salida = Math.min(salida, Math.max(primero, segundo))
   }
+  if (entrada > salida || salida < 0) return 0
   return Number.isFinite(salida) ? salida : 0
+}
+
+/**
+ * Holgura adicional para que la cámara quede estrictamente fuera del borde
+ * ampliado, no exactamente encima. Escala con la caja y es finita.
+ */
+export function separacionCamara(caja: CajaEscena): number {
+  return Math.max(radioCaja(caja) * 1e-3, 1e-3)
+}
+
+/**
+ * Proyecta la posición hacia fuera de la caja ampliada por `margen`, sobre la
+ * misma recta desde `objetivo`, y le añade `separacionCamara`. Si la posición
+ * ya está fuera con holgura, la devuelve intacta. Una posición pegada al
+ * objetivo (dirección degenerada) usa +Z (el vidrio) como referencia y queda a
+ * distancia finita, dentro de los límites de la órbita.
+ */
+export function mantenerCamaraFuera(
+  caja: CajaEscena,
+  objetivo: readonly [number, number, number],
+  posicion: readonly [number, number, number],
+  margen: number,
+): [number, number, number] {
+  const separacion = separacionCamara(caja)
+  const direccion: [number, number, number] = [
+    posicion[0] - objetivo[0],
+    posicion[1] - objetivo[1],
+    posicion[2] - objetivo[2],
+  ]
+  const actual = Math.hypot(direccion[0], direccion[1], direccion[2])
+  if (!Number.isFinite(actual)) return [...posicion]
+  if (actual < 1e-6) {
+    const referencia: [number, number, number] = [0, 0, 1]
+    const distancia =
+      Math.max(
+        distanciaSegura(caja, objetivo, referencia, margen),
+        limitesOrbita(caja).distanciaMinima,
+      ) + separacion
+    return [
+      objetivo[0] + referencia[0] * distancia,
+      objetivo[1] + referencia[1] * distancia,
+      objetivo[2] + referencia[2] * distancia,
+    ]
+  }
+  const requerida = distanciaSegura(caja, objetivo, direccion, margen)
+  if (!Number.isFinite(requerida)) return [...posicion]
+  const destino = Math.max(requerida, limitesOrbita(caja).distanciaMinima) + separacion
+  if (actual >= destino) return [...posicion]
+  const factor = destino / actual
+  return [
+    objetivo[0] + direccion[0] * factor,
+    objetivo[1] + direccion[1] * factor,
+    objetivo[2] + direccion[2] * factor,
+  ]
 }
 
 /**
@@ -150,7 +211,11 @@ export function vistaCamara(id: VistaCamaraId, caja: CajaEscena): VistaResuelta 
   const largo = Math.hypot(dx, dy, dz) || 1
   const limites = limitesOrbita(caja)
   const segura = distanciaSegura(caja, objetivo, definicion.direccion, margenCamara(caja))
-  const distancia = Math.max(definicion.distancia * radio, limites.distanciaMinima, segura)
+  const distancia = Math.max(
+    definicion.distancia * radio,
+    limites.distanciaMinima,
+    segura + separacionCamara(caja),
+  )
   return {
     objetivo,
     posicion: [

@@ -15,8 +15,8 @@ import { cargarModelo, type ClaveModelo } from './registro'
 import {
   VISTAS_CAMARA,
   VISTA_INICIAL,
-  distanciaSegura,
   limitesOrbita,
+  mantenerCamaraFuera,
   margenCamara,
   planosCamara,
   radioCaja,
@@ -170,23 +170,17 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
       controles.target.y,
       controles.target.z,
     ]
-    const direccion: readonly [number, number, number] = [
-      camara.position.x - objetivo[0],
-      camara.position.y - objetivo[1],
-      camara.position.z - objetivo[2],
-    ]
-    const actual = Math.hypot(direccion[0], direccion[1], direccion[2])
-    const requerida = distanciaSegura(caja, objetivo, direccion, margen)
-    if (actual < 1e-6 || actual >= requerida) {
-      return false
-    }
-    const factor = requerida / actual
-    camara.position.set(
-      objetivo[0] + direccion[0] * factor,
-      objetivo[1] + direccion[1] * factor,
-      objetivo[2] + direccion[2] * factor,
+    const segura = mantenerCamaraFuera(
+      caja,
+      objetivo,
+      camara.position.toArray() as [number, number, number],
+      margen,
     )
-    return true
+    const cambio = segura.some(
+      (valor, eje) => Math.abs(valor - camara.position.getComponent(eje)) > 1e-9,
+    )
+    if (cambio) camara.position.set(...segura)
+    return cambio
   }
 
   const dibujar = () => {
@@ -208,7 +202,11 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   }
 
   aplicarVista(VISTA_INICIAL)
-  controles.addEventListener('change', dibujar)
+  const alCambiar = () => {
+    mantenerFueraDeLaCaja()
+    dibujar()
+  }
+  controles.addEventListener('change', alCambiar)
 
   const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(dibujar)
   observador?.observe(contenedor)
@@ -232,7 +230,7 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
       window.cancelAnimationFrame(animacion)
       observador?.disconnect()
       window.removeEventListener('resize', dibujar)
-      controles.removeEventListener('change', dibujar)
+      controles.removeEventListener('change', alCambiar)
       controles.dispose()
       renderizador.dispose()
       renderizador.domElement.remove()

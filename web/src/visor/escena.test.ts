@@ -4,6 +4,7 @@ import {
   VISTA_INICIAL,
   distanciaSegura,
   limitesOrbita,
+  mantenerCamaraFuera,
   margenCamara,
   planosCamara,
   radioCaja,
@@ -171,6 +172,87 @@ test('la distancia segura respeta objetivos desplazados de las vistas por zona',
   expect(segura).toBeGreaterThan(base)
   expect(dentroDeCaja(CAJA, objetivo, direccion, segura * 0.999, margen)).toBe(true)
   expect(dentroDeCaja(CAJA, objetivo, direccion, segura + 1e-2, margen)).toBe(false)
+})
+
+/** Indica si la posición queda estrictamente fuera de la caja ampliada. */
+function fueraDeCaja(
+  caja: CajaEscena,
+  posicion: readonly [number, number, number],
+  margen: number,
+  tolerancia = 1e-9,
+): boolean {
+  return [0, 1, 2].some((eje) => {
+    const borde = Math.abs(caja.tamano[eje]) / 2 + margen + tolerancia
+    return Math.abs(posicion[eje] - caja.centro[eje]) > borde
+  })
+}
+
+/** Indica si la posición devuelta sigue sobre la recta desde el objetivo. */
+function alineada(
+  posicion: readonly [number, number, number],
+  referencia: readonly [number, number, number],
+  objetivo: readonly [number, number, number],
+): boolean {
+  const a = [
+    posicion[0] - objetivo[0],
+    posicion[1] - objetivo[1],
+    posicion[2] - objetivo[2],
+  ]
+  const b = [
+    referencia[0] - objetivo[0],
+    referencia[1] - objetivo[1],
+    referencia[2] - objetivo[2],
+  ]
+  const producto = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const largos = Math.hypot(a[0], a[1], a[2]) * Math.hypot(b[0], b[1], b[2])
+  return largos > 0 && Math.abs(producto / largos - 1) < 1e-9
+}
+
+test('la posición devuelta queda fuera de la caja ampliada en todos los casos', () => {
+  const margen = margenCamara(CAJA)
+  const limites = limitesOrbita(CAJA)
+  const casos = [
+    { objetivo: [0, 0, 0], posicion: [5, 0, 0] },
+    { objetivo: [0, 0, 0], posicion: [0, -5, 0] },
+    { objetivo: [0, 0, 0], posicion: [0, 0, 4] },
+    { objetivo: [0, 0, 0], posicion: [5, 5, 5] },
+    { objetivo: [-11.4, 10.2, -6.9], posicion: [-12, 10.5, -6] },
+    { objetivo: [9, -8, 4], posicion: [10, -9, 5] },
+  ] as const
+
+  for (const caso of casos) {
+    const devuelta = mantenerCamaraFuera(CAJA, caso.objetivo, caso.posicion, margen)
+    expect(devuelta.every((valor) => Number.isFinite(valor))).toBe(true)
+    expect(fueraDeCaja(CAJA, devuelta, margen)).toBe(true)
+    expect(alineada(devuelta, caso.posicion, caso.objetivo)).toBe(true)
+
+    const inicial = distancia(caso.posicion, caso.objetivo)
+    const lejania = distancia(devuelta, caso.objetivo)
+    expect(lejania).toBeGreaterThanOrEqual(inicial - 1e-9)
+    expect(lejania).toBeGreaterThanOrEqual(limites.distanciaMinima - 1e-9)
+    expect(lejania).toBeLessThanOrEqual(limites.distanciaMaxima)
+  }
+})
+
+test('una cámara ya exterior conserva su posición exacta', () => {
+  const margen = margenCamara(CAJA)
+  const objetivo = [9, -8, 4] as const
+  const posicion = [40, -30, 20] as const
+  expect(mantenerCamaraFuera(CAJA, objetivo, posicion, margen)).toEqual([...posicion])
+})
+
+test('la posición pegada al objetivo usa el vidrio y no se aleja sin control', () => {
+  const margen = margenCamara(CAJA)
+  const limites = limitesOrbita(CAJA)
+  const devuelta = mantenerCamaraFuera(CAJA, [0, 0, 0], [0, 0, 0], margen)
+  const lejania = distancia(devuelta, [0, 0, 0])
+
+  expect(devuelta[0]).toBe(0)
+  expect(devuelta[1]).toBe(0)
+  expect(devuelta[2]).toBeGreaterThan(0)
+  expect(fueraDeCaja(CAJA, devuelta, margen)).toBe(true)
+  expect(lejania).toBeGreaterThanOrEqual(limites.distanciaMinima)
+  expect(lejania).toBeLessThanOrEqual(limites.distanciaMaxima)
 })
 
 test('las cámaras predefinidas quedan fuera de la caja tras el margen', () => {
