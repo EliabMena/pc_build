@@ -837,6 +837,108 @@ async fn el_dashboard_omite_categorias_y_origenes_heredados_sin_loguearlos()
 }
 
 #[tokio::test]
+async fn el_dashboard_omite_presupuestos_fuera_de_rango_sin_romperse() -> Result<(), Box<dyn Error>>
+{
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+
+    // Un presupuesto heredado de 400 dígitos no cabe en double precision; el
+    // dashboard debe omitirlo en vez de devolver un error 500.
+    let excesivo = "9".repeat(400);
+    let payload = format!("{{\"total_price\": {excesivo}}}");
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+    )
+    .bind(payload)
+    .execute(&db.pool)
+    .await?;
+
+    // Un presupuesto legítimo se sigue contando con normalidad.
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+    )
+    .bind(json!({ "total_price": 1200.0 }))
+    .execute(&db.pool)
+    .await?;
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let total: i64 = ranges
+        .iter()
+        .filter_map(|range| range["configurations"].as_i64())
+        .sum();
+    assert_eq!(
+        total, 1,
+        "el presupuesto fuera de rango se omite, no se cuenta ni rompe el dashboard"
+    );
+
+    let band = ranges
+        .iter()
+        .find(|range| range["configurations"] == 1)
+        .ok_or("falta la banda con el presupuesto legítimo")?;
+    assert_eq!(band["label"], "1000 a 1499 USD");
+
+    db.close().await
+}
+
+#[tokio::test]
+async fn el_dashboard_cuenta_los_presupuestos_legitimos_en_las_fronteras()
+-> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+
+    // Fronteras exactas de cada banda y el entero más grande que sigue siendo
+    // legítimo (15 dígitos): todos deben contarse sin desbordar.
+    for total in [0.0_f64, 499.99, 500.0, 999.99, 1000.0, 3000.0] {
+        sqlx::query(
+            "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+        )
+        .bind(json!({ "total_price": total }))
+        .execute(&db.pool)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO usage_events (event_type, payload) VALUES ('budget_observed', $1::jsonb)",
+    )
+    .bind(json!({ "total_price": 999_999_999_999_999.0 }))
+    .execute(&db.pool)
+    .await?;
+
+    let (status, dashboard) = get(&app, "/dashboard").await?;
+    assert_eq!(status, StatusCode::OK);
+
+    let ranges = dashboard["budget_ranges"]
+        .as_array()
+        .ok_or("falta budget_ranges")?;
+    let configurations = |label: &str| -> i64 {
+        ranges
+            .iter()
+            .find(|range| range["label"] == label)
+            .and_then(|range| range["configurations"].as_i64())
+            .unwrap_or_default()
+    };
+
+    assert_eq!(configurations("Menos de 500 USD"), 2);
+    assert_eq!(configurations("500 a 999 USD"), 2);
+    assert_eq!(configurations("1000 a 1499 USD"), 1);
+    assert_eq!(
+        configurations("3000 USD o más"),
+        2,
+        "3000.0 y el entero máximo legítimo caen en la última banda"
+    );
+
+    db.close().await
+}
+
+#[tokio::test]
 async fn el_reporte_de_una_configuracion_incluye_nota_y_fuente() -> Result<(), Box<dyn Error>> {
     let Some(db) = TestDb::open().await? else {
         return Ok(());
