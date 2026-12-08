@@ -2,10 +2,13 @@ import { expect, test } from 'bun:test'
 import {
   VISTAS_CAMARA,
   VISTA_INICIAL,
+  distanciaSegura,
   limitesOrbita,
+  margenCamara,
   planosCamara,
   radioCaja,
   vistaCamara,
+  type CajaEscena,
   type VistaCamaraId,
 } from './escena'
 
@@ -21,6 +24,21 @@ function distancia(
     posicion[1] - objetivo[1],
     posicion[2] - objetivo[2],
   )
+}
+
+/** Indica si un punto de la dirección está dentro de la caja ampliada. */
+function dentroDeCaja(
+  caja: CajaEscena,
+  objetivo: readonly [number, number, number],
+  direccion: readonly [number, number, number],
+  avance: number,
+  margen: number,
+): boolean {
+  const largo = Math.hypot(direccion[0], direccion[1], direccion[2])
+  return [0, 1, 2].every((eje) => {
+    const punto = objetivo[eje] + (direccion[eje] / largo) * avance
+    return Math.abs(punto - caja.centro[eje]) <= Math.abs(caja.tamano[eje]) / 2 + margen + 1e-9
+  })
 }
 
 test('publica las nueve cámaras del spec con etiquetas en español', () => {
@@ -95,4 +113,76 @@ test('el radio y los planos de recorte escalan con la caja', () => {
   const planos = planosCamara(CAJA)
   expect(planos.cercano).toBeGreaterThan(0)
   expect(planos.lejano).toBeGreaterThan(planos.cercano)
+})
+
+test('la distancia segura sale por la cara de cada eje', () => {
+  const margen = margenCamara(CAJA)
+  const centro = [0, 0, 0] as const
+  expect(margen).toBeGreaterThan(0)
+  expect(distanciaSegura(CAJA, centro, [1, 0, 0], margen)).toBeCloseTo(23.3 + margen, 5)
+  expect(distanciaSegura(CAJA, centro, [0, 1, 0], margen)).toBeCloseTo(24.5 + margen, 5)
+  expect(distanciaSegura(CAJA, centro, [0, 0, 1], margen)).toBeCloseTo(11.5 + margen, 5)
+  expect(distanciaSegura(CAJA, centro, [-1, 0, 0], margen)).toBeCloseTo(23.3 + margen, 5)
+  expect(distanciaSegura(CAJA, centro, [0, 0, 0], margen)).toBe(0)
+})
+
+test('las esquinas exigen más distancia que la mitad del eje más corto', () => {
+  const margen = margenCamara(CAJA)
+  const centro = [0, 0, 0] as const
+  const esquina = [1, 1, 1] as const
+  const diagonal = Math.hypot(1, 1, 1)
+  const segura = distanciaSegura(CAJA, centro, esquina, margen)
+
+  // La esquina corta la caja por el eje más corto (Z, 11.5 cm).
+  expect(segura).toBeCloseTo((11.5 + margen) * diagonal, 5)
+  expect(segura).toBeGreaterThan(limitesOrbita(CAJA).distanciaMinima)
+  expect(dentroDeCaja(CAJA, centro, esquina, segura * 0.999, margen)).toBe(true)
+  expect(dentroDeCaja(CAJA, centro, esquina, segura + 1e-2, margen)).toBe(false)
+})
+
+test('ninguna dirección de la órbita deja la cámara dentro de la caja', () => {
+  const margen = margenCamara(CAJA)
+  const centro = [0, 0, 0] as const
+  for (let indicePolar = 1; indicePolar < 12; indicePolar += 1) {
+    const polar = (Math.PI * indicePolar) / 12
+    for (let indiceAzimut = 0; indiceAzimut < 12; indiceAzimut += 1) {
+      const azimut = (Math.PI * 2 * indiceAzimut) / 12
+      const direccion = [
+        Math.sin(polar) * Math.cos(azimut),
+        Math.cos(polar),
+        Math.sin(polar) * Math.sin(azimut),
+      ] as const
+
+      const segura = distanciaSegura(CAJA, centro, direccion, margen)
+      expect(segura).toBeGreaterThan(0)
+      expect(dentroDeCaja(CAJA, centro, direccion, segura * 0.9, margen)).toBe(true)
+      expect(dentroDeCaja(CAJA, centro, direccion, segura + 1e-2, margen)).toBe(false)
+    }
+  }
+})
+
+test('la distancia segura respeta objetivos desplazados de las vistas por zona', () => {
+  const margen = margenCamara(CAJA)
+  const objetivo = [-11.4, 10.2, -6.9] as const
+  const direccion = [0.5, 0.08, 0.86] as const
+  const base = 0.55 * radioCaja(CAJA)
+  const segura = distanciaSegura(CAJA, objetivo, direccion, margen)
+
+  expect(segura).toBeGreaterThan(base)
+  expect(dentroDeCaja(CAJA, objetivo, direccion, segura * 0.999, margen)).toBe(true)
+  expect(dentroDeCaja(CAJA, objetivo, direccion, segura + 1e-2, margen)).toBe(false)
+})
+
+test('las cámaras predefinidas quedan fuera de la caja tras el margen', () => {
+  const margen = margenCamara(CAJA)
+  for (const vista of VISTAS_CAMARA) {
+    const resuelta = vistaCamara(vista.id, CAJA)
+    const direccion = [
+      resuelta.posicion[0] - resuelta.objetivo[0],
+      resuelta.posicion[1] - resuelta.objetivo[1],
+      resuelta.posicion[2] - resuelta.objetivo[2],
+    ] as const
+    const avance = distancia(resuelta.posicion, resuelta.objetivo)
+    expect(dentroDeCaja(CAJA, resuelta.objetivo, direccion, avance, margen / 2)).toBe(false)
+  }
 })

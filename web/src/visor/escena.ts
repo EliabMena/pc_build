@@ -79,14 +79,57 @@ export function radioCaja(caja: CajaEscena): number {
 }
 
 /**
+ * Margen de separación entre la cámara y la caja para no cortar la geometría.
+ */
+export function margenCamara(caja: CajaEscena): number {
+  return Math.max(radioCaja(caja) * 0.05, 0.5)
+}
+
+/**
+ * Distancia mínima para que la cámara quede fuera de la caja ampliada por
+ * `margen`, medida desde `objetivo` en la dirección dada. Recorre los tres ejes
+ * y se queda con la salida más restrictiva: así ninguna dirección atraviesa
+ * caras ni esquinas. Devuelve 0 si la dirección es degenerada.
+ */
+export function distanciaSegura(
+  caja: CajaEscena,
+  objetivo: readonly [number, number, number],
+  direccion: readonly [number, number, number],
+  margen: number,
+): number {
+  const largo = Math.hypot(direccion[0], direccion[1], direccion[2])
+  if (!Number.isFinite(largo) || largo < 1e-6) {
+    return 0
+  }
+  const holgura = Math.max(margen, 0)
+  let salida = Number.POSITIVE_INFINITY
+  for (let eje = 0; eje < 3; eje += 1) {
+    const componente = direccion[eje] / largo
+    const mitad = Math.abs(caja.tamano[eje]) / 2 + holgura
+    const origen = objetivo[eje] - caja.centro[eje]
+    if (Math.abs(componente) < 1e-9) {
+      if (Math.abs(origen) > mitad) {
+        salida = Math.min(salida, 0)
+      }
+      continue
+    }
+    const borde = Math.sign(componente) * mitad
+    salida = Math.min(salida, Math.max((borde - origen) / componente, 0))
+  }
+  return Number.isFinite(salida) ? salida : 0
+}
+
+/**
  * Límites de órbita que evitan entrar en la caja y alejarse sin control.
- * El giro vertical se corta antes de pasar por debajo de la escena.
+ * `distanciaMinima` es el piso para cualquier dirección; la comprobación por
+ * dirección corre a cargo de `distanciaSegura`. El giro vertical se corta antes
+ * de pasar por debajo de la escena.
  */
 export function limitesOrbita(caja: CajaEscena): LimitesOrbita {
   const radio = radioCaja(caja)
   const mitadMenor = Math.min(...caja.tamano.map((valor) => Math.abs(valor))) / 2
   return {
-    distanciaMinima: Math.max(mitadMenor, radio * 0.3),
+    distanciaMinima: Math.max(mitadMenor + margenCamara(caja), radio * 0.3),
     distanciaMaxima: radio * 4,
     anguloPolarMinimo: Math.PI * 0.05,
     anguloPolarMaximo: Math.PI * 0.85,
@@ -105,7 +148,9 @@ export function vistaCamara(id: VistaCamaraId, caja: CajaEscena): VistaResuelta 
   ]
   const [dx, dy, dz] = definicion.direccion
   const largo = Math.hypot(dx, dy, dz) || 1
-  const distancia = Math.max(definicion.distancia * radio, limitesOrbita(caja).distanciaMinima)
+  const limites = limitesOrbita(caja)
+  const segura = distanciaSegura(caja, objetivo, definicion.direccion, margenCamara(caja))
+  const distancia = Math.max(definicion.distancia * radio, limites.distanciaMinima, segura)
   return {
     objetivo,
     posicion: [

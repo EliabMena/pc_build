@@ -15,7 +15,9 @@ import { cargarModelo, type ClaveModelo } from './registro'
 import {
   VISTAS_CAMARA,
   VISTA_INICIAL,
+  distanciaSegura,
   limitesOrbita,
+  margenCamara,
   planosCamara,
   radioCaja,
   vistaCamara,
@@ -159,6 +161,34 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   controles.minPolarAngle = limites.anguloPolarMinimo
   controles.maxPolarAngle = limites.anguloPolarMaximo
 
+  // La distancia mínima de OrbitControls es escalar; esta comprobación impide
+  // entrar en la caja (caras y esquinas) desde cualquier dirección y objetivo.
+  const margen = margenCamara(caja)
+  const mantenerFueraDeLaCaja = (): boolean => {
+    const objetivo: readonly [number, number, number] = [
+      controles.target.x,
+      controles.target.y,
+      controles.target.z,
+    ]
+    const direccion: readonly [number, number, number] = [
+      camara.position.x - objetivo[0],
+      camara.position.y - objetivo[1],
+      camara.position.z - objetivo[2],
+    ]
+    const actual = Math.hypot(direccion[0], direccion[1], direccion[2])
+    const requerida = distanciaSegura(caja, objetivo, direccion, margen)
+    if (actual < 1e-6 || actual >= requerida) {
+      return false
+    }
+    const factor = requerida / actual
+    camara.position.set(
+      objetivo[0] + direccion[0] * factor,
+      objetivo[1] + direccion[1] * factor,
+      objetivo[2] + direccion[2] * factor,
+    )
+    return true
+  }
+
   const dibujar = () => {
     const ancho = Math.max(contenedor.clientWidth, 1)
     const alto = Math.max(contenedor.clientHeight, 1)
@@ -173,6 +203,7 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
     camara.position.set(...vista.posicion)
     controles.target.set(...vista.objetivo)
     controles.update()
+    mantenerFueraDeLaCaja()
     dibujar()
   }
 
@@ -189,6 +220,9 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
   const ciclo = () => {
     animacion = window.requestAnimationFrame(ciclo)
     controles.update()
+    if (mantenerFueraDeLaCaja()) {
+      dibujar()
+    }
   }
   animacion = window.requestAnimationFrame(ciclo)
 
