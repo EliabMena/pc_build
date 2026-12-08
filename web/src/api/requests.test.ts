@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
+  compararValor,
   consultarCatalogo,
   consultarCompatibilidadGuardada,
   consultarComponente,
@@ -99,9 +100,39 @@ const informeFps = {
   notes: ['Los valores son aproximados y provienen de datasets públicos.'],
 }
 
+const informeValor = {
+  resolution: '1920x1080',
+  quality: 'high',
+  configurations: [
+    {
+      label: 'Base',
+      compatibility: 'compatible',
+      total_price: 1200,
+      price_status: 'completo',
+      missing_prices: [],
+      performance_points: null,
+      performance: [],
+      missing_performance: [],
+      price_per_point: null,
+      games: [
+        {
+          game: 'Juego sintético',
+          status: 'ok',
+          fps: { min: 60, point: 72, max: 85 },
+          confidence: 'alta',
+          label: 'Estimado',
+          price_per_fps: 12.5,
+          message: 'Dato directo del dataset.',
+        },
+      ],
+      suggestions: [],
+    },
+  ],
+  notes: ['Los precios son de referencia y provienen del dataset.'],
+}
+
 const detalle = {
   id: 7,
-  brand: 'Marca',
   category: 'cpu',
   name: 'Procesador sintético',
   reference_price: 199.5,
@@ -128,6 +159,7 @@ beforeAll(() => {
       ultimoMetodo = peticion.method
       if (peticion.method === 'POST') ultimoCuerpo = await peticion.json()
       if (url.pathname === '/configurations/preview') return json(vistaPrevia)
+      if (url.pathname === '/value/comparisons') return json(informeValor)
       if (url.pathname === '/fps/simulations') return json(informeFps)
       if (url.pathname === '/compatibility') return json(informeCompatibilidad)
       if (url.pathname === '/configurations/abc123/compatibility') {
@@ -306,6 +338,32 @@ describe('respuestas normales de la API', () => {
     if (resultado.ok) {
       expect(resultado.data.results[0]?.label).toBe('Estimado')
       expect(resultado.data.results[0]?.fps).toEqual({ min: 61, point: 72, max: 85 })
+    }
+  })
+
+  test('el costo-beneficio envía configuraciones, juegos, resolución y calidad', async () => {
+    process.env['API_URL'] = base
+    const solicitud = {
+      configurations: [
+        {
+          label: 'Base',
+          components: [{ category: 'cpu' as const, component_id: 7, quantity: 1 }],
+        },
+      ],
+      games: ['Juego sintético'],
+      resolution: '1440p',
+      quality: 'high',
+    }
+
+    const resultado = await compararValor(solicitud)
+
+    expect(resultado.ok).toBe(true)
+    expect(new URL(ultimaConsulta).pathname).toBe('/value/comparisons')
+    expect(ultimoMetodo).toBe('POST')
+    expect(ultimoCuerpo).toEqual(solicitud)
+    if (resultado.ok) {
+      expect(resultado.data.configurations[0]?.games[0]?.price_per_fps).toBe(12.5)
+      expect(resultado.data.configurations[0]?.compatibility).toBe('compatible')
     }
   })
 
