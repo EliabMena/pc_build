@@ -1,0 +1,222 @@
+import { expect, test } from 'bun:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { components } from '../api/schema'
+import { SugerenciasValor, TablaComparativa } from './value-comparison'
+
+type ValueComparisonReport = components['schemas']['ValueComparisonReport']
+type ValueReport = components['schemas']['ValueReport']
+type GameValue = components['schemas']['GameValue']
+type Suggestion = components['schemas']['Suggestion']
+
+const NOTA = 'Los valores son aproximados y provienen de datasets públicos.'
+
+function juego(parcial: Partial<GameValue> = {}): GameValue {
+  return {
+    game: 'Juego sintético',
+    status: 'ok',
+    fps: { min: 61.4, point: 72.6, max: 84.6 },
+    confidence: 'alta',
+    label: 'Estimado',
+    price_per_fps: 14.4,
+    message: 'Dato directo del dataset.',
+    ...parcial,
+  }
+}
+
+function reporte(parcial: Partial<ValueReport> = {}): ValueReport {
+  return {
+    compatibility: 'compatible',
+    games: [juego()],
+    missing_performance: [],
+    missing_prices: [],
+    performance: [
+      {
+        category: 'cpu',
+        component_id: 10,
+        name: 'Procesador sintético',
+        points: 1000,
+        reference_price: 300,
+        price_per_point: 0.3,
+      },
+      {
+        category: 'gpu',
+        component_id: 20,
+        name: 'Gráfica sintética',
+        points: 2000,
+        reference_price: 600,
+        price_per_point: 0.3,
+      },
+    ],
+    performance_points: 3000,
+    price_per_point: 0.3,
+    price_status: 'completo',
+    suggestions: [],
+    total_price: 1045.6,
+    ...parcial,
+  }
+}
+
+function informe(configuraciones: ValueReport[]): ValueComparisonReport {
+  return {
+    configurations: configuraciones,
+    notes: [
+      'Los precios son de referencia y provienen del dataset.',
+      'El precio por FPS usa el FPS central estimado de cada juego.',
+    ],
+    quality: 'high',
+    resolution: '1920x1080',
+  }
+}
+
+function sugerencia(parcial: Partial<Suggestion> = {}): Suggestion {
+  return {
+    category: 'cpu',
+    current: {
+      category: 'cpu',
+      component_id: 10,
+      name: 'Procesador sintético',
+      reference_price: 300,
+      points: 1000,
+      price_per_point: 0.3,
+    },
+    alternative: {
+      category: 'cpu',
+      component_id: 11,
+      name: 'Procesador alternativo',
+      reference_price: 250,
+      points: 950,
+      price_per_point: 0.2632,
+    },
+    improvement_percent: 12.2,
+    compatibility: 'compatible_con_advertencias',
+    message:
+      'Cambiar Procesador sintético por Procesador alternativo mejora la relación precio/rendimiento un 12.2 % y conserva la compatibilidad validada, con advertencias.',
+    ...parcial,
+  }
+}
+
+test('la tabla compara precio total, precio por FPS, rango y confianza de la API', () => {
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), reporte({ label: 'Alternativa' })]),
+      etiquetas: ['Base', 'Económica'],
+    }),
+  )
+
+  expect(html).toContain('Base')
+  expect(html).toContain('Económica')
+  expect(html).toContain('Precio total')
+  expect(html).toContain('$1,045.60')
+  expect(html).toContain('Precio por FPS · Juego sintético')
+  expect(html).toContain('$14.40 / FPS')
+  expect(html).toContain('61–85 FPS')
+  expect(html).toContain('Estimado')
+  expect(html).toContain('Confianza alta')
+  expect(html).toContain('Precio por punto')
+  expect(html).toContain('$0.30 / punto')
+  expect(html).toContain(NOTA)
+})
+
+test('resalta la mejor relación y marca las filas que difieren', () => {
+  const barata = reporte({
+    games: [juego({ price_per_fps: 9.5 })],
+    price_per_point: 0.22,
+    total_price: 800,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), barata]),
+      etiquetas: ['Base', 'Económica'],
+    }),
+  )
+
+  expect(html).toContain('Difiere')
+  expect(html).toContain('Mejor')
+  expect((html.match(/>Mejor</g) ?? []).length).toBe(2)
+})
+
+test('sin datos suficientes no inventa FPS ni precio por FPS', () => {
+  const sinDatos = reporte({
+    games: [
+      juego({
+        status: 'insufficient',
+        fps: null,
+        confidence: null,
+        label: null,
+        price_per_fps: null,
+        message: 'La GPU no tiene datos para este juego.',
+      }),
+    ],
+    price_per_point: null,
+    total_price: null,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([sinDatos]),
+      etiquetas: ['Base'],
+    }),
+  )
+
+  expect(html).toContain('Sin datos suficientes')
+  expect(html).toContain('Sin dato')
+  expect(html).not.toContain('61–85 FPS')
+  expect(html).not.toContain('$0.00 / FPS')
+})
+
+test('muestra estado de compatibilidad, precios faltantes y notas del informe', () => {
+  const incompleta = reporte({
+    compatibility: 'incompatible',
+    missing_prices: [
+      {
+        category: 'gpu',
+        component_id: 20,
+        name: 'Gráfica sin precio',
+        reason: 'La fuente no trae precio de referencia.',
+      },
+    ],
+    price_status: 'parcial',
+    total_price: 300,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([incompleta]),
+      etiquetas: ['Base'],
+    }),
+  )
+
+  expect(html).toContain('Incompatible')
+  expect(html).toContain('Precios parciales')
+  expect(html).toContain('Gráfica sin precio')
+  expect(html).toContain('Los precios son de referencia y provienen del dataset.')
+})
+
+test('las sugerencias explican la mejora y se pueden aplicar con un clic', () => {
+  const html = renderToStaticMarkup(
+    createElement(SugerenciasValor, {
+      informe: informe([reporte({ suggestions: [sugerencia()] })]),
+      etiquetas: ['Base'],
+      alAplicar: () => undefined,
+    }),
+  )
+
+  expect(html).toContain('Sugerencias aplicables con un clic')
+  expect(html).toContain('Procesador alternativo')
+  expect(html).toContain('12.2 %')
+  expect(html).toContain('Compatible con advertencias')
+  expect(html).toContain('Aplicar sugerencia')
+  expect(html).toContain('Se revalida la compatibilidad al aplicar')
+})
+
+test('sin sugerencias lo dice sin inventar alternativas', () => {
+  const html = renderToStaticMarkup(
+    createElement(SugerenciasValor, {
+      informe: informe([reporte({ suggestions: [] })]),
+      etiquetas: ['Base'],
+      alAplicar: () => undefined,
+    }),
+  )
+
+  expect(html).toContain('No hay sugerencias compatibles')
+  expect(html).not.toContain('Aplicar sugerencia</button>')
+})

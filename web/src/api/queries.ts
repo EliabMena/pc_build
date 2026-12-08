@@ -7,6 +7,7 @@
 import { QueryClient, keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { desenvolver } from './errors'
 import {
+  compararValor,
   listarComponentes,
   obtenerComponente,
   obtenerCompatibilidadGuardada,
@@ -27,6 +28,7 @@ import type { components } from './schema'
 
 type CompatibilityReport = components['schemas']['CompatibilityReport']
 type SimulationRequest = components['schemas']['SimulationRequest']
+type ValueRequest = components['schemas']['ValueRequest']
 
 /** Claves de caché de la aplicación. */
 export const queryKeys = {
@@ -37,6 +39,7 @@ export const queryKeys = {
   compatibilidadGuardada: (publicId: string) =>
     ['configuracion-compatibilidad', publicId] as const,
   fps: (solicitud: SimulationRequest) => ['fps-simulacion', solicitud] as const,
+  valor: (solicitud: ValueRequest) => ['valor-comparacion', solicitud] as const,
   dashboard: ['dashboard'] as const,
 }
 
@@ -130,6 +133,22 @@ export function useSimulacionFps(solicitud: SimulationRequest, habilitado: boole
     queryKey: queryKeys.fps(solicitud),
     queryFn: async () => desenvolver(await simularFps({ data: solicitud })),
     enabled: habilitado,
+  })
+}
+
+/**
+ * Comparación de costo-beneficio de hasta tres configuraciones (spec 3.6).
+ *
+ * La petición incluye las piezas, los juegos, la resolución y la calidad; el
+ * precio por FPS, las sugerencias y la compatibilidad salen de la API. Sin
+ * juegos no se pide nada porque la API los exige.
+ */
+export function useComparacionValor(solicitud: ValueRequest, habilitado: boolean) {
+  return useQuery({
+    queryKey: queryKeys.valor(solicitud),
+    queryFn: async () => desenvolver(await compararValor({ data: solicitud })),
+    enabled: habilitado,
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -9,6 +9,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import type { ResultadoApi } from './errors'
 import {
+  compararValor as compararValorApi,
   consultarCatalogo,
   consultarCompatibilidadGuardada,
   consultarComponente,
@@ -32,6 +33,8 @@ type CompatibilityReport = components['schemas']['CompatibilityReport']
 type DashboardReport = components['schemas']['DashboardReport']
 type SimulationRequest = components['schemas']['SimulationRequest']
 type SimulationReport = components['schemas']['SimulationReport']
+type ValueRequest = components['schemas']['ValueRequest']
+type ValueComparisonReport = components['schemas']['ValueComparisonReport']
 
 export type { FiltrosCatalogo }
 
@@ -104,4 +107,11 @@ export const simularFps = createServerFn({ method: 'POST' })
   .validator((entrada: SimulationRequest) => entrada)
   .handler(
     async ({ data }): Promise<ResultadoApi<SimulationReport>> => simularFpsApi(data),
+  )
+
+/** Compara configuraciones por costo-beneficio (spec 2.8). */
+export const compararValor = createServerFn({ method: 'POST' })
+  .validator((entrada: ValueRequest) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<ValueComparisonReport>> => compararValorApi(data),
   )

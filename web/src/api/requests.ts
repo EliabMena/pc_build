@@ -20,6 +20,8 @@ type CompatibilityReport = components['schemas']['CompatibilityReport']
 type DashboardReport = components['schemas']['DashboardReport']
 type SimulationRequest = components['schemas']['SimulationRequest']
 type SimulationReport = components['schemas']['SimulationReport']
+type ValueRequest = components['schemas']['ValueRequest']
+type ValueComparisonReport = components['schemas']['ValueComparisonReport']
 type Category = components['schemas']['Category']
 
 /** Filtros aceptados por el listado del catálogo. */
@@ -192,4 +194,11 @@ export function simularFps(
   solicitud: SimulationRequest,
 ): Promise<ResultadoApi<SimulationReport>> {
   return ejecutar((cliente) => cliente.POST('/fps/simulations', { body: solicitud }))
+}
+
+/** Compara hasta tres configuraciones por costo-beneficio con la API. */
+export function compararValor(
+  solicitud: ValueRequest,
+): Promise<ResultadoApi<ValueComparisonReport>> {
+  return ejecutar((cliente) => cliente.POST('/value/comparisons', { body: solicitud }))
 }
