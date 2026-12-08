@@ -484,6 +484,49 @@ def seed_model_key_rules(
         )
         existing = cursor.fetchall()
 
+    existing_rules = [
+        ModelKeyRule(
+            id=int(row[0]), category=row[1], priority=int(row[2]),
+            condition=row[3], model_key=row[4], is_fallback=bool(row[5]),
+            notes=row[6],
+        )
+        for row in existing
+    ]
+    existing_by_key = {(rule.category, rule.priority): rule for rule in existing_rules}
+    customized = [
+        rule for rule in existing_rules
+        if _rule_signature(rule) not in legacy.get((rule.category, rule.priority), ())
+        and ((rule.category, rule.priority) not in current
+             or _rule_signature(rule) != _rule_signature(current[(rule.category, rule.priority)]))
+    ]
+    for key, candidate in current.items():
+        prior = existing_by_key.get(key)
+        if candidate.is_fallback or (prior is not None and (
+            _rule_signature(prior) == _rule_signature(candidate)
+            or _rule_signature(prior) not in legacy.get(key, ())
+        )):
+            continue
+        for custom in customized:
+            if (custom.is_fallback or custom.category != candidate.category
+                    or candidate.priority >= custom.priority
+                    or candidate.model_key == custom.model_key):
+                continue
+            shared = candidate.condition.keys() & custom.condition.keys()
+            if all(
+                any(_value_matches(left, right) for left in (
+                    candidate.condition[field] if isinstance(candidate.condition[field], list)
+                    else [candidate.condition[field]]
+                ) for right in (
+                    custom.condition[field] if isinstance(custom.condition[field], list)
+                    else [custom.condition[field]]
+                ))
+                for field in shared
+            ):
+                raise ModelKeyRulesError(
+                    f"conflicto de precedencia en {candidate.category}: "
+                    f"regla {candidate.priority} y personalizada {custom.priority}"
+                )
+
     result = SeedResult()
     existing_keys = {(row[1], int(row[2])) for row in existing}
     with conn.cursor() as cursor:

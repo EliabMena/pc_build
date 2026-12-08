@@ -1047,6 +1047,70 @@ def test_sembrar_actualiza_reglas_anteriores_y_conserva_ediciones(
             raise Rollback
 
 
+def test_sembrar_detecta_conflicto_semantico_sin_escribir(
+    assigned: dict[str, Any],
+) -> None:
+    connection = assigned["connection"]
+    previous = next(item for item in load_rule_history(ROOT) if item.version == 3)
+
+    class Rollback(Exception):
+        pass
+
+    with pytest.raises(Rollback):
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM model_key_rules")
+            _insert_rule_snapshot(connection, previous)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO model_key_rules "
+                    "(category, priority, condition, model_key, is_fallback, notes) "
+                    "VALUES ('motherboard', 35, '{\"brand\": [\"Gigabyte\"]}'::jsonb, "
+                    "'mobo_asus', false, 'personalizada')"
+                )
+                cursor.execute("SELECT * FROM model_key_rules ORDER BY id")
+                before = cursor.fetchall()
+            with pytest.raises(ModelKeyRulesError, match="conflicto"):
+                seed_model_key_rules(connection, ROOT)
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT * FROM model_key_rules ORDER BY id")
+                assert cursor.fetchall() == before
+            raise Rollback
+
+
+def test_sembrar_conserva_precedencia_y_cobertura(
+    assigned: dict[str, Any],
+) -> None:
+    connection = assigned["connection"]
+    previous = next(item for item in load_rule_history(ROOT) if item.version == 3)
+
+    class Rollback(Exception):
+        pass
+
+    with pytest.raises(Rollback):
+        with connection.transaction():
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM model_key_rules")
+            _insert_rule_snapshot(connection, previous)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO model_key_rules "
+                    "(category, priority, condition, model_key, is_fallback, notes) "
+                    "VALUES ('motherboard', 25, '{\"brand\": [\"Gigabyte\"]}'::jsonb, "
+                    "'mobo_asus', false, 'personalizada')"
+                )
+            seed_model_key_rules(connection, ROOT)
+            rules = load_model_key_rules(connection)
+            rows = [
+                ComponentValues(component_id=1, category="motherboard", values={"brand": "Gigabyte"}),
+                ComponentValues(component_id=2, category="motherboard", values={"brand": "ASRock"}),
+            ]
+            assignments, unassigned = assign_components(rows, rules)
+            assert not unassigned
+            assert [item.rule.model_key for item in assignments] == ["mobo_asus", "mobo_asrock"]
+            raise Rollback
+
+
 def test_informe_no_atribuye_version_actual_a_reglas_antiguas(
     assigned: dict[str, Any],
 ) -> None:
