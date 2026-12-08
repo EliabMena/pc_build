@@ -522,6 +522,33 @@ fn missing_ids(value: &Value) -> Vec<i64> {
 }
 
 #[tokio::test]
+async fn preview_resume_configuracion_sin_persistir() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+    let antes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM configurations")
+        .fetch_one(&db.pool)
+        .await?;
+
+    let (status, preview) = post(&app, "/configurations/preview", &full_build(&seed)).await?;
+
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["components"].as_array().map(Vec::len), Some(9));
+    assert_eq!(preview["summary"]["total_price"], 1720.0);
+    assert_eq!(preview["summary"]["estimated_consumption_w"], 320);
+    assert!(preview.get("public_id").is_none());
+    let despues: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM configurations")
+        .fetch_one(&db.pool)
+        .await?;
+    assert_eq!(despues, antes, "el preview no persiste configuraciones");
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn el_enlace_publico_abre_la_misma_configuracion_en_otro_navegador()
 -> Result<(), Box<dyn Error>> {
     let Some(db) = TestDb::open().await? else {

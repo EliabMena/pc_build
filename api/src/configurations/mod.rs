@@ -9,8 +9,8 @@ mod model;
 mod store;
 
 pub use model::{
-    ComponentLineInput, Configuration, ConfigurationComponent, ConfigurationSummary,
-    CreateConfiguration, MissingComponent,
+    ComponentLineInput, Configuration, ConfigurationComponent, ConfigurationPreview,
+    ConfigurationSummary, CreateConfiguration, MissingComponent,
 };
 pub(crate) use model::{NewLine, normalize_public_id};
 pub(crate) use store::StoreError;
@@ -31,6 +31,7 @@ use crate::{
 /// Enrutador de configuraciones.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/configurations/preview", post(preview))
         .route("/configurations", post(create))
         .route("/configurations/{public_id}", get(detail))
         .route("/configurations/{public_id}/duplicate", post(duplicate))
@@ -42,6 +43,40 @@ pub(crate) async fn read_saved(
     public_id: &str,
 ) -> Result<Option<Configuration>, StoreError> {
     store::read(db, public_id).await
+}
+
+/// Calcula el resumen de una configuración sin guardarla.
+#[utoipa::path(
+    post,
+    path = "/configurations/preview",
+    tag = "configuraciones",
+    operation_id = "preview_configuration",
+    summary = "Previsualiza el precio y consumo de una configuración",
+    description = "Valida las piezas y devuelve sus datos y resumen usando el catálogo. No crea configuración, enlace público ni evento de uso.",
+    request_body = CreateConfiguration,
+    responses(
+        (status = 200, description = "Vista previa sin persistencia", body = ConfigurationPreview),
+        (status = 400, description = "Configuración no válida o pieza fuera del catálogo", body = ErrorBody),
+        (status = 413, description = "El cuerpo supera el tamaño máximo que acepta la API", body = ErrorBody),
+        (status = 415, description = "El cuerpo no se envió como JSON", body = ErrorBody),
+        (status = 422, description = "El JSON es válido, pero algún campo tiene un tipo incorrecto", body = ErrorBody),
+        (status = 429, description = "Demasiadas peticiones desde el mismo origen", body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))
+        ),
+        (status = 500, description = "Falla al consultar el catálogo", body = ErrorBody)
+    )
+)]
+pub async fn preview(
+    State(state): State<AppState>,
+    Json(body): Json<CreateConfiguration>,
+) -> Result<Json<ConfigurationPreview>, Response> {
+    let request = body
+        .validate()
+        .map_err(|body| error::response(body, StatusCode::BAD_REQUEST))?;
+    store::preview(state.db(), &request)
+        .await
+        .map(Json)
+        .map_err(store_error)
 }
 
 /// Guarda una configuración y genera su enlace público de solo lectura.

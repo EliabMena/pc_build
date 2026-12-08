@@ -27,6 +27,7 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::catalog::list,
         crate::catalog::detail,
         crate::configurations::create,
+        crate::configurations::preview,
         crate::configurations::detail,
         crate::configurations::duplicate,
         crate::compatibility::check,
@@ -56,6 +57,7 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::configurations::CreateConfiguration,
         crate::configurations::ComponentLineInput,
         crate::configurations::Configuration,
+        crate::configurations::ConfigurationPreview,
         crate::configurations::ConfigurationComponent,
         crate::configurations::ConfigurationSummary,
         crate::configurations::MissingComponent,
@@ -432,6 +434,21 @@ mod tests {
                 "el contrato debe incluir el esquema {schema}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn el_contrato_documenta_la_vista_previa_sin_persistencia() -> Result<(), Box<dyn Error>> {
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+
+        assert!(
+            document["paths"]["/configurations/preview"]["post"].is_object(),
+            "el contrato debe documentar POST /configurations/preview"
+        );
+        assert!(
+            document["components"]["schemas"]["ConfigurationPreview"].is_object(),
+            "el contrato debe incluir ConfigurationPreview"
+        );
         Ok(())
     }
 

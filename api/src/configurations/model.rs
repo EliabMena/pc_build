@@ -173,6 +173,15 @@ pub struct Configuration {
     pub summary: ConfigurationSummary,
 }
 
+/// Vista previa de una configuración, sin identificador ni persistencia.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ConfigurationPreview {
+    /// Piezas elegidas, una por categoría y varias de almacenamiento.
+    pub components: Vec<ConfigurationComponent>,
+    /// Precio y consumo estimados con los datos del catálogo.
+    pub summary: ConfigurationSummary,
+}
+
 /// Una pieza dentro de la configuración guardada.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ConfigurationComponent {
