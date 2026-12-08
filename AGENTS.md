@@ -124,7 +124,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 3.4 Compatibilidad en vivo
   - [x] 3.5 Panel de FPS
   - [x] 3.6 Costo-beneficio y comparación
-  - [ ] 3.7 Dashboard y reporte
+  - [x] 3.7 Dashboard y reporte
 
 - [ ] **Fase 4 — Visor 3D**
   - [ ] 4.1 Integración del paquete de modelos
