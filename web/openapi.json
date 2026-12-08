@@ -719,6 +719,170 @@
         }
       }
     },
+    "/dashboard": {
+      "get": {
+        "tags": [
+          "reportes"
+        ],
+        "summary": "Dashboard agregado y anónimo de uso",
+        "description": "Resume los eventos de uso anónimos: piezas más elegidas, errores de compatibilidad más frecuentes, rangos de presupuesto, juegos más consultados y cobertura de los FPS por origen. No expone datos personales ni el enlace de ninguna configuración.",
+        "operationId": "get_dashboard",
+        "responses": {
+          "200": {
+            "description": "Dashboard agregado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardReport"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al agregar los eventos de uso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fps/simulations": {
+      "post": {
+        "tags": [
+          "FPS"
+        ],
+        "summary": "Estima los FPS de una configuración por juego",
+        "description": "Aplica la prioridad del modelo de FPS: dato directo, estimación por puntajes, extrapolación o sin datos suficientes. Todo FPS se devuelve como rango, con confianza, cuello de botella y la etiqueta Estimado.",
+        "operationId": "simulate_fps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Estimación por juego",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON sintácticamente inválido o petición no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera el tamaño máximo que acepta la API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El cuerpo no se envió como JSON (falta o no es application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al consultar los datos de FPS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El modelo de FPS no está configurado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -769,10 +933,286 @@
           }
         }
       }
+    },
+    "/reports/configurations": {
+      "post": {
+        "tags": [
+          "reportes"
+        ],
+        "summary": "Reporte exportable de una configuración",
+        "description": "Reúne las piezas, la compatibilidad, el consumo, los FPS estimados y el costo de una configuración guardada. Los FPS se publican como rango con confianza y la nota de estimación siempre está presente; las fuentes se citan como «dataset».",
+        "operationId": "configuration_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reporte de la configuración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Enlace no válido o petición no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La configuración no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera el tamaño máximo que acepta la API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El cuerpo no se envió como JSON (falta o no es application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al generar el reporte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El modelo de FPS no está configurado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/value/comparisons": {
+      "post": {
+        "tags": [
+          "costo-beneficio"
+        ],
+        "summary": "Compara configuraciones por costo-beneficio",
+        "description": "Calcula el precio total de las piezas con precio, el precio por FPS estimado y por punto de rendimiento, compara hasta tres configuraciones y sugiere alternativas de la misma categoría que mejoran la relación precio/rendimiento sin romper la compatibilidad. Las piezas sin precio se informan y se excluyen del cálculo.",
+        "operationId": "compare_value",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Comparación de costo-beneficio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValueComparisonReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON sintácticamente inválido o petición no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera el tamaño máximo que acepta la API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "El cuerpo no se envió como JSON (falta o no es application/json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El JSON es válido, pero algún campo tiene un tipo incorrecto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al calcular el costo-beneficio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El modelo de FPS no está configurado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BottleneckLabel": {
+        "type": "string",
+        "description": "Etiqueta del cuello de botella.",
+        "enum": [
+          "cpu",
+          "gpu",
+          "balanced"
+        ]
+      },
+      "BudgetRangeCount": {
+        "type": "object",
+        "description": "Configuraciones observadas dentro de una banda de presupuesto.",
+        "required": [
+          "label",
+          "min_price",
+          "configurations"
+        ],
+        "properties": {
+          "configurations": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Configuraciones guardadas cuyo total cae en la banda."
+          },
+          "label": {
+            "type": "string",
+            "description": "Etiqueta en español de la banda."
+          },
+          "max_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Límite superior excluido, en USD; `null` en la última banda."
+          },
+          "min_price": {
+            "type": "number",
+            "format": "double",
+            "description": "Límite inferior incluido, en USD."
+          }
+        }
+      },
       "CaseSpecs": {
         "type": "object",
         "description": "Especificaciones de un gabinete.",
@@ -835,6 +1275,42 @@
           "cooler",
           "storage"
         ]
+      },
+      "Classification": {
+        "type": "string",
+        "description": "Clasificación orientativa del FPS central.",
+        "enum": [
+          "injugable",
+          "jugable",
+          "fluido",
+          "alta_tasa_refresco"
+        ]
+      },
+      "CompatibilityErrorCount": {
+        "type": "object",
+        "description": "Regla de compatibilidad con error y su frecuencia.",
+        "required": [
+          "rule",
+          "code",
+          "occurrences"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código estable de la comprobación."
+          },
+          "occurrences": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Veces que la regla falló con gravedad de error."
+          },
+          "rule": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de la regla del spec 2.4 (1 a 11).",
+            "minimum": 0
+          }
+        }
       },
       "CompatibilityMeasurements": {
         "type": "object",
@@ -1173,6 +1649,57 @@
           }
         }
       },
+      "ComponentValue": {
+        "type": "object",
+        "description": "Pieza con precio y puntos de rendimiento, usada en las sugerencias.",
+        "required": [
+          "category",
+          "component_id",
+          "name",
+          "reference_price",
+          "points",
+          "price_per_point"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
+          },
+          "points": {
+            "type": "number",
+            "format": "double",
+            "description": "Puntaje de rendimiento del modelo de FPS."
+          },
+          "price_per_point": {
+            "type": "number",
+            "format": "double",
+            "description": "Precio por punto de rendimiento."
+          },
+          "reference_price": {
+            "type": "number",
+            "format": "double",
+            "description": "Precio de referencia."
+          }
+        }
+      },
+      "Confidence": {
+        "type": "string",
+        "description": "Confianza de la estimación.",
+        "enum": [
+          "alta",
+          "media",
+          "baja"
+        ]
+      },
       "Configuration": {
         "type": "object",
         "description": "Configuración guardada y su resumen.",
@@ -1228,6 +1755,45 @@
             "type": "integer",
             "format": "int32",
             "description": "Unidades de la pieza; para memoria, kits."
+          }
+        }
+      },
+      "ConfigurationReport": {
+        "type": "object",
+        "description": "Reporte exportable de una configuración guardada.",
+        "required": [
+          "configuration",
+          "compatibility",
+          "fps",
+          "sources",
+          "notes"
+        ],
+        "properties": {
+          "compatibility": {
+            "$ref": "#/components/schemas/CompatibilityReport",
+            "description": "Compatibilidad completa y consumo estimado, según el spec 2.4."
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/Configuration",
+            "description": "Piezas, costo y resumen de consumo de la configuración."
+          },
+          "fps": {
+            "$ref": "#/components/schemas/SimulationReport",
+            "description": "FPS estimados por juego, según el spec 2.7."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notas permanentes, incluida la de FPS estimados."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fuentes citadas; siempre «dataset»."
           }
         }
       },
@@ -1423,6 +1989,97 @@
           }
         }
       },
+      "DashboardReport": {
+        "type": "object",
+        "description": "Dashboard agregado y anónimo de uso.",
+        "required": [
+          "most_selected_components",
+          "compatibility_errors",
+          "budget_ranges",
+          "most_queried_games",
+          "data_coverage",
+          "notes"
+        ],
+        "properties": {
+          "budget_ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetRangeCount"
+            },
+            "description": "Distribución de presupuestos observados; incluye las bandas sin datos."
+          },
+          "compatibility_errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompatibilityErrorCount"
+            },
+            "description": "Reglas de compatibilidad con error, de más a menos frecuentes."
+          },
+          "data_coverage": {
+            "$ref": "#/components/schemas/DataCoverage",
+            "description": "Cobertura de los FPS consultados según su origen."
+          },
+          "most_queried_games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameQueryCount"
+            },
+            "description": "Juegos más consultados en el simulador de FPS."
+          },
+          "most_selected_components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedComponent"
+            },
+            "description": "Piezas más elegidas al guardar configuraciones, de más a menos."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notas permanentes en español sobre el alcance del panel."
+          }
+        }
+      },
+      "DataCoverage": {
+        "type": "object",
+        "description": "Cobertura de los FPS consultados según el origen del dato.",
+        "required": [
+          "direct",
+          "estimated",
+          "extrapolated",
+          "insufficient",
+          "total"
+        ],
+        "properties": {
+          "direct": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimaciones con dato directo del dataset."
+          },
+          "estimated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimaciones del modelo a partir de puntajes."
+          },
+          "extrapolated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimaciones extrapoladas desde una GPU similar."
+          },
+          "insufficient": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Consultas sin datos suficientes."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total de juegos consultados."
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "Cuerpo uniforme de error.",
@@ -1438,6 +2095,205 @@
           "message": {
             "type": "string",
             "description": "Mensaje legible en español; nunca incluye detalle técnico."
+          }
+        }
+      },
+      "EstimateOrigin": {
+        "type": "string",
+        "description": "Origen del FPS según la prioridad del spec 2.6.",
+        "enum": [
+          "direct",
+          "estimated",
+          "extrapolated",
+          "insufficient"
+        ]
+      },
+      "FpsRange": {
+        "type": "object",
+        "description": "Rango de FPS; nunca se publica solo el punto.",
+        "required": [
+          "min",
+          "point",
+          "max"
+        ],
+        "properties": {
+          "max": {
+            "type": "number",
+            "format": "double",
+            "description": "Máximo del rango."
+          },
+          "min": {
+            "type": "number",
+            "format": "double",
+            "description": "Mínimo del rango."
+          },
+          "point": {
+            "type": "number",
+            "format": "double",
+            "description": "FPS central."
+          }
+        }
+      },
+      "GameEstimate": {
+        "type": "object",
+        "description": "Resultado por juego.",
+        "required": [
+          "game",
+          "status",
+          "origin",
+          "bottleneck_note",
+          "message"
+        ],
+        "properties": {
+          "bottleneck": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BottleneckLabel",
+                "description": "Cuello de botella estimado; `null` si falta el modelo de CPU."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bottleneck_note": {
+            "type": "string",
+            "description": "Explicación del cuello de botella en español."
+          },
+          "classification": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Classification",
+                "description": "Clasificación orientativa; `null` sin FPS."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Confidence",
+                "description": "Confianza de la estimación; `null` sin FPS."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fps": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FpsRange",
+                "description": "FPS con rango; `null` si no hay datos suficientes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "game": {
+            "type": "string",
+            "description": "Juego consultado."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Etiqueta obligatoria `Estimado`; `null` sin FPS."
+          },
+          "message": {
+            "type": "string",
+            "description": "Mensaje en español sobre el origen y los datos faltantes."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/EstimateOrigin",
+            "description": "Origen del dato."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SimulationStatus",
+            "description": "`ok` si hay FPS; `insufficient` si no hay datos."
+          }
+        }
+      },
+      "GameQueryCount": {
+        "type": "object",
+        "description": "Juego consultado y su frecuencia en el simulador.",
+        "required": [
+          "game",
+          "queries"
+        ],
+        "properties": {
+          "game": {
+            "type": "string",
+            "description": "Nombre canónico del juego en el catálogo."
+          },
+          "queries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Veces que se pidió una estimación para ese juego."
+          }
+        }
+      },
+      "GameValue": {
+        "type": "object",
+        "description": "Precio por FPS estimado de un juego.",
+        "required": [
+          "game",
+          "status",
+          "message"
+        ],
+        "properties": {
+          "confidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Confidence",
+                "description": "Confianza de la estimación; `null` sin FPS."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fps": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FpsRange",
+                "description": "FPS con rango; `null` si no hay datos suficientes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "game": {
+            "type": "string",
+            "description": "Juego consultado."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Etiqueta obligatoria `Estimado`; `null` sin FPS."
+          },
+          "message": {
+            "type": "string",
+            "description": "Explicación en español del origen y de los datos faltantes."
+          },
+          "price_per_fps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio por FPS central: precio de CPU y GPU entre el FPS; `null` sin FPS\no si falta el precio de alguna de esas piezas."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SimulationStatus",
+            "description": "`ok` si hay FPS; `insufficient` si no hay datos."
           }
         }
       },
@@ -1605,6 +2461,64 @@
           }
         }
       },
+      "MissingPerformance": {
+        "type": "object",
+        "description": "Pieza sin puntaje de rendimiento en el modelo de FPS.",
+        "required": [
+          "category",
+          "component_id",
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo, en español, por el que no suma puntos de rendimiento."
+          }
+        }
+      },
+      "MissingPrice": {
+        "type": "object",
+        "description": "Pieza excluida del cálculo por no traer precio de referencia.",
+        "required": [
+          "category",
+          "component_id",
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo, en español, por el que no entra al cálculo."
+          }
+        }
+      },
       "MotherboardSpecs": {
         "type": "object",
         "description": "Especificaciones de una placa madre.",
@@ -1682,6 +2596,52 @@
           "incompatible",
           "incompleta"
         ]
+      },
+      "PerformancePart": {
+        "type": "object",
+        "description": "Aporte de una pieza al rendimiento de la configuración.",
+        "required": [
+          "category",
+          "component_id",
+          "name",
+          "points"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza con puntaje de rendimiento."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nombre comercial de la pieza."
+          },
+          "points": {
+            "type": "number",
+            "format": "double",
+            "description": "Puntaje de rendimiento del modelo de FPS (spec 2.6)."
+          },
+          "price_per_point": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio por punto de rendimiento; `null` sin precio."
+          },
+          "reference_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio de referencia; `null` si la fuente no lo trae."
+          }
+        }
       },
       "PowerConnector": {
         "type": "object",
@@ -1789,6 +2749,15 @@
           }
         }
       },
+      "PriceStatus": {
+        "type": "string",
+        "description": "Estado del cálculo de precio de una configuración.",
+        "enum": [
+          "completo",
+          "parcial",
+          "sin_precios"
+        ]
+      },
       "PsuSpecs": {
         "type": "object",
         "description": "Especificaciones de una fuente.",
@@ -1814,6 +2783,72 @@
           }
         }
       },
+      "ReportRequest": {
+        "type": "object",
+        "description": "Cuerpo del reporte por configuración.",
+        "properties": {
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Juegos a incluir en los FPS estimados."
+          },
+          "public_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Enlace público de la configuración guardada que se reporta."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calidad gráfica: `low`, `medium`, `high` o `ultra`."
+          },
+          "resolution": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Resolución: `1080p`, `1440p` o `4K`."
+          }
+        }
+      },
+      "SelectedComponent": {
+        "type": "object",
+        "description": "Pieza elegida con la cantidad de configuraciones que la incluyeron.",
+        "required": [
+          "category",
+          "component_id",
+          "selections"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza."
+          },
+          "component_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador de la pieza en el catálogo."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre actual en el catálogo; `null` si la pieza ya no está."
+          },
+          "selections": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Veces que la pieza se eligió al guardar una configuración."
+          }
+        }
+      },
       "Severity": {
         "type": "string",
         "description": "Gravedad de un resultado del validador.",
@@ -1822,6 +2857,90 @@
           "advertencia",
           "informacion",
           "no_verificable"
+        ]
+      },
+      "SimulationReport": {
+        "type": "object",
+        "description": "Informe del simulador.",
+        "required": [
+          "resolution",
+          "quality",
+          "missing",
+          "results",
+          "notes"
+        ],
+        "properties": {
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "Piezas obligatorias que faltan para estimar FPS."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nota permanente de estimación."
+          },
+          "quality": {
+            "type": "string",
+            "description": "Calidad usada."
+          },
+          "resolution": {
+            "type": "string",
+            "description": "Resolución canónica usada, por ejemplo `1920x1080`."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameEstimate"
+            },
+            "description": "Resultado por juego, en el orden solicitado."
+          }
+        }
+      },
+      "SimulationRequest": {
+        "type": "object",
+        "description": "Cuerpo del simulador.",
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLineInput"
+            },
+            "description": "Piezas de la configuración; puede ser parcial. Solo CPU y GPU influyen\nen la estimación."
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Juegos a simular, por su nombre del catálogo de juegos."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calidad gráfica: `low`, `medium`, `high` o `ultra`."
+          },
+          "resolution": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Resolución: `1080p`, `1440p` o `4K`."
+          }
+        }
+      },
+      "SimulationStatus": {
+        "type": "string",
+        "description": "Estado de un juego simulado.",
+        "enum": [
+          "ok",
+          "insufficient"
         ]
       },
       "StorageSpecs": {
@@ -1845,6 +2964,222 @@
               "null"
             ],
             "description": "Interfaz de la unidad."
+          }
+        }
+      },
+      "Suggestion": {
+        "type": "object",
+        "description": "Alternativa sugerida de la misma categoría.",
+        "required": [
+          "category",
+          "current",
+          "alternative",
+          "improvement_percent",
+          "compatibility",
+          "message"
+        ],
+        "properties": {
+          "alternative": {
+            "$ref": "#/components/schemas/ComponentValue",
+            "description": "Alternativa con mejor relación precio/rendimiento."
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category",
+            "description": "Categoría de la pieza reemplazada."
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/OverallStatus",
+            "description": "Estado del validador al sustituir la pieza: solo `compatible` o\n`compatible_con_advertencias`; nunca `incompatible` ni `incompleta`."
+          },
+          "current": {
+            "$ref": "#/components/schemas/ComponentValue",
+            "description": "Pieza que se propone reemplazar."
+          },
+          "improvement_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "Mejora porcentual de la relación precio/rendimiento."
+          },
+          "message": {
+            "type": "string",
+            "description": "Explicación en español de la sugerencia."
+          }
+        }
+      },
+      "ValueComparisonReport": {
+        "type": "object",
+        "description": "Informe de la comparación de costo-beneficio.",
+        "required": [
+          "resolution",
+          "quality",
+          "configurations",
+          "notes"
+        ],
+        "properties": {
+          "configurations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueReport"
+            },
+            "description": "Resultado por configuración, en el orden solicitado."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notas permanentes en español sobre el cálculo."
+          },
+          "quality": {
+            "type": "string",
+            "description": "Calidad usada."
+          },
+          "resolution": {
+            "type": "string",
+            "description": "Resolución canónica usada, por ejemplo `1920x1080`."
+          }
+        }
+      },
+      "ValueConfigurationInput": {
+        "type": "object",
+        "description": "Una configuración dentro de la comparación.",
+        "properties": {
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentLineInput"
+            },
+            "description": "Piezas elegidas; puede ser parcial."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Etiqueta opcional para identificar la configuración en la comparación."
+          }
+        }
+      },
+      "ValueReport": {
+        "type": "object",
+        "description": "Resultado de una configuración.",
+        "required": [
+          "compatibility",
+          "price_status",
+          "missing_prices",
+          "performance",
+          "missing_performance",
+          "games",
+          "suggestions"
+        ],
+        "properties": {
+          "compatibility": {
+            "$ref": "#/components/schemas/OverallStatus",
+            "description": "Estado del validador de compatibilidad para la configuración."
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameValue"
+            },
+            "description": "Precio por FPS estimado, en el orden de los juegos solicitados."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Etiqueta indicada por el cliente; `null` si no se envió."
+          },
+          "missing_performance": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingPerformance"
+            },
+            "description": "Piezas obligatorias para el rendimiento sin puntaje en el modelo."
+          },
+          "missing_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingPrice"
+            },
+            "description": "Piezas excluidas del cálculo por no traer precio."
+          },
+          "performance": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PerformancePart"
+            },
+            "description": "Piezas que aportan puntos de rendimiento."
+          },
+          "performance_points": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Suma de puntos de rendimiento de CPU y GPU; `null` si no hay ninguno."
+          },
+          "price_per_point": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio por punto de rendimiento: precio de las piezas que aportan puntos\nentre esos puntos; `null` sin puntos o si alguna de ellas no trae precio."
+          },
+          "price_status": {
+            "$ref": "#/components/schemas/PriceStatus",
+            "description": "Estado del cálculo de precio."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "description": "Alternativas compatibles con mejor relación precio/rendimiento."
+          },
+          "total_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Precio total de las piezas con precio; `null` si ninguna tiene."
+          }
+        }
+      },
+      "ValueRequest": {
+        "type": "object",
+        "description": "Cuerpo de la comparación de costo-beneficio.",
+        "properties": {
+          "configurations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueConfigurationInput"
+            },
+            "description": "Configuraciones a comparar, entre 1 y 3."
+          },
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Juegos para estimar los FPS con el simulador del spec 2.7."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calidad gráfica: `low`, `medium`, `high` o `ultra`."
+          },
+          "resolution": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Resolución: `1080p`, `1440p` o `4K`."
           }
         }
       }

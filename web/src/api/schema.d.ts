@@ -144,6 +144,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard agregado y anónimo de uso
+         * @description Resume los eventos de uso anónimos: piezas más elegidas, errores de compatibilidad más frecuentes, rangos de presupuesto, juegos más consultados y cobertura de los FPS por origen. No expone datos personales ni el enlace de ninguna configuración.
+         */
+        get: operations["get_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fps/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estima los FPS de una configuración por juego
+         * @description Aplica la prioridad del modelo de FPS: dato directo, estimación por puntajes, extrapolación o sin datos suficientes. Todo FPS se devuelve como rango, con confianza, cuello de botella y la etiqueta Estimado.
+         */
+        post: operations["simulate_fps"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -161,10 +201,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/configurations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reporte exportable de una configuración
+         * @description Reúne las piezas, la compatibilidad, el consumo, los FPS estimados y el costo de una configuración guardada. Los FPS se publican como rango con confianza y la nota de estimación siempre está presente; las fuentes se citan como «dataset».
+         */
+        post: operations["configuration_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/value/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compara configuraciones por costo-beneficio
+         * @description Calcula el precio total de las piezas con precio, el precio por FPS estimado y por punto de rendimiento, compara hasta tres configuraciones y sugiere alternativas de la misma categoría que mejoran la relación precio/rendimiento sin romper la compatibilidad. Las piezas sin precio se informan y se excluyen del cálculo.
+         */
+        post: operations["compare_value"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Etiqueta del cuello de botella.
+         * @enum {string}
+         */
+        BottleneckLabel: "cpu" | "gpu" | "balanced";
+        /** @description Configuraciones observadas dentro de una banda de presupuesto. */
+        BudgetRangeCount: {
+            /**
+             * Format: int64
+             * @description Configuraciones guardadas cuyo total cae en la banda.
+             */
+            configurations: number;
+            /** @description Etiqueta en español de la banda. */
+            label: string;
+            /**
+             * Format: double
+             * @description Límite superior excluido, en USD; `null` en la última banda.
+             */
+            max_price?: number | null;
+            /**
+             * Format: double
+             * @description Límite inferior incluido, en USD.
+             */
+            min_price: number;
+        };
         /** @description Especificaciones de un gabinete. */
         CaseSpecs: {
             /**
@@ -187,6 +292,26 @@ export interface components {
          * @enum {string}
          */
         Category: "cpu" | "motherboard" | "memory" | "gpu" | "case" | "psu" | "cooler" | "storage";
+        /**
+         * @description Clasificación orientativa del FPS central.
+         * @enum {string}
+         */
+        Classification: "injugable" | "jugable" | "fluido" | "alta_tasa_refresco";
+        /** @description Regla de compatibilidad con error y su frecuencia. */
+        CompatibilityErrorCount: {
+            /** @description Código estable de la comprobación. */
+            code: string;
+            /**
+             * Format: int64
+             * @description Veces que la regla falló con gravedad de error.
+             */
+            occurrences: number;
+            /**
+             * Format: int32
+             * @description Número de la regla del spec 2.4 (1 a 11).
+             */
+            rule: number;
+        };
         /** @description Medidas que el visor 3D necesita para mostrar la configuración. */
         CompatibilityMeasurements: {
             /**
@@ -334,6 +459,38 @@ export interface components {
              */
             reference_price?: number | null;
         };
+        /** @description Pieza con precio y puntos de rendimiento, usada en las sugerencias. */
+        ComponentValue: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
+            /**
+             * Format: double
+             * @description Puntaje de rendimiento del modelo de FPS.
+             */
+            points: number;
+            /**
+             * Format: double
+             * @description Precio por punto de rendimiento.
+             */
+            price_per_point: number;
+            /**
+             * Format: double
+             * @description Precio de referencia.
+             */
+            reference_price: number;
+        };
+        /**
+         * @description Confianza de la estimación.
+         * @enum {string}
+         */
+        Confidence: "alta" | "media" | "baja";
         /** @description Configuración guardada y su resumen. */
         Configuration: {
             /** @description Piezas elegidas, una por categoría y varias de almacenamiento. */
@@ -360,6 +517,19 @@ export interface components {
              * @description Unidades de la pieza; para memoria, kits.
              */
             quantity: number;
+        };
+        /** @description Reporte exportable de una configuración guardada. */
+        ConfigurationReport: {
+            /** @description Compatibilidad completa y consumo estimado, según el spec 2.4. */
+            compatibility: components["schemas"]["CompatibilityReport"];
+            /** @description Piezas, costo y resumen de consumo de la configuración. */
+            configuration: components["schemas"]["Configuration"];
+            /** @description FPS estimados por juego, según el spec 2.7. */
+            fps: components["schemas"]["SimulationReport"];
+            /** @description Notas permanentes, incluida la de FPS estimados. */
+            notes: string[];
+            /** @description Fuentes citadas; siempre «dataset». */
+            sources: string[];
         };
         /** @description Resumen de la configuración. */
         ConfigurationSummary: {
@@ -454,12 +624,126 @@ export interface components {
             /** @description Piezas elegidas; puede ser parcial o vacía mientras se arma la PC. */
             components?: components["schemas"]["ComponentLineInput"][];
         };
+        /** @description Dashboard agregado y anónimo de uso. */
+        DashboardReport: {
+            /** @description Distribución de presupuestos observados; incluye las bandas sin datos. */
+            budget_ranges: components["schemas"]["BudgetRangeCount"][];
+            /** @description Reglas de compatibilidad con error, de más a menos frecuentes. */
+            compatibility_errors: components["schemas"]["CompatibilityErrorCount"][];
+            /** @description Cobertura de los FPS consultados según su origen. */
+            data_coverage: components["schemas"]["DataCoverage"];
+            /** @description Juegos más consultados en el simulador de FPS. */
+            most_queried_games: components["schemas"]["GameQueryCount"][];
+            /** @description Piezas más elegidas al guardar configuraciones, de más a menos. */
+            most_selected_components: components["schemas"]["SelectedComponent"][];
+            /** @description Notas permanentes en español sobre el alcance del panel. */
+            notes: string[];
+        };
+        /** @description Cobertura de los FPS consultados según el origen del dato. */
+        DataCoverage: {
+            /**
+             * Format: int64
+             * @description Estimaciones con dato directo del dataset.
+             */
+            direct: number;
+            /**
+             * Format: int64
+             * @description Estimaciones del modelo a partir de puntajes.
+             */
+            estimated: number;
+            /**
+             * Format: int64
+             * @description Estimaciones extrapoladas desde una GPU similar.
+             */
+            extrapolated: number;
+            /**
+             * Format: int64
+             * @description Consultas sin datos suficientes.
+             */
+            insufficient: number;
+            /**
+             * Format: int64
+             * @description Total de juegos consultados.
+             */
+            total: number;
+        };
         /** @description Cuerpo uniforme de error. */
         ErrorBody: {
             /** @description Código estable para clientes y pruebas. */
             code: string;
             /** @description Mensaje legible en español; nunca incluye detalle técnico. */
             message: string;
+        };
+        /**
+         * @description Origen del FPS según la prioridad del spec 2.6.
+         * @enum {string}
+         */
+        EstimateOrigin: "direct" | "estimated" | "extrapolated" | "insufficient";
+        /** @description Rango de FPS; nunca se publica solo el punto. */
+        FpsRange: {
+            /**
+             * Format: double
+             * @description Máximo del rango.
+             */
+            max: number;
+            /**
+             * Format: double
+             * @description Mínimo del rango.
+             */
+            min: number;
+            /**
+             * Format: double
+             * @description FPS central.
+             */
+            point: number;
+        };
+        /** @description Resultado por juego. */
+        GameEstimate: {
+            bottleneck?: components["schemas"]["BottleneckLabel"] | null;
+            /** @description Explicación del cuello de botella en español. */
+            bottleneck_note: string;
+            classification?: components["schemas"]["Classification"] | null;
+            confidence?: components["schemas"]["Confidence"] | null;
+            fps?: components["schemas"]["FpsRange"] | null;
+            /** @description Juego consultado. */
+            game: string;
+            /** @description Etiqueta obligatoria `Estimado`; `null` sin FPS. */
+            label?: string | null;
+            /** @description Mensaje en español sobre el origen y los datos faltantes. */
+            message: string;
+            /** @description Origen del dato. */
+            origin: components["schemas"]["EstimateOrigin"];
+            /** @description `ok` si hay FPS; `insufficient` si no hay datos. */
+            status: components["schemas"]["SimulationStatus"];
+        };
+        /** @description Juego consultado y su frecuencia en el simulador. */
+        GameQueryCount: {
+            /** @description Nombre canónico del juego en el catálogo. */
+            game: string;
+            /**
+             * Format: int64
+             * @description Veces que se pidió una estimación para ese juego.
+             */
+            queries: number;
+        };
+        /** @description Precio por FPS estimado de un juego. */
+        GameValue: {
+            confidence?: components["schemas"]["Confidence"] | null;
+            fps?: components["schemas"]["FpsRange"] | null;
+            /** @description Juego consultado. */
+            game: string;
+            /** @description Etiqueta obligatoria `Estimado`; `null` sin FPS. */
+            label?: string | null;
+            /** @description Explicación en español del origen y de los datos faltantes. */
+            message: string;
+            /**
+             * Format: double
+             * @description Precio por FPS central: precio de CPU y GPU entre el FPS; `null` sin FPS
+             *     o si falta el precio de alguna de esas piezas.
+             */
+            price_per_fps?: number | null;
+            /** @description `ok` si hay FPS; `insufficient` si no hay datos. */
+            status: components["schemas"]["SimulationStatus"];
         };
         /** @description Especificaciones de una GPU. */
         GpuSpecs: {
@@ -537,6 +821,34 @@ export interface components {
             /** @description Dato que falta, en español. */
             reason: string;
         };
+        /** @description Pieza sin puntaje de rendimiento en el modelo de FPS. */
+        MissingPerformance: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
+            /** @description Motivo, en español, por el que no suma puntos de rendimiento. */
+            reason: string;
+        };
+        /** @description Pieza excluida del cálculo por no traer precio de referencia. */
+        MissingPrice: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
+            /** @description Motivo, en español, por el que no entra al cálculo. */
+            reason: string;
+        };
         /** @description Especificaciones de una placa madre. */
         MotherboardSpecs: {
             /** @description Formato de la placa. */
@@ -571,6 +883,33 @@ export interface components {
          * @enum {string}
          */
         OverallStatus: "compatible" | "compatible_con_advertencias" | "incompatible" | "incompleta";
+        /** @description Aporte de una pieza al rendimiento de la configuración. */
+        PerformancePart: {
+            /** @description Categoría de la pieza con puntaje de rendimiento. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /** @description Nombre comercial de la pieza. */
+            name: string;
+            /**
+             * Format: double
+             * @description Puntaje de rendimiento del modelo de FPS (spec 2.6).
+             */
+            points: number;
+            /**
+             * Format: double
+             * @description Precio por punto de rendimiento; `null` sin precio.
+             */
+            price_per_point?: number | null;
+            /**
+             * Format: double
+             * @description Precio de referencia; `null` si la fuente no lo trae.
+             */
+            reference_price?: number | null;
+        };
         /** @description Conector de energía de una GPU o de una fuente. */
         PowerConnector: {
             /** @description Tipo de conector. */
@@ -632,6 +971,11 @@ export interface components {
              */
             uncertainty_margin_percent: number;
         };
+        /**
+         * @description Estado del cálculo de precio de una configuración.
+         * @enum {string}
+         */
+        PriceStatus: "completo" | "parcial" | "sin_precios";
         /** @description Especificaciones de una fuente. */
         PsuSpecs: {
             /** @description Certificación de eficiencia. */
@@ -642,17 +986,162 @@ export interface components {
              */
             wattage_w: number | null;
         };
+        /** @description Cuerpo del reporte por configuración. */
+        ReportRequest: {
+            /** @description Juegos a incluir en los FPS estimados. */
+            games?: string[];
+            /** @description Enlace público de la configuración guardada que se reporta. */
+            public_id?: string | null;
+            /** @description Calidad gráfica: `low`, `medium`, `high` o `ultra`. */
+            quality?: string | null;
+            /** @description Resolución: `1080p`, `1440p` o `4K`. */
+            resolution?: string | null;
+        };
+        /** @description Pieza elegida con la cantidad de configuraciones que la incluyeron. */
+        SelectedComponent: {
+            /** @description Categoría de la pieza. */
+            category: components["schemas"]["Category"];
+            /**
+             * Format: int64
+             * @description Identificador de la pieza en el catálogo.
+             */
+            component_id: number;
+            /** @description Nombre actual en el catálogo; `null` si la pieza ya no está. */
+            name?: string | null;
+            /**
+             * Format: int64
+             * @description Veces que la pieza se eligió al guardar una configuración.
+             */
+            selections: number;
+        };
         /**
          * @description Gravedad de un resultado del validador.
          * @enum {string}
          */
         Severity: "error" | "advertencia" | "informacion" | "no_verificable";
+        /** @description Informe del simulador. */
+        SimulationReport: {
+            /** @description Piezas obligatorias que faltan para estimar FPS. */
+            missing: components["schemas"]["Category"][];
+            /** @description Nota permanente de estimación. */
+            notes: string[];
+            /** @description Calidad usada. */
+            quality: string;
+            /** @description Resolución canónica usada, por ejemplo `1920x1080`. */
+            resolution: string;
+            /** @description Resultado por juego, en el orden solicitado. */
+            results: components["schemas"]["GameEstimate"][];
+        };
+        /** @description Cuerpo del simulador. */
+        SimulationRequest: {
+            /**
+             * @description Piezas de la configuración; puede ser parcial. Solo CPU y GPU influyen
+             *     en la estimación.
+             */
+            components?: components["schemas"]["ComponentLineInput"][];
+            /** @description Juegos a simular, por su nombre del catálogo de juegos. */
+            games?: string[];
+            /** @description Calidad gráfica: `low`, `medium`, `high` o `ultra`. */
+            quality?: string | null;
+            /** @description Resolución: `1080p`, `1440p` o `4K`. */
+            resolution?: string | null;
+        };
+        /**
+         * @description Estado de un juego simulado.
+         * @enum {string}
+         */
+        SimulationStatus: "ok" | "insufficient";
         /** @description Especificaciones de una unidad de almacenamiento. */
         StorageSpecs: {
             /** @description Formato físico de la unidad. */
             form_factor: string | null;
             /** @description Interfaz de la unidad. */
             interface: string | null;
+        };
+        /** @description Alternativa sugerida de la misma categoría. */
+        Suggestion: {
+            /** @description Alternativa con mejor relación precio/rendimiento. */
+            alternative: components["schemas"]["ComponentValue"];
+            /** @description Categoría de la pieza reemplazada. */
+            category: components["schemas"]["Category"];
+            /**
+             * @description Estado del validador al sustituir la pieza: solo `compatible` o
+             *     `compatible_con_advertencias`; nunca `incompatible` ni `incompleta`.
+             */
+            compatibility: components["schemas"]["OverallStatus"];
+            /** @description Pieza que se propone reemplazar. */
+            current: components["schemas"]["ComponentValue"];
+            /**
+             * Format: double
+             * @description Mejora porcentual de la relación precio/rendimiento.
+             */
+            improvement_percent: number;
+            /** @description Explicación en español de la sugerencia. */
+            message: string;
+        };
+        /** @description Informe de la comparación de costo-beneficio. */
+        ValueComparisonReport: {
+            /** @description Resultado por configuración, en el orden solicitado. */
+            configurations: components["schemas"]["ValueReport"][];
+            /** @description Notas permanentes en español sobre el cálculo. */
+            notes: string[];
+            /** @description Calidad usada. */
+            quality: string;
+            /** @description Resolución canónica usada, por ejemplo `1920x1080`. */
+            resolution: string;
+        };
+        /** @description Una configuración dentro de la comparación. */
+        ValueConfigurationInput: {
+            /** @description Piezas elegidas; puede ser parcial. */
+            components?: components["schemas"]["ComponentLineInput"][];
+            /** @description Etiqueta opcional para identificar la configuración en la comparación. */
+            label?: string | null;
+        };
+        /** @description Resultado de una configuración. */
+        ValueReport: {
+            /** @description Estado del validador de compatibilidad para la configuración. */
+            compatibility: components["schemas"]["OverallStatus"];
+            /** @description Precio por FPS estimado, en el orden de los juegos solicitados. */
+            games: components["schemas"]["GameValue"][];
+            /** @description Etiqueta indicada por el cliente; `null` si no se envió. */
+            label?: string | null;
+            /** @description Piezas obligatorias para el rendimiento sin puntaje en el modelo. */
+            missing_performance: components["schemas"]["MissingPerformance"][];
+            /** @description Piezas excluidas del cálculo por no traer precio. */
+            missing_prices: components["schemas"]["MissingPrice"][];
+            /** @description Piezas que aportan puntos de rendimiento. */
+            performance: components["schemas"]["PerformancePart"][];
+            /**
+             * Format: double
+             * @description Suma de puntos de rendimiento de CPU y GPU; `null` si no hay ninguno.
+             */
+            performance_points?: number | null;
+            /**
+             * Format: double
+             * @description Precio por punto de rendimiento: precio de las piezas que aportan puntos
+             *     entre esos puntos; `null` sin puntos o si alguna de ellas no trae precio.
+             */
+            price_per_point?: number | null;
+            /** @description Estado del cálculo de precio. */
+            price_status: components["schemas"]["PriceStatus"];
+            /** @description Alternativas compatibles con mejor relación precio/rendimiento. */
+            suggestions: components["schemas"]["Suggestion"][];
+            /**
+             * Format: double
+             * @description Precio total de las piezas con precio; `null` si ninguna tiene.
+             */
+            total_price?: number | null;
+        };
+        /** @description Cuerpo de la comparación de costo-beneficio. */
+        ValueRequest: {
+            /** @description Configuraciones a comparar, entre 1 y 3. */
+            configurations?: components["schemas"]["ValueConfigurationInput"][];
+            /** @description Juegos para estimar los FPS con el simulador del spec 2.7. */
+            games?: string[];
+            /** @description Calidad gráfica: `low`, `medium`, `high` o `ultra`. */
+            quality?: string | null;
+            /** @description Resolución: `1080p`, `1440p` o `4K`. */
+            resolution?: string | null;
         };
     };
     responses: never;
@@ -1144,6 +1633,135 @@ export interface operations {
             };
         };
     };
+    get_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dashboard agregado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardReport"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al agregar los eventos de uso */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    simulate_fps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulationRequest"];
+            };
+        };
+        responses: {
+            /** @description Estimación por juego */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationReport"];
+                };
+            };
+            /** @description JSON sintácticamente inválido o petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al consultar los datos de FPS */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El modelo de FPS no está configurado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -1180,6 +1798,193 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    configuration_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Reporte de la configuración */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigurationReport"];
+                };
+            };
+            /** @description Enlace no válido o petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description La configuración no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al generar el reporte */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El modelo de FPS no está configurado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    compare_value: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValueRequest"];
+            };
+        };
+        responses: {
+            /** @description Comparación de costo-beneficio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValueComparisonReport"];
+                };
+            };
+            /** @description JSON sintácticamente inválido o petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo supera el tamaño máximo que acepta la API */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El cuerpo no se envió como JSON (falta o no es application/json) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El JSON es válido, pero algún campo tiene un tipo incorrecto */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al calcular el costo-beneficio */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description El modelo de FPS no está configurado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
