@@ -1,0 +1,124 @@
+/**
+ * Peticiones a la API y normalización de fallos (spec 3.1).
+ *
+ * Cada consulta pasa completa por `ejecutar`: construir el cliente también
+ * puede fallar (`API_URL` ausente o inválida), así que ocurre dentro del mismo
+ * `try`. Ningún error técnico llega a la interfaz: se traduce a un mensaje en
+ * español con forma `ResultadoApi`.
+ */
+import { createApiClient, type ApiClient } from './client'
+import { resolveApiBaseUrl } from './config'
+import { mensajeDeConexion, type ResultadoApi } from './errors'
+import type { components } from './schema'
+
+type Health = components['schemas']['Health']
+type ComponentPage = components['schemas']['ComponentPage']
+type Configuration = components['schemas']['Configuration']
+type DashboardReport = components['schemas']['DashboardReport']
+type Category = components['schemas']['Category']
+
+/** Filtros aceptados por el listado del catálogo. */
+export interface FiltrosCatalogo {
+  category: Category
+  q?: string
+  page?: number
+  page_size?: number
+}
+
+interface RespuestaApi<T> {
+  data?: T
+  error?: unknown
+  response: Response
+}
+
+function esCuerpoDeError(valor: unknown): valor is { code: string; message: string } {
+  return (
+    typeof valor === 'object' &&
+    valor !== null &&
+    typeof (valor as Record<string, unknown>)['message'] === 'string'
+  )
+}
+
+function esSalud(valor: unknown): valor is Health {
+  return (
+    typeof valor === 'object' &&
+    valor !== null &&
+    typeof (valor as Record<string, unknown>)['status'] === 'string' &&
+    typeof (valor as Record<string, unknown>)['database'] === 'string'
+  )
+}
+
+/** Cliente de la API según `API_URL`. Puede lanzar si la variable no sirve. */
+function clienteApi(): ApiClient {
+  return createApiClient(resolveApiBaseUrl())
+}
+
+/**
+ * Ejecuta una petición y normaliza respuesta o fallo.
+ *
+ * La función recibe el cliente ya construido para que la creación, la
+ * validación de `API_URL` y la petición compartan el mismo manejo de errores.
+ */
+async function ejecutar<T>(
+  pedir: (cliente: ApiClient) => Promise<RespuestaApi<T>>,
+): Promise<ResultadoApi<T>> {
+  try {
+    const { data, error, response } = await pedir(clienteApi())
+    if (data !== undefined) {
+      return { ok: true, data }
+    }
+    if (esCuerpoDeError(error)) {
+      return { ok: false, message: error.message }
+    }
+    return {
+      ok: false,
+      message: `La API no pudo completar la solicitud (${response.status}). Inténtalo de nuevo.`,
+    }
+  } catch (fallo) {
+    return { ok: false, message: mensajeDeConexion(fallo) }
+  }
+}
+
+/** Estado del servicio y de la base de datos. */
+export async function consultarSalud(): Promise<ResultadoApi<Health>> {
+  return ejecutar(async (cliente) => {
+    const resultado = await cliente.GET('/health')
+    // La API responde 503 con el mismo cuerpo cuando la base no está disponible.
+    if (resultado.data === undefined && esSalud(resultado.error)) {
+      return { ...resultado, data: resultado.error }
+    }
+    return resultado
+  })
+}
+
+/** Listado paginado de piezas del catálogo. */
+export function consultarCatalogo(entrada: FiltrosCatalogo): Promise<ResultadoApi<ComponentPage>> {
+  return ejecutar((cliente) =>
+    cliente.GET('/components', {
+      params: {
+        query: {
+          category: entrada.category,
+          q: entrada.q,
+          page: entrada.page,
+          page_size: entrada.page_size,
+        },
+      },
+    }),
+  )
+}
+
+/** Configuración guardada a partir de su enlace público. */
+export function consultarConfiguracion(
+  publicId: string,
+): Promise<ResultadoApi<Configuration>> {
+  return ejecutar((cliente) =>
+    cliente.GET('/configurations/{public_id}', {
+      params: { path: { public_id: publicId } },
+    }),
+  )
+}
+
+/** Dashboard agregado y anónimo de uso. */
+export function consultarDashboard(): Promise<ResultadoApi<DashboardReport>> {
+  return ejecutar((cliente) => cliente.GET('/dashboard'))
+}
