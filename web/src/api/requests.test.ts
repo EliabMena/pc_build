@@ -209,6 +209,15 @@ describe('respuestas normales de la API', () => {
     if (resultado.ok) expect(resultado.data.summary).toEqual(configuracion.summary)
   })
 
+  test('preview conserva quantity en kits de RAM según el contrato', async () => {
+    process.env['API_URL'] = base
+    const components = [{ category: 'memory', component_id: 12, quantity: 2 }]
+
+    await previsualizarConfiguracion(components)
+
+    expect(ultimoCuerpo).toEqual({ components })
+  })
+
   test('el dashboard devuelve el agregado', async () => {
     process.env['API_URL'] = base
     const resultado = await consultarDashboard()

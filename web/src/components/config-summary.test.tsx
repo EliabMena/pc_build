@@ -22,6 +22,38 @@ test('resumen vacío no dice que todas las piezas tienen precio', () => {
   expect(html).not.toContain('Todas las piezas tienen precio')
 })
 
+test('resumen en carga indica que consulta a la API', () => {
+  const html = renderToStaticMarkup(
+    createElement(ResumenConfiguracion, {
+      resumen: null,
+      piezasCount: 2,
+      estado: 'cargando',
+    }),
+  )
+
+  expect(html).toContain('Consultando…')
+  expect(html).toContain('role="status"')
+  expect(html).not.toContain('Guarda la configuración')
+  expect(html).not.toContain('Sin precio')
+  expect(html).not.toContain('Sin dato')
+})
+
+test('resumen fallido indica que los datos no están disponibles', () => {
+  const html = renderToStaticMarkup(
+    createElement(ResumenConfiguracion, {
+      resumen: null,
+      piezasCount: 2,
+      estado: 'error',
+    }),
+  )
+
+  expect(html).toContain('No disponible')
+  expect(html).toContain('role="alert"')
+  expect(html).not.toContain('falta el precio')
+  expect(html).not.toContain('Sin precio')
+  expect(html).not.toContain('Sin dato')
+})
+
 test('muestra el consumo y el estado recibido de la API', () => {
   const html = renderToStaticMarkup(
     createElement(ResumenConfiguracion, {

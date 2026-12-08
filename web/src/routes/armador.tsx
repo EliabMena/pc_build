@@ -181,9 +181,11 @@ function Armador() {
 
       <section aria-labelledby="resumen" className="sticky bottom-0 z-10 -mx-gutter-md border-t border-outline-variant bg-surface/95 p-gutter-md backdrop-blur">
         <h2 id="resumen" className="mb-gutter-sm text-title-md text-on-surface">Resumen de la configuración</h2>
-        <ResumenConfiguracion resumen={resumenApi} piezasCount={piezas.length} />
-        {cargandoPreview ? <p role="status" className="mt-gutter-xs text-body-sm text-on-surface-variant">Actualizando precio y consumo…</p> : null}
-        {errorPreview ? <p role="alert" className="mt-gutter-xs text-body-sm text-error">No se pudo actualizar el resumen. Revisa las piezas o inténtalo de nuevo.</p> : null}
+        <ResumenConfiguracion
+          resumen={resumenApi}
+          piezasCount={piezas.length}
+          estado={cargandoPreview ? 'cargando' : errorPreview ? 'error' : undefined}
+        />
         <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
           <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { revisionBorrador.current += 1; setCargandoPreview(false); setEnlace(null); setEstadoCopia(null); setErrorGuardar(false); guardar.mutate({ revision: revisionBorrador.current, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
           {enlace ? <a href={enlace} className={claseBotonSecundario}>Abrir configuración compartida</a> : null}
