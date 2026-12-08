@@ -1,12 +1,33 @@
 /**
- * Renderizador del visor 3D (spec 4.1).
+ * Renderizador del visor 3D (specs 4.1 y 4.2).
  *
  * Este módulo importa `three` y el paquete de modelos: solo entra en el bundle
  * del cliente porque `visor.tsx` lo carga con `lazy` después del montaje.
+ *
+ * La escena base (4.2) muestra el gabinete vacío centrado, con iluminación que
+ * deja ver el interior y el frente, cámara orbital con límites y cámaras
+ * predefinidas. Las piezas de la configuración llegan en el spec 4.3.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { cargarModelo, type ClaveModelo } from './registro'
+import {
+  ANGULO_VERTICAL,
+  VISTAS_CAMARA,
+  VISTA_INICIAL,
+  ajustarEncuadre,
+  esVistaConjunto,
+  limitesOrbita,
+  mantenerCamaraFuera,
+  margenCamara,
+  planosCamara,
+  radioCaja,
+  vistaCamara,
+  type CajaEscena,
+  type VistaCamaraId,
+} from './escena'
 
 interface Visor3DProps {
   clave: ClaveModelo
@@ -14,8 +35,16 @@ interface Visor3DProps {
   alFallar: () => void
 }
 
+/** Controles que el componente expone a los botones de cámara. */
+interface EscenaMontada {
+  aplicarVista: (id: VistaCamaraId) => void
+  desmontar: () => void
+}
+
 export default function Visor3D({ clave, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
+  const escena = useRef<EscenaMontada | null>(null)
+  const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
 
   useEffect(() => {
     const nodo = contenedor.current
@@ -23,14 +52,15 @@ export default function Visor3D({ clave, alFallar }: Visor3DProps) {
       return
     }
     let activo = true
-    let desmontar: (() => void) | null = null
+    setVistaActiva(VISTA_INICIAL)
 
     void cargarModelo(clave)
       .then((modelo) => {
         if (!activo) {
+          liberar(modelo)
           return
         }
-        desmontar = montarEscena(nodo, modelo)
+        escena.current = montarEscena(nodo, modelo)
       })
       .catch(() => {
         if (activo) {
@@ -40,86 +70,255 @@ export default function Visor3D({ clave, alFallar }: Visor3DProps) {
 
     return () => {
       activo = false
-      desmontar?.()
+      escena.current?.desmontar()
+      escena.current = null
     }
   }, [clave, alFallar])
 
+  const irA = (id: VistaCamaraId) => {
+    setVistaActiva(id)
+    escena.current?.aplicarVista(id)
+  }
+
   return (
-    <div
-      ref={contenedor}
-      role="img"
-      aria-label={`Vista 3D del modelo ${clave}`}
-      className="h-80 w-full overflow-hidden rounded-xl border border-outline-variant bg-surface-container-low sm:h-96"
-    />
+    <div>
+      <div
+        ref={contenedor}
+        role="img"
+        aria-label={`Vista 3D del modelo ${clave}`}
+        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low sm:h-96"
+      />
+      <div
+        role="group"
+        aria-label="Cámaras predefinidas"
+        className="flex flex-wrap gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm"
+      >
+        {VISTAS_CAMARA.map((vista) => {
+          const activa = vista.id === vistaActiva
+          return (
+            <button
+              key={vista.id}
+              type="button"
+              aria-pressed={activa}
+              onClick={() => irA(vista.id)}
+              className={`inline-flex min-h-9 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 ${
+                activa
+                  ? 'border-primary bg-primary text-on-primary'
+                  : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              {vista.etiqueta}
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
-function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): () => void {
+function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): EscenaMontada {
   const escena = new THREE.Scene()
-  escena.background = new THREE.Color(0x10141b)
+  escena.background = new THREE.Color(0x0e1117)
+  const caja = centrarEnOrigen(modelo)
   escena.add(modelo)
 
-  const camara = new THREE.PerspectiveCamera(38, 1, 0.1, 2000)
+  const radio = radioCaja(caja)
+  const planos = planosCamara(caja)
+
+  const camara = new THREE.PerspectiveCamera(ANGULO_VERTICAL, 1, planos.cercano, planos.lejano)
   const renderizador = new THREE.WebGLRenderer({ antialias: true })
   renderizador.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderizador.toneMapping = THREE.ACESFilmicToneMapping
+  renderizador.toneMappingExposure = 1.05
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
 
-  escena.add(new THREE.HemisphereLight(0xcfe0ff, 0x1a1d22, 1.3))
-  const clave = new THREE.DirectionalLight(0xffffff, 2)
-  clave.position.set(18, 26, 30)
-  escena.add(clave)
-  const relleno = new THREE.DirectionalLight(0x9dc0ff, 0.9)
-  relleno.position.set(-20, 6, -18)
-  escena.add(relleno)
-  const frontal = new THREE.DirectionalLight(0xffffff, 1.2)
-  frontal.position.set(4, 8, 36)
-  escena.add(frontal)
+  // Entorno de estudio para los materiales metálicos: sin él, el acero y la
+  // malla del frente reflejan negro y la vista frontal queda apagada.
+  const generadorEntorno = new THREE.PMREMGenerator(renderizador)
+  const entorno = generadorEntorno.fromScene(new RoomEnvironment(), 0.04)
+  escena.environment = entorno.texture
+  escena.environmentIntensity = 0.1
+  generadorEntorno.dispose()
 
-  encuadrar(camara, modelo)
+  // Luz general + clave + relleno. El frente (+X) y el vidrio (+Z) llevan luz
+  // propia para que la vista frontal no quede oscura como en el prototipo.
+  escena.add(new THREE.AmbientLight(0xffffff, 0.35))
+  escena.add(new THREE.HemisphereLight(0xd8e6ff, 0x1b1f26, 1.4))
+  const luzClave = new THREE.DirectionalLight(0xffffff, 2.8)
+  luzClave.name = 'luz_clave'
+  luzClave.position.set(radio * 1.3, radio * 1.7, radio * 1.1)
+  escena.add(luzClave)
+  const luzRelleno = new THREE.DirectionalLight(0x9dc0ff, 1.4)
+  luzRelleno.name = 'luz_relleno'
+  luzRelleno.position.set(-radio * 1.6, radio * 0.5, -radio * 1.2)
+  escena.add(luzRelleno)
+  const luzFrontal = new THREE.DirectionalLight(0xffffff, 8)
+  luzFrontal.name = 'luz_frontal'
+  luzFrontal.position.set(radio * 2.4, radio * 0.5, radio * 0.2)
+  escena.add(luzFrontal)
+  const luzVidrio = new THREE.DirectionalLight(0xffffff, 1.5)
+  luzVidrio.name = 'luz_vidrio'
+  luzVidrio.position.set(radio * 0.6, radio * 0.7, radio * 2.2)
+  escena.add(luzVidrio)
+  const luzInterior = new THREE.PointLight(0xffe6c4, radio * 12, radio * 5)
+  luzInterior.name = 'luz_interior'
+  luzInterior.position.set(0, radio * 0.1, 0)
+  escena.add(luzInterior)
 
-  const dibujar = () => {
+  const limites = limitesOrbita(caja)
+  const controles = new OrbitControls(camara, renderizador.domElement)
+  controles.enableDamping = true
+  controles.dampingFactor = 0.09
+  controles.enablePan = false
+  controles.rotateSpeed = 0.7
+  controles.zoomSpeed = 0.8
+  controles.minDistance = limites.distanciaMinima
+  controles.maxDistance = limites.distanciaMaxima
+  controles.minPolarAngle = limites.anguloPolarMinimo
+  controles.maxPolarAngle = limites.anguloPolarMaximo
+
+  // La distancia mínima de OrbitControls es escalar; esta comprobación impide
+  // entrar en la caja (caras y esquinas) desde cualquier dirección y objetivo.
+  const margen = margenCamara(caja)
+  const mantenerFueraDeLaCaja = (): boolean => {
+    const objetivo: readonly [number, number, number] = [
+      controles.target.x,
+      controles.target.y,
+      controles.target.z,
+    ]
+    const segura = mantenerCamaraFuera(
+      caja,
+      objetivo,
+      camara.position.toArray() as [number, number, number],
+      margen,
+    )
+    const cambio = segura.some(
+      (valor, eje) => Math.abs(valor - camara.position.getComponent(eje)) > 1e-9,
+    )
+    if (cambio) camara.position.set(...segura)
+    return cambio
+  }
+
+  const actualizarLienzo = () => {
     const ancho = Math.max(contenedor.clientWidth, 1)
     const alto = Math.max(contenedor.clientHeight, 1)
     renderizador.setSize(ancho, alto, false)
     camara.aspect = ancho / alto
     camara.updateProjectionMatrix()
+  }
+
+  const dibujar = () => {
+    actualizarLienzo()
     renderizador.render(escena, camara)
   }
 
-  dibujar()
+  // Las vistas de conjunto se reajustan al cambiar el tamaño del lienzo: sin
+  // esto, un contenedor estrecho recorta el gabinete aunque la cámara no se
+  // mueva. Si el usuario ya orbitó o hizo zoom, se conserva su encuadre y solo
+  // se aleja si la caja se recorta; si no lo tocó, se vuelve al encuadre exacto
+  // del nuevo aspecto. Las vistas por zona mantienen su distancia.
+  let vistaActual: VistaCamaraId = VISTA_INICIAL
+  let interactuado = false
+  const alEmpezar = () => {
+    interactuado = true
+  }
+  controles.addEventListener('start', alEmpezar)
 
-  const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(dibujar)
+  const alRedimensionar = () => {
+    actualizarLienzo()
+    if (esVistaConjunto(vistaActual)) {
+      if (interactuado) {
+        const objetivo: readonly [number, number, number] = [
+          controles.target.x,
+          controles.target.y,
+          controles.target.z,
+        ]
+        const ajustada = ajustarEncuadre(
+          caja,
+          objetivo,
+          camara.position.toArray() as [number, number, number],
+          camara.aspect,
+        )
+        camara.position.set(...ajustada)
+      } else {
+        const vista = vistaCamara(vistaActual, caja, camara.aspect)
+        camara.position.set(...vista.posicion)
+        controles.target.set(...vista.objetivo)
+      }
+      controles.update()
+      mantenerFueraDeLaCaja()
+    }
+    renderizador.render(escena, camara)
+  }
+
+  const aplicarVista = (id: VistaCamaraId) => {
+    actualizarLienzo()
+    const vista = vistaCamara(id, caja, camara.aspect)
+    camara.position.set(...vista.posicion)
+    controles.target.set(...vista.objetivo)
+    vistaActual = id
+    interactuado = false
+    controles.update()
+    mantenerFueraDeLaCaja()
+    renderizador.render(escena, camara)
+  }
+
+  aplicarVista(VISTA_INICIAL)
+  const alCambiar = () => {
+    mantenerFueraDeLaCaja()
+    dibujar()
+  }
+  controles.addEventListener('change', alCambiar)
+
+  const observador =
+    typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(alRedimensionar)
   observador?.observe(contenedor)
-  window.addEventListener('resize', dibujar)
+  window.addEventListener('resize', alRedimensionar)
 
-  return () => {
-    observador?.disconnect()
-    window.removeEventListener('resize', dibujar)
-    renderizador.dispose()
-    renderizador.domElement.remove()
-    liberar(modelo)
+  // La amortiguación de la órbita necesita actualizaciones seguidas; solo se
+  // redibuja cuando los controles avisan de un cambio.
+  let animacion = 0
+  const ciclo = () => {
+    animacion = window.requestAnimationFrame(ciclo)
+    controles.update()
+    if (mantenerFueraDeLaCaja()) {
+      dibujar()
+    }
+  }
+  animacion = window.requestAnimationFrame(ciclo)
+
+  return {
+    aplicarVista,
+    desmontar: () => {
+      window.cancelAnimationFrame(animacion)
+      observador?.disconnect()
+      window.removeEventListener('resize', alRedimensionar)
+      controles.removeEventListener('change', alCambiar)
+      controles.removeEventListener('start', alEmpezar)
+      controles.dispose()
+      escena.environment = null
+      entorno.dispose()
+      renderizador.dispose()
+      renderizador.domElement.remove()
+      liberar(modelo)
+    },
   }
 }
 
-/** Coloca la cámara a una distancia que deja ver el modelo completo. */
-function encuadrar(camara: THREE.PerspectiveCamera, modelo: THREE.Object3D) {
+/** Centra el modelo en el origen y devuelve su caja ya centrada. */
+function centrarEnOrigen(modelo: THREE.Object3D): CajaEscena {
   modelo.updateMatrixWorld(true)
-  const caja = new THREE.Box3().setFromObject(modelo)
-  const centro = caja.getCenter(new THREE.Vector3())
-  const tamano = caja.getSize(new THREE.Vector3())
-  const radio = Math.max(tamano.x, tamano.y, tamano.z) / 2
-  const distancia = (radio / Math.sin(THREE.MathUtils.degToRad(camara.fov) / 2)) * 1.2
-  camara.position.set(
-    centro.x + distancia * 0.8,
-    centro.y + distancia * 0.5,
-    centro.z + distancia * 0.9,
-  )
-  camara.near = Math.max(distancia / 100, 0.05)
-  camara.far = distancia * 20
-  camara.lookAt(centro)
-  camara.updateProjectionMatrix()
+  const inicial = new THREE.Box3().setFromObject(modelo)
+  const centro = inicial.getCenter(new THREE.Vector3())
+  modelo.position.sub(centro)
+  modelo.updateMatrixWorld(true)
+  const centrada = new THREE.Box3().setFromObject(modelo)
+  const tamano = centrada.getSize(new THREE.Vector3())
+  return {
+    centro: [0, 0, 0],
+    tamano: [tamano.x, tamano.y, tamano.z],
+  }
 }
 
 /** Libera geometrías, materiales y texturas del modelo al desmontar. */

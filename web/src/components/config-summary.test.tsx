@@ -54,6 +54,19 @@ test('resumen fallido indica que los datos no están disponibles', () => {
   expect(html).not.toContain('Sin dato')
 })
 
+test('una sola columna apila las tarjetas en la barra lateral', () => {
+  const html = renderToStaticMarkup(
+    createElement(ResumenConfiguracion, {
+      resumen: resumenVacio,
+      piezasCount: 0,
+      columnas: 1,
+    }),
+  )
+
+  expect(html).toContain('class="grid gap-gutter-md"')
+  expect(html).not.toContain('sm:grid-cols-2')
+})
+
 test('muestra el consumo y el estado recibido de la API', () => {
   const html = renderToStaticMarkup(
     createElement(ResumenConfiguracion, {

@@ -10,14 +10,17 @@ export function ResumenConfiguracion({
   resumen,
   piezasCount,
   estado,
+  columnas = 2,
 }: {
   resumen: ConfigurationSummary | null
   piezasCount?: number
   estado?: 'cargando' | 'error'
+  /** En columnas estrechas (barra lateral) las tarjetas se apilan. */
+  columnas?: 1 | 2
 }) {
   const vacio = piezasCount === 0
   return (
-    <div className="grid gap-gutter-md sm:grid-cols-2">
+    <div className={columnas === 2 ? 'grid gap-gutter-md sm:grid-cols-2' : 'grid gap-gutter-md'}>
       <div className={claseTarjeta}>
         <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
           Precio total
