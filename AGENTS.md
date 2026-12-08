@@ -117,7 +117,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 2.9 Reportes y dashboard
 
 - [ ] **Fase 3 — Frontend**
-  - [ ] 3.1 Base de la aplicación
+  - [x] 3.1 Base de la aplicación
   - [ ] 3.2 Catálogo
   - [ ] 3.3 Armador de configuración
   - [ ] 3.4 Compatibilidad en vivo
