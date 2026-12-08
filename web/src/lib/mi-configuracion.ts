@@ -27,6 +27,13 @@ export interface Almacen {
 
 export const CLAVE_MI_CONFIGURACION = 'pc-builder:mi-configuracion'
 
+/** Explica si una pieza reemplaza una categoría o se suma a almacenamiento. */
+export function textoAgregarPieza(categoria: Categoria): string {
+  return categoria === 'storage'
+    ? 'Al agregarla, se suma a las unidades de almacenamiento de tu configuración en curso.'
+    : 'Al agregarla, reemplaza la pieza de la misma categoría en tu configuración en curso.'
+}
+
 function esPiezaElegida(valor: unknown): valor is PiezaElegida {
   if (typeof valor !== 'object' || valor === null) {
     return false
@@ -83,11 +90,20 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
     reference_price: pieza.reference_price ?? null,
     quantity: 1,
   }
-  const piezas = leerPiezas(almacen).filter(
+  const actuales = leerPiezas(almacen)
+  const repetida = pieza.category === 'storage'
+    ? actuales.find((existente) => existente.id === pieza.id)
+    : undefined
+  const piezas = actuales.filter(
     (existente) =>
       existente.category !== pieza.category || pieza.category === 'storage',
   )
-  piezas.push(elegida)
+  if (repetida !== undefined) {
+    const indice = piezas.findIndex((existente) => existente.id === pieza.id)
+    piezas[indice] = { ...elegida, quantity: repetida.quantity + 1 }
+  } else {
+    piezas.push(elegida)
+  }
 
   try {
     almacen.setItem(CLAVE_MI_CONFIGURACION, JSON.stringify(piezas))

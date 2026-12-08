@@ -6,6 +6,7 @@ import { EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
 import { ResumenConfiguracion } from '../components/config-summary'
+import type { components } from '../api/schema'
 import {
   claseBotonPrimario,
   claseBotonSecundario,
@@ -27,6 +28,7 @@ export const Route = createFileRoute('/armador')({
 
 function Armador() {
   const [piezas, setPiezas] = useState<PiezaElegida[]>([])
+  const [resumenApi, setResumenApi] = useState<components['schemas']['ConfigurationSummary'] | null>(null)
   const [listo, setListo] = useState(false)
   const [enlace, setEnlace] = useState<string | null>(null)
   const guardar = useMutation({
@@ -39,7 +41,10 @@ function Armador() {
         })),
       }),
     onSuccess: (resultado) => {
-      if (resultado.ok) setEnlace(`${window.location.origin}/configuracion/${resultado.data.public_id}`)
+      if (resultado.ok) {
+        setEnlace(`${window.location.origin}/configuracion/${resultado.data.public_id}`)
+        setResumenApi(resultado.data.summary)
+      }
     },
   })
 
@@ -56,6 +61,7 @@ function Armador() {
   function actualizar(accion: (almacen: Storage) => PiezaElegida[]) {
     setPiezas(accion(window.localStorage))
     setEnlace(null)
+    setResumenApi(null)
   }
 
   if (!listo) return <p role="status" className="text-body-md text-on-surface-variant">Cargando configuración…</p>
@@ -106,16 +112,7 @@ function Armador() {
 
       <section aria-labelledby="resumen" className="sticky bottom-0 z-10 -mx-gutter-md border-t border-outline-variant bg-surface/95 p-gutter-md backdrop-blur">
         <h2 id="resumen" className="mb-gutter-sm text-title-md text-on-surface">Resumen de la configuración</h2>
-        <ResumenConfiguracion resumen={{
-          total_price: piezas.some((pieza) => pieza.reference_price !== null) ? piezas.reduce((total, pieza) => total + (pieza.reference_price ?? 0) * pieza.quantity, 0) : null,
-          price_complete: piezas.every((pieza) => pieza.reference_price !== null),
-          missing_prices: piezas.filter((pieza) => pieza.reference_price === null).map((pieza) => ({ component_id: pieza.id, category: pieza.category, name: pieza.name })),
-          estimated_consumption_w: null,
-          consumption_complete: false,
-          consumption_partial: true,
-          missing_consumption: [],
-        }} />
-        <p className="mt-gutter-xs text-body-sm text-on-surface-variant">Consumo estimado: lo calculará la API al guardar.</p>
+        <ResumenConfiguracion resumen={resumenApi} piezasCount={piezas.length} />
         <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
           <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { setEnlace(null); guardar.mutate() }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
           {enlace ? <a href={enlace} className={claseBotonSecundario}>Abrir configuración compartida</a> : null}

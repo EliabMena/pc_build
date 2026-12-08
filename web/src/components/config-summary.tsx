@@ -6,7 +6,14 @@ import { claseTarjeta } from './ui'
 
 type ConfigurationSummary = components['schemas']['ConfigurationSummary']
 
-export function ResumenConfiguracion({ resumen }: { resumen: ConfigurationSummary }) {
+export function ResumenConfiguracion({
+  resumen,
+  piezasCount,
+}: {
+  resumen: ConfigurationSummary | null
+  piezasCount?: number
+}) {
+  const vacio = piezasCount === 0
   return (
     <div className="grid gap-gutter-md sm:grid-cols-2">
       <div className={claseTarjeta}>
@@ -14,9 +21,13 @@ export function ResumenConfiguracion({ resumen }: { resumen: ConfigurationSummar
           Precio total
         </p>
         <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
-          {formatearPrecio(resumen.total_price)}
+          {formatearPrecio(resumen?.total_price)}
         </p>
-        {resumen.price_complete ? (
+        {vacio ? (
+          <p className="mt-gutter-xs text-body-sm text-on-surface-variant">Agrega piezas para ver el resumen.</p>
+        ) : resumen === null ? (
+          <p className="mt-gutter-xs text-body-sm text-on-surface-variant">Guarda la configuración para consultar el resumen de la API.</p>
+        ) : resumen.price_complete ? (
           <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
             Todas las piezas tienen precio de referencia.
           </p>
@@ -39,10 +50,14 @@ export function ResumenConfiguracion({ resumen }: { resumen: ConfigurationSummar
           Consumo estimado
         </p>
         <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
-          {formatearConsumo(resumen.estimated_consumption_w)}
+          {formatearConsumo(resumen?.estimated_consumption_w)}
         </p>
         <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-          {resumen.consumption_partial
+          {vacio
+            ? 'Agrega piezas para consultar el consumo estimado.'
+            : resumen === null
+              ? 'Guarda la configuración para consultar el consumo estimado de la API.'
+              : resumen.consumption_partial
             ? 'Cálculo parcial: aún faltan piezas por considerar.'
             : 'El cálculo cubre las piezas de la configuración.'}
         </p>
