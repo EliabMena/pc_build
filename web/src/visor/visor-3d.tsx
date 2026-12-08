@@ -1,12 +1,27 @@
 /**
- * Renderizador del visor 3D (spec 4.1).
+ * Renderizador del visor 3D (specs 4.1 y 4.2).
  *
  * Este módulo importa `three` y el paquete de modelos: solo entra en el bundle
  * del cliente porque `visor.tsx` lo carga con `lazy` después del montaje.
+ *
+ * La escena base (4.2) muestra el gabinete vacío centrado, con iluminación que
+ * deja ver el interior y el frente, cámara orbital con límites y cámaras
+ * predefinidas. Las piezas de la configuración llegan en el spec 4.3.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cargarModelo, type ClaveModelo } from './registro'
+import {
+  VISTAS_CAMARA,
+  VISTA_INICIAL,
+  limitesOrbita,
+  planosCamara,
+  radioCaja,
+  vistaCamara,
+  type CajaEscena,
+  type VistaCamaraId,
+} from './escena'
 
 interface Visor3DProps {
   clave: ClaveModelo
@@ -14,8 +29,16 @@ interface Visor3DProps {
   alFallar: () => void
 }
 
+/** Controles que el componente expone a los botones de cámara. */
+interface EscenaMontada {
+  aplicarVista: (id: VistaCamaraId) => void
+  desmontar: () => void
+}
+
 export default function Visor3D({ clave, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
+  const escena = useRef<EscenaMontada | null>(null)
+  const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
 
   useEffect(() => {
     const nodo = contenedor.current
@@ -23,14 +46,15 @@ export default function Visor3D({ clave, alFallar }: Visor3DProps) {
       return
     }
     let activo = true
-    let desmontar: (() => void) | null = null
+    setVistaActiva(VISTA_INICIAL)
 
     void cargarModelo(clave)
       .then((modelo) => {
         if (!activo) {
+          liberar(modelo)
           return
         }
-        desmontar = montarEscena(nodo, modelo)
+        escena.current = montarEscena(nodo, modelo)
       })
       .catch(() => {
         if (activo) {
@@ -40,44 +64,100 @@ export default function Visor3D({ clave, alFallar }: Visor3DProps) {
 
     return () => {
       activo = false
-      desmontar?.()
+      escena.current?.desmontar()
+      escena.current = null
     }
   }, [clave, alFallar])
 
+  const irA = (id: VistaCamaraId) => {
+    setVistaActiva(id)
+    escena.current?.aplicarVista(id)
+  }
+
   return (
-    <div
-      ref={contenedor}
-      role="img"
-      aria-label={`Vista 3D del modelo ${clave}`}
-      className="h-80 w-full overflow-hidden rounded-xl border border-outline-variant bg-surface-container-low sm:h-96"
-    />
+    <div>
+      <div
+        ref={contenedor}
+        role="img"
+        aria-label={`Vista 3D del modelo ${clave}`}
+        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low sm:h-96"
+      />
+      <div
+        role="group"
+        aria-label="Cámaras predefinidas"
+        className="flex flex-wrap gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm"
+      >
+        {VISTAS_CAMARA.map((vista) => {
+          const activa = vista.id === vistaActiva
+          return (
+            <button
+              key={vista.id}
+              type="button"
+              aria-pressed={activa}
+              onClick={() => irA(vista.id)}
+              className={`inline-flex min-h-9 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 ${
+                activa
+                  ? 'border-primary bg-primary text-on-primary'
+                  : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              {vista.etiqueta}
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
-function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): () => void {
+function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): EscenaMontada {
   const escena = new THREE.Scene()
-  escena.background = new THREE.Color(0x10141b)
+  escena.background = new THREE.Color(0x0e1117)
+  const caja = centrarEnOrigen(modelo)
   escena.add(modelo)
 
-  const camara = new THREE.PerspectiveCamera(38, 1, 0.1, 2000)
+  const radio = radioCaja(caja)
+  const planos = planosCamara(caja)
+
+  const camara = new THREE.PerspectiveCamera(38, 1, planos.cercano, planos.lejano)
   const renderizador = new THREE.WebGLRenderer({ antialias: true })
   renderizador.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderizador.toneMapping = THREE.ACESFilmicToneMapping
+  renderizador.toneMappingExposure = 1.05
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
 
-  escena.add(new THREE.HemisphereLight(0xcfe0ff, 0x1a1d22, 1.3))
-  const clave = new THREE.DirectionalLight(0xffffff, 2)
-  clave.position.set(18, 26, 30)
-  escena.add(clave)
-  const relleno = new THREE.DirectionalLight(0x9dc0ff, 0.9)
-  relleno.position.set(-20, 6, -18)
-  escena.add(relleno)
-  const frontal = new THREE.DirectionalLight(0xffffff, 1.2)
-  frontal.position.set(4, 8, 36)
-  escena.add(frontal)
+  // Luz general + clave + relleno. El frente (+X) y el vidrio (+Z) llevan luz
+  // propia para que la vista frontal no quede oscura como en el prototipo.
+  escena.add(new THREE.AmbientLight(0xffffff, 0.35))
+  escena.add(new THREE.HemisphereLight(0xd8e6ff, 0x1b1f26, 1.4))
+  const luzClave = new THREE.DirectionalLight(0xffffff, 2.6)
+  luzClave.position.set(radio * 1.3, radio * 1.7, radio * 1.1)
+  escena.add(luzClave)
+  const luzRelleno = new THREE.DirectionalLight(0x9dc0ff, 1.4)
+  luzRelleno.position.set(-radio * 1.6, radio * 0.5, -radio * 1.2)
+  escena.add(luzRelleno)
+  const luzFrontal = new THREE.DirectionalLight(0xffffff, 2.2)
+  luzFrontal.position.set(radio * 2.4, radio * 0.5, radio * 0.2)
+  escena.add(luzFrontal)
+  const luzVidrio = new THREE.DirectionalLight(0xffffff, 1.6)
+  luzVidrio.position.set(radio * 0.6, radio * 0.7, radio * 2.2)
+  escena.add(luzVidrio)
+  const luzInterior = new THREE.PointLight(0xffe6c4, radio * 12, radio * 5)
+  luzInterior.position.set(0, radio * 0.1, 0)
+  escena.add(luzInterior)
 
-  encuadrar(camara, modelo)
+  const limites = limitesOrbita(caja)
+  const controles = new OrbitControls(camara, renderizador.domElement)
+  controles.enableDamping = true
+  controles.dampingFactor = 0.09
+  controles.enablePan = false
+  controles.rotateSpeed = 0.7
+  controles.zoomSpeed = 0.8
+  controles.minDistance = limites.distanciaMinima
+  controles.maxDistance = limites.distanciaMaxima
+  controles.minPolarAngle = limites.anguloPolarMinimo
+  controles.maxPolarAngle = limites.anguloPolarMaximo
 
   const dibujar = () => {
     const ancho = Math.max(contenedor.clientWidth, 1)
@@ -88,38 +168,58 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): () =>
     renderizador.render(escena, camara)
   }
 
-  dibujar()
+  const aplicarVista = (id: VistaCamaraId) => {
+    const vista = vistaCamara(id, caja)
+    camara.position.set(...vista.posicion)
+    controles.target.set(...vista.objetivo)
+    controles.update()
+    dibujar()
+  }
+
+  aplicarVista(VISTA_INICIAL)
+  controles.addEventListener('change', dibujar)
 
   const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(dibujar)
   observador?.observe(contenedor)
   window.addEventListener('resize', dibujar)
 
-  return () => {
-    observador?.disconnect()
-    window.removeEventListener('resize', dibujar)
-    renderizador.dispose()
-    renderizador.domElement.remove()
-    liberar(modelo)
+  // La amortiguación de la órbita necesita actualizaciones seguidas; solo se
+  // redibuja cuando los controles avisan de un cambio.
+  let animacion = 0
+  const ciclo = () => {
+    animacion = window.requestAnimationFrame(ciclo)
+    controles.update()
+  }
+  animacion = window.requestAnimationFrame(ciclo)
+
+  return {
+    aplicarVista,
+    desmontar: () => {
+      window.cancelAnimationFrame(animacion)
+      observador?.disconnect()
+      window.removeEventListener('resize', dibujar)
+      controles.removeEventListener('change', dibujar)
+      controles.dispose()
+      renderizador.dispose()
+      renderizador.domElement.remove()
+      liberar(modelo)
+    },
   }
 }
 
-/** Coloca la cámara a una distancia que deja ver el modelo completo. */
-function encuadrar(camara: THREE.PerspectiveCamera, modelo: THREE.Object3D) {
+/** Centra el modelo en el origen y devuelve su caja ya centrada. */
+function centrarEnOrigen(modelo: THREE.Object3D): CajaEscena {
   modelo.updateMatrixWorld(true)
-  const caja = new THREE.Box3().setFromObject(modelo)
-  const centro = caja.getCenter(new THREE.Vector3())
-  const tamano = caja.getSize(new THREE.Vector3())
-  const radio = Math.max(tamano.x, tamano.y, tamano.z) / 2
-  const distancia = (radio / Math.sin(THREE.MathUtils.degToRad(camara.fov) / 2)) * 1.2
-  camara.position.set(
-    centro.x + distancia * 0.8,
-    centro.y + distancia * 0.5,
-    centro.z + distancia * 0.9,
-  )
-  camara.near = Math.max(distancia / 100, 0.05)
-  camara.far = distancia * 20
-  camara.lookAt(centro)
-  camara.updateProjectionMatrix()
+  const inicial = new THREE.Box3().setFromObject(modelo)
+  const centro = inicial.getCenter(new THREE.Vector3())
+  modelo.position.sub(centro)
+  modelo.updateMatrixWorld(true)
+  const centrada = new THREE.Box3().setFromObject(modelo)
+  const tamano = centrada.getSize(new THREE.Vector3())
+  return {
+    centro: [0, 0, 0],
+    tamano: [tamano.x, tamano.y, tamano.z],
+  }
 }
 
 /** Libera geometrías, materiales y texturas del modelo al desmontar. */
