@@ -353,6 +353,7 @@ function Comparar() {
                   etiquetas={consulta.data.configurations.map(
                     (_reporte, indice) => `Configuración ${indice + 1}`,
                   )}
+                  vigente={!consulta.isFetching}
                 />
               </section>
 

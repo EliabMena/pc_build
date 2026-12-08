@@ -58,6 +58,10 @@ export function mejoresIndices(valores: readonly (number | null | undefined)[]):
     return []
   }
   const minimo = Math.min(...finitos.map((entrada) => entrada.valor))
+  const maximo = Math.max(...finitos.map((entrada) => entrada.valor))
+  if (Math.abs(maximo - minimo) < 1e-9) {
+    return []
+  }
   return finitos
     .filter((entrada) => Math.abs(entrada.valor - minimo) < 1e-9)
     .map((entrada) => entrada.indice)
@@ -94,6 +98,64 @@ const ETIQUETA_PRECIO: Record<PriceStatus, string> = {
 /** Nombre en español del estado de precios publicado por la API. */
 export function etiquetaEstadoPrecio(estado: PriceStatus): string {
   return ETIQUETA_PRECIO[estado]
+}
+
+/** Nombre y motivo de una pieza que aporta (o no) puntos de rendimiento. */
+export interface PiezaRendimiento {
+  nombre: string
+  motivo: string | null
+}
+
+/**
+ * Pieza de rendimiento tal como la publica la API.
+ *
+ * Si no tiene puntaje, usa el nombre y el motivo de `missing_performance` en
+ * vez de ocultarlos tras un texto genérico.
+ */
+export function piezaRendimiento(
+  reporte: ValueReport,
+  categoria: 'cpu' | 'gpu',
+): PiezaRendimiento {
+  const parte = reporte.performance.find((pieza) => pieza.category === categoria)
+  if (parte !== undefined) {
+    return { nombre: parte.name, motivo: null }
+  }
+  const faltante = reporte.missing_performance.find(
+    (pieza) => pieza.category === categoria,
+  )
+  if (faltante !== undefined) {
+    return { nombre: faltante.name, motivo: faltante.reason }
+  }
+  return { nombre: 'Sin datos suficientes', motivo: null }
+}
+
+function basePuntos(reporte: ValueReport): string {
+  return reporte.performance
+    .map((pieza) => pieza.category)
+    .sort()
+    .join('+')
+}
+
+/**
+ * Motivo por el que el precio por punto no es comparable entre configuraciones.
+ *
+ * La relación usa como denominador las piezas con puntaje. Si una configuración
+ * incluye CPU y GPU y otra solo una, marcar «Mejor» compararía bases distintas.
+ */
+export function motivoNoComparablePunto(
+  reportes: readonly ValueReport[],
+): string | null {
+  if (reportes.length < 2) {
+    return null
+  }
+  const bases = new Set(reportes.map(basePuntos))
+  if (bases.size > 1) {
+    return 'No se marca «Mejor» en precio por punto: las configuraciones no cubren las mismas piezas con puntaje de rendimiento.'
+  }
+  if (reportes.some((reporte) => reporte.price_per_point == null)) {
+    return 'No se marca «Mejor» en precio por punto: falta esa relación en al menos una configuración.'
+  }
+  return null
 }
 
 /**

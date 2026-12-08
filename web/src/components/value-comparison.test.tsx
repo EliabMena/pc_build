@@ -136,8 +136,84 @@ test('resalta la mejor relación y marca las filas que difieren', () => {
   expect((html.match(/>Mejor</g) ?? []).length).toBe(2)
 })
 
-test('sin datos suficientes no inventa FPS ni precio por FPS', () => {
-  const sinDatos = reporte({
+test('si falta el puntaje muestra el nombre y el motivo de la API', () => {
+  const sinPuntaje = reporte({
+    performance: [
+      {
+        category: 'gpu',
+        component_id: 20,
+        name: 'Gráfica sintética',
+        points: 2000,
+        reference_price: 600,
+        price_per_point: 0.3,
+      },
+    ],
+    missing_performance: [
+      {
+        category: 'cpu',
+        component_id: 10,
+        name: 'Procesador sin puntaje',
+        reason: 'La pieza no tiene puntaje de rendimiento en el modelo de FPS.',
+      },
+    ],
+    price_per_point: null,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([sinPuntaje]),
+      etiquetas: ['Base'],
+    }),
+  )
+
+  expect(html).toContain('Procesador sin puntaje')
+  expect(html).toContain('La pieza no tiene puntaje de rendimiento en el modelo de FPS.')
+})
+
+test('no marca mejor precio por punto si las bases de puntaje difieren', () => {
+  const soloCpu = reporte({
+    performance: [
+      {
+        category: 'cpu',
+        component_id: 10,
+        name: 'Procesador sintético',
+        points: 1000,
+        reference_price: 300,
+        price_per_point: 0.3,
+      },
+    ],
+    price_per_point: 0.5,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), soloCpu]),
+      etiquetas: ['Base', 'Solo CPU'],
+    }),
+  )
+
+  expect(html).not.toContain('>Mejor<')
+  expect(html).toContain('no cubren las mismas piezas')
+})
+
+test('mientras actualiza no presenta la mejor relación como vigente', () => {
+  const barata = reporte({
+    games: [juego({ price_per_fps: 9.5 })],
+    price_per_point: 0.22,
+    total_price: 800,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), barata]),
+      etiquetas: ['Base', 'Económica'],
+      vigente: false,
+    }),
+  )
+
+  expect(html).not.toContain('>Mejor<')
+  expect(html).toContain('Difiere')
+  expect(html).toContain('aria-busy="true"')
+})
+
+test('sin datos suficientes no inventa FPS ni precio por FPS', () => {  const sinDatos = reporte({
     games: [
       juego({
         status: 'insufficient',

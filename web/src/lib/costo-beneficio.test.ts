@@ -10,6 +10,8 @@ import {
   formatearPrecioPorPunto,
   hayDiferencia,
   mejoresIndices,
+  motivoNoComparablePunto,
+  piezaRendimiento,
 } from './costo-beneficio'
 
 type Suggestion = components['schemas']['Suggestion']
@@ -49,6 +51,41 @@ const configuracion: ValueConfigurationInput = {
   ],
 }
 
+function reporteValor(
+  parcial: Partial<components['schemas']['ValueReport']> = {},
+): components['schemas']['ValueReport'] {
+  return {
+    compatibility: 'compatible',
+    games: [],
+    missing_performance: [],
+    missing_prices: [],
+    performance: [
+      {
+        category: 'cpu',
+        component_id: 10,
+        name: 'Procesador sintético',
+        points: 1000,
+        reference_price: 300,
+        price_per_point: 0.3,
+      },
+      {
+        category: 'gpu',
+        component_id: 20,
+        name: 'Gráfica sintética',
+        points: 2000,
+        reference_price: 600,
+        price_per_point: 0.3,
+      },
+    ],
+    performance_points: 3000,
+    price_per_point: 0.3,
+    price_status: 'completo',
+    suggestions: [],
+    total_price: 900,
+    ...parcial,
+  }
+}
+
 describe('solicitud de costo-beneficio', () => {
   test('conserva piezas y etiquetas y limpia los juegos vacíos', () => {
     const solicitud = construirSolicitudValor({
@@ -82,6 +119,10 @@ describe('resaltado de diferencias', () => {
 
   test('marca todos los empates del menor valor', () => {
     expect(mejoresIndices([8, 8, 12.1])).toEqual([0, 1])
+  })
+
+  test('no marca mejor si todos los valores son iguales', () => {
+    expect(mejoresIndices([8, 8])).toEqual([])
   })
 
   test('no marca un mejor con un solo valor ni con valores ausentes', () => {
@@ -198,5 +239,69 @@ describe('revalidación de la compatibilidad', () => {
     expect(evaluarRevalidacion({ ...base, compatibilidad: undefined })).toEqual({
       tipo: 'pendiente',
     })
+  })
+})
+
+describe('piezas de rendimiento en la tabla', () => {
+  test('usa el nombre de la pieza con puntaje', () => {
+    expect(piezaRendimiento(reporteValor(), 'cpu')).toEqual({
+      nombre: 'Procesador sintético',
+      motivo: null,
+    })
+  })
+
+  test('si falta el puntaje usa el nombre y el motivo que publica la API', () => {
+    const reporte = reporteValor({
+      performance: [reporteValor().performance[1]!],
+      missing_performance: [
+        {
+          category: 'cpu',
+          component_id: 10,
+          name: 'Procesador sin puntaje',
+          reason: 'La pieza no tiene puntaje de rendimiento en el modelo de FPS.',
+        },
+      ],
+    })
+
+    expect(piezaRendimiento(reporte, 'cpu')).toEqual({
+      nombre: 'Procesador sin puntaje',
+      motivo: 'La pieza no tiene puntaje de rendimiento en el modelo de FPS.',
+    })
+  })
+
+  test('sin pieza ni motivo de la API no inventa un nombre', () => {
+    const reporte = reporteValor({ performance: [], missing_performance: [] })
+
+    expect(piezaRendimiento(reporte, 'gpu')).toEqual({
+      nombre: 'Sin datos suficientes',
+      motivo: null,
+    })
+  })
+})
+
+describe('comparabilidad del precio por punto', () => {
+  test('dos configuraciones con la misma base de puntaje son comparables', () => {
+    expect(motivoNoComparablePunto([reporteValor(), reporteValor()])).toBeNull()
+  })
+
+  test('bases de puntaje distintas no se presentan como comparables', () => {
+    const soloCpu = reporteValor({
+      performance: [reporteValor().performance[0]!],
+      price_per_point: 0.5,
+    })
+
+    expect(motivoNoComparablePunto([reporteValor(), soloCpu])).toContain(
+      'no cubren las mismas piezas',
+    )
+  })
+
+  test('si falta la relación en alguna configuración lo explica', () => {
+    expect(
+      motivoNoComparablePunto([reporteValor(), reporteValor({ price_per_point: null })]),
+    ).toContain('falta')
+  })
+
+  test('con una sola configuración no hay comparación que explicar', () => {
+    expect(motivoNoComparablePunto([reporteValor()])).toBeNull()
   })
 })

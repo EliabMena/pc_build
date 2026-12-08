@@ -14,6 +14,8 @@ import {
   formatearPrecioPorPunto,
   hayDiferencia,
   mejoresIndices,
+  motivoNoComparablePunto,
+  piezaRendimiento,
   type Suggestion,
   type ValueComparisonReport,
   type ValueReport,
@@ -45,15 +47,21 @@ function etiquetaJuego(reportes: readonly ValueReport[], indiceJuego: number): s
 interface TablaComparativaProps {
   informe: ValueComparisonReport
   etiquetas: readonly string[]
+  vigente?: boolean
 }
 
 /** Comparación lado a lado con las diferencias resaltadas. */
-export function TablaComparativa({ informe, etiquetas }: TablaComparativaProps) {
+export function TablaComparativa({
+  informe,
+  etiquetas,
+  vigente = true,
+}: TablaComparativaProps) {
   const reportes = informe.configurations
   const juegos = reportes[0]?.games ?? []
   const hayPreciosFaltantes = reportes.some(
     (reporte) => reporte.missing_prices.length > 0,
   )
+  const motivoPunto = motivoNoComparablePunto(reportes)
 
   return (
     <div className="flex flex-col gap-gutter-md">
@@ -63,6 +71,7 @@ export function TablaComparativa({ informe, etiquetas }: TablaComparativaProps) 
       <div
         role="region"
         aria-label="Tabla comparativa"
+        aria-busy={!vigente}
         tabIndex={0}
         className="w-full overflow-x-auto rounded-xl border border-outline-variant bg-surface-container-lowest"
       >
@@ -115,9 +124,11 @@ export function TablaComparativa({ informe, etiquetas }: TablaComparativaProps) 
               celdas={reportes.map((reporte) =>
                 formatearPrecioPorPunto(reporte.price_per_point),
               )}
-              mejores={mejoresIndices(
-                reportes.map((reporte) => reporte.price_per_point),
-              )}
+              mejores={
+                vigente && motivoPunto === null
+                  ? mejoresIndices(reportes.map((reporte) => reporte.price_per_point))
+                  : []
+              }
             />
 
             {juegos.map((_juego, indiceJuego) => {
@@ -130,7 +141,7 @@ export function TablaComparativa({ informe, etiquetas }: TablaComparativaProps) 
                   etiqueta={`Precio por FPS · ${etiquetaJuego(reportes, indiceJuego)}`}
                   valores={precios}
                   celdas={precios.map((precio) => formatearPrecioPorFps(precio))}
-                  mejores={mejoresIndices(precios)}
+                  mejores={vigente ? mejoresIndices(precios) : []}
                 />
               )
             })}
@@ -155,14 +166,14 @@ export function TablaComparativa({ informe, etiquetas }: TablaComparativaProps) 
 
             <FilaTabla
               etiqueta="Procesador"
-              valores={reportes.map((reporte) => nombrePieza(reporte, 'cpu'))}
-              celdas={reportes.map((reporte) => nombrePieza(reporte, 'cpu'))}
+              valores={reportes.map((reporte) => textoPieza(reporte, 'cpu'))}
+              celdas={reportes.map((reporte) => celdaPieza(reporte, 'cpu'))}
             />
 
             <FilaTabla
               etiqueta="Tarjeta gráfica"
-              valores={reportes.map((reporte) => nombrePieza(reporte, 'gpu'))}
-              celdas={reportes.map((reporte) => nombrePieza(reporte, 'gpu'))}
+              valores={reportes.map((reporte) => textoPieza(reporte, 'gpu'))}
+              celdas={reportes.map((reporte) => celdaPieza(reporte, 'gpu'))}
             />
 
             <FilaTabla
@@ -199,6 +210,13 @@ export function TablaComparativa({ informe, etiquetas }: TablaComparativaProps) 
           </tbody>
         </table>
       </div>
+
+      {motivoPunto !== null ? (
+        <p className="flex items-start gap-gutter-xs text-body-sm text-warning">
+          <Icono nombre="info" className="mt-gutter-xs size-4 shrink-0" />
+          <span>{motivoPunto}</span>
+        </p>
+      ) : null}
 
       <section aria-labelledby="notas-valor" className="text-body-sm text-on-surface-variant">
         <h3 id="notas-valor" className="mb-gutter-xs text-label-lg text-on-surface">
@@ -259,10 +277,20 @@ function FilaTabla({ etiqueta, valores, celdas, mejores = [] }: FilaTablaProps) 
   )
 }
 
-function nombrePieza(reporte: ValueReport, categoria: 'cpu' | 'gpu'): string {
-  return (
-    reporte.performance.find((pieza) => pieza.category === categoria)?.name ??
-    'Sin datos suficientes'
+function textoPieza(reporte: ValueReport, categoria: 'cpu' | 'gpu'): string {
+  const pieza = piezaRendimiento(reporte, categoria)
+  return pieza.motivo === null ? pieza.nombre : `${pieza.nombre}: ${pieza.motivo}`
+}
+
+function celdaPieza(reporte: ValueReport, categoria: 'cpu' | 'gpu'): ReactNode {
+  const pieza = piezaRendimiento(reporte, categoria)
+  return pieza.motivo === null ? (
+    pieza.nombre
+  ) : (
+    <span className="flex flex-col gap-gutter-xs">
+      <span className="text-on-surface">{pieza.nombre}</span>
+      <span className="text-label-sm text-warning">{pieza.motivo}</span>
+    </span>
   )
 }
 
