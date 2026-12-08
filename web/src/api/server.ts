@@ -14,6 +14,7 @@ import {
   consultarConfiguracion,
   consultarDashboard,
   consultarSalud,
+  crearConfiguracion,
   type FiltrosCatalogo,
 } from './requests'
 import type { components } from './schema'
@@ -52,6 +53,13 @@ export const obtenerConfiguracion = createServerFn({ method: 'GET' })
   .handler(
     async ({ data }): Promise<ResultadoApi<Configuration>> =>
       consultarConfiguracion(data.publicId),
+  )
+
+/** Guarda la configuración en curso y devuelve su enlace público. */
+export const guardarConfiguracion = createServerFn({ method: 'POST' })
+  .validator((entrada: components['schemas']['ComponentLineInput'][]) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<Configuration>> => crearConfiguracion(data),
   )
 
 /** Dashboard agregado y anónimo de uso. */

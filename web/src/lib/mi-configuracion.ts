@@ -84,7 +84,8 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
     quantity: 1,
   }
   const piezas = leerPiezas(almacen).filter(
-    (existente) => existente.category !== pieza.category,
+    (existente) =>
+      existente.category !== pieza.category || pieza.category === 'storage',
   )
   piezas.push(elegida)
 
@@ -95,4 +96,37 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
   }
 
   return piezas
+}
+
+/** Cambia unidades de memoria o almacenamiento y devuelve la lista actualizada. */
+export function actualizarCantidad(
+  almacen: Almacen,
+  id: number,
+  cantidad: number,
+): PiezaElegida[] {
+  if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 32767) {
+    return leerPiezas(almacen)
+  }
+  const piezas = leerPiezas(almacen).map((pieza) =>
+    pieza.id === id && (pieza.category === 'memory' || pieza.category === 'storage')
+      ? { ...pieza, quantity: cantidad }
+      : pieza,
+  )
+  guardarPiezas(almacen, piezas)
+  return piezas
+}
+
+/** Quita una pieza elegida por su identificador. */
+export function quitarPieza(almacen: Almacen, id: number): PiezaElegida[] {
+  const piezas = leerPiezas(almacen).filter((pieza) => pieza.id !== id)
+  guardarPiezas(almacen, piezas)
+  return piezas
+}
+
+function guardarPiezas(almacen: Almacen, piezas: PiezaElegida[]): void {
+  try {
+    almacen.setItem(CLAVE_MI_CONFIGURACION, JSON.stringify(piezas))
+  } catch {
+    // Sin espacio o almacenamiento bloqueado: los cambios siguen en memoria.
+  }
 }

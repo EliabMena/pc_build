@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas } from './mi-configuracion'
+import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas, quitarPieza, actualizarCantidad } from './mi-configuracion'
 
 function almacen(inicial?: string) {
   let valor = inicial ?? null
@@ -103,5 +103,27 @@ describe('mi configuración en el navegador', () => {
     }
 
     expect(agregarPieza(memoria, cpu)).toHaveLength(1)
+  })
+
+  test('permite varias unidades de almacenamiento y ajustar cantidad de RAM', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...cpu, category: 'memory', id: 30, name: 'Kit RAM' })
+    actualizarCantidad(memoria, 30, 2)
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 40, name: 'SSD A' })
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 41, name: 'SSD B' })
+
+    expect(leerPiezas(memoria).map(({ id, quantity }) => [id, quantity])).toEqual([
+      [30, 2],
+      [40, 1],
+      [41, 1],
+    ])
+  })
+
+  test('quitar elimina solo la pieza solicitada', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, cpu)
+    agregarPieza(memoria, gpu)
+
+    expect(quitarPieza(memoria, 7).map((pieza) => pieza.id)).toEqual([9])
   })
 })

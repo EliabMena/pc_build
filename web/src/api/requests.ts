@@ -140,6 +140,15 @@ export function consultarConfiguracion(
   )
 }
 
+/** Guarda una configuración y devuelve su enlace público. */
+export function crearConfiguracion(
+  components: components['schemas']['ComponentLineInput'][],
+): Promise<ResultadoApi<Configuration>> {
+  return ejecutar((cliente) =>
+    cliente.POST('/configurations', { body: { components } }),
+  )
+}
+
 /** Dashboard agregado y anónimo de uso. */
 export function consultarDashboard(): Promise<ResultadoApi<DashboardReport>> {
   return ejecutar((cliente) => cliente.GET('/dashboard'))
