@@ -1,0 +1,3 @@
+# `sqlx::migrate!` embebe los bytes de las migraciones y calcula su SHA-384.
+# Forzar LF evita que un checkout Windows (CRLF) cambie el checksum histórico.
+api/migrations/*.sql text eol=lf
