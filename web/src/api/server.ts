@@ -19,6 +19,7 @@ import {
   crearConfiguracion,
   previsualizarConfiguracion,
   simularFps as simularFpsApi,
+  solicitarReporteConfiguracion,
   verificarCompatibilidad as verificarCompatibilidadApi,
   type FiltrosCatalogo,
 } from './requests'
@@ -31,6 +32,8 @@ type Configuration = components['schemas']['Configuration']
 type ConfigurationPreview = components['schemas']['ConfigurationPreview']
 type CompatibilityReport = components['schemas']['CompatibilityReport']
 type DashboardReport = components['schemas']['DashboardReport']
+type ReportRequest = components['schemas']['ReportRequest']
+type ConfigurationReport = components['schemas']['ConfigurationReport']
 type SimulationRequest = components['schemas']['SimulationRequest']
 type SimulationReport = components['schemas']['SimulationReport']
 type ValueRequest = components['schemas']['ValueRequest']
@@ -101,6 +104,14 @@ export const obtenerCompatibilidadGuardada = createServerFn({ method: 'GET' })
 export const obtenerDashboard = createServerFn({ method: 'GET' }).handler(
   async (): Promise<ResultadoApi<DashboardReport>> => consultarDashboard(),
 )
+
+/** Reporte exportable de una configuración guardada (spec 3.7). */
+export const generarReporteConfiguracion = createServerFn({ method: 'POST' })
+  .validator((entrada: ReportRequest) => entrada)
+  .handler(
+    async ({ data }): Promise<ResultadoApi<ConfigurationReport>> =>
+      solicitarReporteConfiguracion(data),
+  )
 
 /** Estima los FPS por juego con el simulador de la API (spec 2.7). */
 export const simularFps = createServerFn({ method: 'POST' })

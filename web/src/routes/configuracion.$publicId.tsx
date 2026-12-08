@@ -43,10 +43,16 @@ function ConfiguracionCompartida() {
         titulo="Configuración guardada"
         descripcion="Esta configuración es pública y de solo lectura. Comparte el enlace para que otras personas la vean."
         acciones={
-          <button type="button" className={claseBotonSecundario} onClick={copiarEnlace}>
-            <Icono nombre="link" className="size-4" />
-            {copia === 'copiado' ? 'Enlace copiado' : 'Copiar enlace'}
-          </button>
+          <>
+            <Link to="/reporte/$publicId" params={{ publicId }} className={claseBotonPrimario}>
+              <Icono nombre="chart" className="size-4" />
+              Generar reporte
+            </Link>
+            <button type="button" className={claseBotonSecundario} onClick={copiarEnlace}>
+              <Icono nombre="link" className="size-4" />
+              {copia === 'copiado' ? 'Enlace copiado' : 'Copiar enlace'}
+            </button>
+          </>
         }
       />
 

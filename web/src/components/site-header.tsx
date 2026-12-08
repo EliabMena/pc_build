@@ -15,7 +15,7 @@ const ENLACES = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-outline-variant bg-background/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-outline-variant bg-background/95 backdrop-blur print:hidden">
       <div
         className={`${claseContenedor} flex flex-wrap items-center gap-gutter-sm py-gutter-sm`}
       >

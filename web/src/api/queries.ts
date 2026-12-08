@@ -14,6 +14,7 @@ import {
   obtenerConfiguracion,
   obtenerDashboard,
   obtenerSalud,
+  generarReporteConfiguracion,
   simularFps,
   verificarCompatibilidad,
   type FiltrosCatalogo,
@@ -29,6 +30,7 @@ import type { components } from './schema'
 type CompatibilityReport = components['schemas']['CompatibilityReport']
 type SimulationRequest = components['schemas']['SimulationRequest']
 type ValueRequest = components['schemas']['ValueRequest']
+type ReportRequest = components['schemas']['ReportRequest']
 
 /** Claves de caché de la aplicación. */
 export const queryKeys = {
@@ -41,6 +43,7 @@ export const queryKeys = {
   fps: (solicitud: SimulationRequest) => ['fps-simulacion', solicitud] as const,
   valor: (solicitud: ValueRequest) => ['valor-comparacion', solicitud] as const,
   dashboard: ['dashboard'] as const,
+  reporte: (solicitud: ReportRequest) => ['reporte-configuracion', solicitud] as const,
 }
 
 /** Cliente de caché con valores prudentes para datos de catálogo. */
@@ -118,6 +121,21 @@ export function useDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: async () => desenvolver(await obtenerDashboard()),
+  })
+}
+
+/**
+ * Reporte exportable de una configuración guardada (spec 3.7).
+ *
+ * La petición incluye el enlace público, los juegos, la resolución y la
+ * calidad; el documento completo sale de la API. Sin configuración o sin
+ * juegos no se pide nada, porque la API los exige.
+ */
+export function useReporteConfiguracion(solicitud: ReportRequest, habilitado: boolean) {
+  return useQuery({
+    queryKey: queryKeys.reporte(solicitud),
+    queryFn: async () => desenvolver(await generarReporteConfiguracion({ data: solicitud })),
+    enabled: habilitado,
   })
 }
 
