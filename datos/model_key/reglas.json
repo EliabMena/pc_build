@@ -1,6 +1,6 @@
 {
   "schema": "1.7",
-  "version": 3,
+  "version": 4,
   "rules": [
     {
       "category": "motherboard",
@@ -15,6 +15,48 @@
       "condition": { "brand": ["msi"] },
       "model_key": "mobo_msi",
       "notes": "Placa MSI: modelo de su marca."
+    },
+    {
+      "category": "motherboard",
+      "priority": 30,
+      "condition": { "brand": ["gigabyte"] },
+      "model_key": "mobo_gigabyte",
+      "notes": "Placa Gigabyte: modelo de su marca (M7)."
+    },
+    {
+      "category": "motherboard",
+      "priority": 40,
+      "condition": { "brand": ["asrock"] },
+      "model_key": "mobo_asrock",
+      "notes": "Placa ASRock: modelo de su marca (M8)."
+    },
+    {
+      "category": "motherboard",
+      "priority": 50,
+      "condition": { "brand": ["intel"] },
+      "model_key": "mobo_intel",
+      "notes": "Placa Intel: modelo de su marca (M9)."
+    },
+    {
+      "category": "motherboard",
+      "priority": 60,
+      "condition": { "brand": ["evga"] },
+      "model_key": "mobo_evga",
+      "notes": "Placa EVGA: modelo de su marca (M10)."
+    },
+    {
+      "category": "motherboard",
+      "priority": 70,
+      "condition": { "brand": ["zotac"] },
+      "model_key": "mobo_zotac",
+      "notes": "Placa Zotac: modelo de su marca (M11)."
+    },
+    {
+      "category": "motherboard",
+      "priority": 80,
+      "condition": { "brand": ["nzxt"] },
+      "model_key": "mobo_nzxt",
+      "notes": "Placa NZXT: modelo de su marca (M12)."
     },
     {
       "category": "cpu",
@@ -101,52 +143,73 @@
       "notes": "SATA 2.5\": modelo SATA 2.5\" del paquete."
     },
     {
+      "category": "storage",
+      "priority": 30,
+      "condition": { "interface": ["sata"], "form_factor": ["m2"] },
+      "model_key": "ssd_m2_sata",
+      "notes": "SSD M.2 SATA: modelo M.2 SATA del paquete (M14)."
+    },
+    {
+      "category": "storage",
+      "priority": 40,
+      "condition": { "interface": ["msata"], "form_factor": ["msata"] },
+      "model_key": "ssd_msata",
+      "notes": "SSD mSATA: modelo mSATA del paquete (M15)."
+    },
+    {
+      "category": "storage",
+      "priority": 50,
+      "condition": { "interface": ["sata"], "form_factor": ["3.5"] },
+      "model_key": "hdd_35",
+      "notes": "HDD 3.5\" SATA: modelo de 3.5\" del paquete (M13). Es representación visual; el catálogo no distingue HDD de SSD en ese formato."
+    },
+    {
       "category": "motherboard",
       "priority": 900,
       "condition": {},
-      "model_key": "mobo_asus",
+      "model_key": "mobo_generic",
       "is_fallback": true,
-      "notes": "Respaldo: marca sin modelo propio usa la placa ASUS como la más parecida. 1.7.1 incorporará modelos de otras marcas."
+      "notes": "Respaldo: marca sin modelo propio usa la placa genérica (M1). No inventa datos."
     },
     {
       "category": "cpu",
       "priority": 900,
       "condition": {},
-      "model_key": "cpu_amd",
+      "model_key": "cpu_generic",
       "is_fallback": true,
-      "notes": "Respaldo: fabricante sin modelo propio usa el CPU AMD como el más parecido."
+      "notes": "Respaldo: fabricante sin modelo propio usa el CPU genérico (M2). No inventa datos."
     },
     {
       "category": "gpu",
       "priority": 900,
       "condition": {},
-      "model_key": "gpu_nvidia",
+      "model_key": "gpu_generic",
       "is_fallback": true,
-      "notes": "Respaldo: chip sin modelo propio (Intel Arc) usa la GPU NVIDIA como la más parecida. 1.7.1 incorporará GPU Intel."
+      "notes": "Respaldo: chip sin modelo propio (Intel Arc) o desconocido usa la GPU genérica (M3). No inventa datos."
     },
     {
       "category": "memory",
       "priority": 900,
       "condition": {},
-      "model_key": "ram_norgb",
+      "model_key": "ram_generic",
       "is_fallback": true,
-      "notes": "Respaldo: iluminación no declarada usa la RAM sin RGB. Es representación visual, no afirma ausencia de RGB."
+      "notes": "Respaldo: iluminación no declarada usa la RAM genérica (M4). Es representación visual, no afirma ausencia de RGB."
     },
     {
       "category": "cooler",
       "priority": 900,
       "condition": {},
-      "model_key": "cooler_air",
+      "model_key": "cooler_generic",
       "is_fallback": true,
-      "notes": "Respaldo: tipo no declarado usa el cooler de aire. Es representación visual, no afirma que sea de aire."
+      "notes": "Respaldo: tipo no declarado o desconocido usa el cooler genérico (M5). Es representación visual, no afirma el tipo."
     },
     {
       "category": "storage",
       "priority": 900,
       "condition": {},
-      "model_key": "ssd_sata_25",
+      "model_key": "storage_generic",
       "is_fallback": true,
-      "notes": "Respaldo: formato sin modelo propio usa el SSD SATA 2.5\" como el más parecido. 1.7.1 incorporará variantes."
+      "notes": "Respaldo: formato sin modelo propio (SAS, PCIe, U.2, PATA) usa el almacenamiento genérico (M6). No inventa datos."
     }
   ]
 }
