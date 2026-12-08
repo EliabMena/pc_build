@@ -9,11 +9,22 @@ import { desenvolver } from './errors'
 import {
   listarComponentes,
   obtenerComponente,
+  obtenerCompatibilidadGuardada,
   obtenerConfiguracion,
   obtenerDashboard,
   obtenerSalud,
+  verificarCompatibilidad,
   type FiltrosCatalogo,
 } from './server'
+import {
+  configuracionConCandidato,
+  firmaConfiguracion,
+  type CandidatoValidable,
+  type PiezaValidable,
+} from '../lib/compatibilidad'
+import type { components } from './schema'
+
+type CompatibilityReport = components['schemas']['CompatibilityReport']
 
 /** Claves de caché de la aplicación. */
 export const queryKeys = {
@@ -21,6 +32,8 @@ export const queryKeys = {
   catalogo: (filtros: FiltrosCatalogo) => ['catalogo', filtros] as const,
   componente: (id: number) => ['componente', id] as const,
   configuracion: (publicId: string) => ['configuracion', publicId] as const,
+  compatibilidadGuardada: (publicId: string) =>
+    ['configuracion-compatibilidad', publicId] as const,
   dashboard: ['dashboard'] as const,
 }
 
@@ -74,6 +87,16 @@ export function useConfiguracion(publicId: string) {
   })
 }
 
+/** Compatibilidad de una configuración guardada, calculada por la API. */
+export function useCompatibilidadGuardada(publicId: string) {
+  return useQuery({
+    queryKey: queryKeys.compatibilidadGuardada(publicId),
+    queryFn: async () =>
+      desenvolver(await obtenerCompatibilidadGuardada({ data: { publicId } })),
+    enabled: publicId !== '',
+  })
+}
+
 /** Varias configuraciones a la vez, para la vista de comparación. */
 export function useConfiguraciones(publicIds: readonly string[]) {
   return useQueries({
@@ -89,5 +112,40 @@ export function useDashboard() {
   return useQuery({
     queryKey: queryKeys.dashboard,
     queryFn: async () => desenvolver(await obtenerDashboard()),
+  })
+}
+
+/**
+ * Valida cada candidato junto con la configuración en curso (spec 3.4).
+ *
+ * La decisión sale del informe de la API; la web solo compara qué reglas
+ * mencionan al candidato. Sin configuración o con el filtro apagado no pide
+ * nada.
+ */
+export function useCompatibilidadCandidatos(
+  config: readonly PiezaValidable[],
+  candidatos: readonly CandidatoValidable[],
+  habilitado: boolean,
+) {
+  const firma = firmaConfiguracion(config)
+  return useQueries({
+    queries:
+      habilitado && config.length > 0
+        ? candidatos.map((candidato) => ({
+            queryKey: [
+              'compatibilidad-candidato',
+              firma,
+              candidato.category,
+              candidato.id,
+            ] as const,
+            queryFn: async (): Promise<CompatibilityReport> =>
+              desenvolver(
+                await verificarCompatibilidad({
+                  data: configuracionConCandidato(config, candidato),
+                }),
+              ),
+            staleTime: 60_000,
+          }))
+        : [],
   })
 }

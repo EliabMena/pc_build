@@ -16,6 +16,7 @@ type ComponentPage = components['schemas']['ComponentPage']
 type ComponentDetail = components['schemas']['ComponentDetail']
 type Configuration = components['schemas']['Configuration']
 type ConfigurationPreview = components['schemas']['ConfigurationPreview']
+type CompatibilityReport = components['schemas']['CompatibilityReport']
 type DashboardReport = components['schemas']['DashboardReport']
 type Category = components['schemas']['Category']
 
@@ -156,6 +157,26 @@ export function previsualizarConfiguracion(
 ): Promise<ResultadoApi<ConfigurationPreview>> {
   return ejecutar((cliente) =>
     cliente.POST('/configurations/preview', { body: { components } }),
+  )
+}
+
+/** Valida la compatibilidad de la configuración con el validador de la API. */
+export function verificarCompatibilidad(
+  components: components['schemas']['ComponentLineInput'][],
+): Promise<ResultadoApi<CompatibilityReport>> {
+  return ejecutar((cliente) =>
+    cliente.POST('/compatibility', { body: { components } }),
+  )
+}
+
+/** Compatibilidad de una configuración guardada, por su enlace público. */
+export function consultarCompatibilidadGuardada(
+  publicId: string,
+): Promise<ResultadoApi<CompatibilityReport>> {
+  return ejecutar((cliente) =>
+    cliente.GET('/configurations/{public_id}/compatibility', {
+      params: { path: { public_id: publicId } },
+    }),
   )
 }
 

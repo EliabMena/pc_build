@@ -47,3 +47,20 @@ export function previsualizarSiVigente<T>(
     clearTimeout(temporizador)
   }
 }
+
+/** Revisión del borrador y contador de revalidaciones tras guardar. */
+export interface RevisionesAlGuardar {
+  revision: number
+  revalidaciones: number
+}
+
+/**
+ * Guardar invalida las respuestas en vuelo, pero no cambia las piezas: la
+ * compatibilidad debe volver a consultarse en vez de quedarse sin informe.
+ */
+export function revisionesAlGuardar(actual: RevisionesAlGuardar): RevisionesAlGuardar {
+  return {
+    revision: actual.revision + 1,
+    revalidaciones: actual.revalidaciones + 1,
+  }
+}

@@ -98,4 +98,15 @@ describe('filtros del catálogo en la URL', () => {
     expect(valorOrden({ categoria: 'cpu', orden: 'price', dir: 'desc' })).toBe('price-desc')
     expect(valorOrden({ categoria: 'cpu', orden: 'name', dir: 'asc' })).toBe('name-asc')
   })
+
+  test('el filtro de solo compatibles se lee de la URL', () => {
+    expect(parsearFiltrosCatalogo({ soloCompatible: '1' })).toMatchObject({
+      soloCompatible: true,
+    })
+    expect(parsearFiltrosCatalogo({ soloCompatible: 'true' })).toMatchObject({
+      soloCompatible: true,
+    })
+    expect(parsearFiltrosCatalogo({ soloCompatible: '0' }).soloCompatible).toBeUndefined()
+    expect(parsearFiltrosCatalogo({}).soloCompatible).toBeUndefined()
+  })
 })

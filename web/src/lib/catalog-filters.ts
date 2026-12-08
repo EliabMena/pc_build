@@ -20,6 +20,7 @@ export interface FiltrosUrlCatalogo {
   dir?: DireccionOrden
   pagina?: number
   pieza?: number
+  soloCompatible?: true
 }
 
 /** `true` si la categoría admite el filtro de socket. */
@@ -50,6 +51,10 @@ function parsearIdentificador(valor: unknown): number | undefined {
   return Number.isInteger(numero) && numero >= 1 ? numero : undefined
 }
 
+function parsearBooleano(valor: unknown): true | undefined {
+  return valor === true || valor === '1' || valor === 'true' ? true : undefined
+}
+
 /**
  * Convierte los parámetros de la URL en filtros tipados.
  *
@@ -76,6 +81,7 @@ export function parsearFiltrosCatalogo(search: Record<string, unknown>): Filtros
     dir: direccion === 'desc' || direccion === 'asc' ? direccion : undefined,
     pagina: pagina === 1 ? undefined : pagina,
     pieza: parsearIdentificador(search['pieza']),
+    soloCompatible: parsearBooleano(search['soloCompatible']),
   }
 }
 

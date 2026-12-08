@@ -121,7 +121,7 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [x] 3.2 Catálogo
   - [x] 3.3 Armador de configuración
     - [ ] Prueba pendiente con usuario nuevo: armar y compartir PC completa en menos de 2 minutos.
-  - [ ] 3.4 Compatibilidad en vivo
+  - [x] 3.4 Compatibilidad en vivo
   - [ ] 3.5 Panel de FPS
   - [ ] 3.6 Costo-beneficio y comparación
   - [ ] 3.7 Dashboard y reporte

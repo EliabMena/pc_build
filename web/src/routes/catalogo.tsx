@@ -1,6 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useCatalogo, useComponente } from '../api/queries'
+import {
+  useCatalogo,
+  useCompatibilidadCandidatos,
+  useComponente,
+} from '../api/queries'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
@@ -20,7 +24,13 @@ import {
   type FiltrosUrlCatalogo,
 } from '../lib/catalog-filters'
 import { formatearEntero, formatearPrecio } from '../lib/format'
-import { agregarPieza, textoAgregarPieza } from '../lib/mi-configuracion'
+import { agregarPieza, leerPiezas, textoAgregarPieza, type PiezaElegida } from '../lib/mi-configuracion'
+import {
+  esCompatibleCandidato,
+  etiquetaVeredicto,
+  veredictoCandidato,
+  type VeredictoCandidato,
+} from '../lib/compatibilidad'
 import { etiquetaCampo, filasEspecificacion } from '../lib/specs'
 
 const TAMANO_PAGINA = 12
@@ -78,6 +88,38 @@ function Catalogo() {
     page: pagina,
     page_size: TAMANO_PAGINA,
   })
+
+  const [configuracionEnCurso, setConfiguracionEnCurso] = useState<PiezaElegida[]>([])
+  useEffect(() => {
+    setConfiguracionEnCurso(leerPiezas(window.localStorage))
+  }, [busqueda.soloCompatible])
+
+  const candidatos = consulta.data?.items ?? []
+  const filtroCompatibles = busqueda.soloCompatible === true && configuracionEnCurso.length > 0
+  const compatibilidades = useCompatibilidadCandidatos(
+    configuracionEnCurso,
+    candidatos,
+    filtroCompatibles,
+  )
+  const validandoCompatibles =
+    filtroCompatibles && compatibilidades.some((candidato) => candidato.isPending)
+  const errorCompatibles =
+    filtroCompatibles && compatibilidades.some((candidato) => candidato.isError)
+  const filtrarCompatibles =
+    filtroCompatibles && !validandoCompatibles && !errorCompatibles
+  const veredictos = new Map<number, VeredictoCandidato>()
+  candidatos.forEach((pieza, indice) => {
+    const informe = compatibilidades[indice]?.data
+    if (informe !== undefined) {
+      veredictos.set(pieza.id, veredictoCandidato(informe, pieza.id))
+    }
+  })
+  const piezasVisibles = filtrarCompatibles
+    ? candidatos.filter((pieza, indice) => {
+        const informe = compatibilidades[indice]?.data
+        return informe !== undefined && esCompatibleCandidato(informe, pieza.id)
+      })
+    : candidatos
 
   const chips: ChipFiltro[] = []
   if (busqueda.q !== undefined) {
@@ -382,6 +424,48 @@ function Catalogo() {
           ) : null}
         </form>
 
+        {configuracionEnCurso.length > 0 ? (
+          <div className="flex flex-col gap-gutter-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md">
+            <label className="flex items-start gap-gutter-sm">
+              <input
+                type="checkbox"
+                checked={busqueda.soloCompatible === true}
+                onChange={(evento) =>
+                  void navegar({
+                    search: (anterior) => ({
+                      ...anterior,
+                      soloCompatible: evento.target.checked ? true : undefined,
+                      pagina: undefined,
+                      pieza: undefined,
+                    }),
+                  })
+                }
+                className="mt-0.5 size-5 shrink-0 accent-primary"
+              />
+              <span>
+                <span className="block text-label-lg text-on-surface">
+                  Solo compatibles con mi configuración
+                </span>
+                <span className="mt-gutter-xs block text-body-sm text-on-surface-variant">
+                  La API evalúa cada pieza de esta página junto con lo que ya elegiste. Una
+                  pieza sin datos suficientes no se muestra como compatible.
+                </span>
+              </span>
+            </label>
+            {validandoCompatibles ? (
+              <p role="status" className="text-body-sm text-on-surface-variant">
+                Validando compatibilidad de esta página…
+              </p>
+            ) : null}
+            {errorCompatibles ? (
+              <p role="alert" className="text-body-sm text-warning">
+                No se pudo validar la compatibilidad de esta página. Se muestran todas las
+                piezas.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {busqueda.pieza !== undefined ? (
           <FichaPieza
             key={busqueda.pieza}
@@ -389,6 +473,7 @@ function Catalogo() {
             alCerrar={() =>
               void navegar({ search: (anterior) => ({ ...anterior, pieza: undefined }) })
             }
+            alAgregar={() => setConfiguracionEnCurso(leerPiezas(window.localStorage))}
           />
         ) : null}
 
@@ -403,6 +488,13 @@ function Catalogo() {
               </p>
             ) : null}
           </div>
+          {filtrarCompatibles ? (
+            <p role="status" className="mb-gutter-sm text-body-sm text-on-surface-variant">
+              Mostrando {formatearEntero(piezasVisibles.length)} de{' '}
+              {formatearEntero(candidatos.length)} piezas de esta página compatibles con tu
+              configuración.
+            </p>
+          ) : null}
 
           <div
             className={
@@ -418,17 +510,44 @@ function Catalogo() {
                   Math.ceil(resultado.total / Math.max(1, resultado.page_size)),
                 )
 
-                if (resultado.items.length === 0) {
+                if (
+                  resultado.items.length === 0 ||
+                  (filtrarCompatibles && piezasVisibles.length === 0)
+                ) {
+                  const sinCompatibles = resultado.items.length > 0 && filtrarCompatibles
                   return (
                     <EstadoVacio
-                      titulo="No encontramos piezas"
+                      titulo={
+                        sinCompatibles
+                          ? 'No hay piezas compatibles en esta página'
+                          : 'No encontramos piezas'
+                      }
                       detalle={
-                        chips.length > 0
-                          ? 'Ninguna pieza de esta categoría cumple los filtros activos.'
-                          : 'Esta categoría todavía no tiene piezas cargadas.'
+                        sinCompatibles
+                          ? 'Ninguna pieza de esta página es compatible con tu configuración actual. Puedes ver todas o cambiar las piezas elegidas.'
+                          : chips.length > 0
+                            ? 'Ninguna pieza de esta categoría cumple los filtros activos.'
+                            : 'Esta categoría todavía no tiene piezas cargadas.'
                       }
                       accion={
-                        chips.length > 0 ? (
+                        sinCompatibles ? (
+                          <button
+                            type="button"
+                            className={claseBotonSecundario}
+                            onClick={() =>
+                              void navegar({
+                                search: (anterior) => ({
+                                  ...anterior,
+                                  soloCompatible: undefined,
+                                  pagina: undefined,
+                                  pieza: undefined,
+                                }),
+                              })
+                            }
+                          >
+                            Ver todas las piezas
+                          </button>
+                        ) : chips.length > 0 ? (
                           <button
                             type="button"
                             className={claseBotonSecundario}
@@ -445,20 +564,29 @@ function Catalogo() {
                 return (
                   <div className="flex flex-col gap-gutter-md">
                     <ul className="grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-3">
-                      {resultado.items.map((pieza) => (
+                      {piezasVisibles.map((pieza) => (
                         <li
                           key={pieza.id}
                           className={`${claseTarjeta} flex flex-col gap-gutter-xs`}
                         >
-                          <div className="flex items-start justify-between gap-gutter-sm">
+                          <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
                             <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
                               {pieza.brand}
                             </p>
-                            <span
-                              className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
-                            >
-                              {nombreCategoriaActual}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-gutter-xs">
+                              {filtrarCompatibles ? (
+                                <span
+                                  className={`${claseInsignia} bg-success-container text-on-success-container`}
+                                >
+                                  {etiquetaVeredicto(veredictos.get(pieza.id) ?? 'compatible')}
+                                </span>
+                              ) : null}
+                              <span
+                                className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
+                              >
+                                {nombreCategoriaActual}
+                              </span>
+                            </div>
                           </div>
                           <h3 className="text-title-md text-on-surface">{pieza.name}</h3>
                           <p className="text-body-md text-on-surface tabular-nums">
@@ -535,9 +663,10 @@ function Catalogo() {
 interface FichaPiezaProps {
   id: number
   alCerrar: () => void
+  alAgregar: () => void
 }
 
-function FichaPieza({ id, alCerrar }: FichaPiezaProps) {
+function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
   const detalle = useComponente(id)
   const [agregado, setAgregado] = useState(false)
   const referencia = useRef<HTMLElement>(null)
@@ -648,6 +777,7 @@ function FichaPieza({ id, alCerrar }: FichaPiezaProps) {
                 onClick={() => {
                   agregarPieza(window.localStorage, pieza)
                   setAgregado(true)
+                  alAgregar()
                 }}
               >
                 <Icono nombre={agregado ? 'check' : 'box'} className="size-5" />
