@@ -15,7 +15,7 @@ import * as THREE from 'three'
 import type { Categoria } from '../lib/categories'
 import type { Anclaje, PiezaEnVisor } from './configuracion'
 import type { ModeloCargado } from './carga'
-import { montarPiezas } from './montaje'
+import { SUPERFICIE_PLACA, montarPiezas } from './montaje'
 import type { ClaveModelo } from './registro'
 
 /** Contexto 2D mínimo: cualquier método de dibujo no hace nada. */
@@ -66,8 +66,10 @@ const { buildMotherboardGeneric } = await import('./modelos/M1_mobo_generic/mobo
 const { buildCPUGeneric } = await import('./modelos/M2_cpu_generic/cpu_generic.js')
 const { buildCooler } = await import('./modelos/cooler.js')
 const { buildCoolerGeneric } = await import('./modelos/M5_cooler_generic/cooler_generic.js')
-const { buildSATA } = await import('./modelos/ssd.js')
+const { buildSATA, buildM2 } = await import('./modelos/ssd.js')
 const { buildHDD35 } = await import('./modelos/M13_hdd_35/hdd_35.js')
+const { buildM2Sata } = await import('./modelos/M14_ssd_m2_sata/ssd_m2sata.js')
+const { buildMSATA } = await import('./modelos/M15_ssd_msata/ssd_msata.js')
 
 function pieza(categoria: Categoria, clave: ClaveModelo, anclaje: Anclaje): PiezaEnVisor {
   return { categoria, clave, anclaje }
@@ -108,6 +110,15 @@ function unidadSata(
   construir: () => THREE.Object3D,
 ): ModeloCargado {
   return cargado('storage', clave, { tipo: 'sata', indice }, construir())
+}
+
+/** Tarjeta montada en la placa (M.2 o mSATA) en la ranura indicada. */
+function tarjetaPlaca(
+  indice: number,
+  clave: ClaveModelo,
+  construir: () => THREE.Object3D,
+): ModeloCargado {
+  return cargado('storage', clave, { tipo: 'm2', indice }, construir())
 }
 
 describe('montaje geométrico (4.3)', () => {
@@ -234,6 +245,107 @@ describe('montaje geométrico (4.3)', () => {
       expect(cajaCooler.min.z).toBeGreaterThanOrEqual(cajaCpu.max.z - 1e-6)
       expect(cajaCooler.min.z).toBeCloseTo(cajaCpu.max.z, 6)
     }
+  })
+
+  test('cuatro tarjetas M.2 ocupan ranuras distintas y no se solapan', () => {
+    const placa = cargado(
+      'motherboard',
+      'mobo_asus',
+      { tipo: 'placa' },
+      buildMotherboard('ASUS', 'AM5'),
+    )
+    const tarjetas = Array.from({ length: 4 }, (_, indice) =>
+      tarjetaPlaca(indice, 'ssd_m2_nvme', buildM2),
+    )
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas([placa, ...tarjetas], grupo)
+
+    expect(resultado.tarjetas).toEqual({ total: 4, colocadas: 4, sinColocar: 0 })
+    const cajas = tarjetas.map((tarjeta) => cajaEnGrupo(tarjeta.modelo, grupo))
+    expect(solapamientos(cajas)).toEqual([])
+    for (const caja of cajas) {
+      // Cada tarjeta apoya en la cara superior de la placa.
+      expect(caja.min.z).toBeCloseTo(SUPERFICIE_PLACA, 6)
+    }
+    const cajaPlaca = cajaEnGrupo(placa.modelo, grupo)
+    for (const caja of cajas) {
+      expect(caja.min.x).toBeGreaterThanOrEqual(cajaPlaca.min.x - 1e-6)
+      expect(caja.max.x).toBeLessThanOrEqual(cajaPlaca.max.x + 1e-6)
+      expect(caja.min.y).toBeGreaterThanOrEqual(cajaPlaca.min.y - 1e-6)
+      expect(caja.max.y).toBeLessThanOrEqual(cajaPlaca.max.y + 1e-6)
+    }
+  })
+
+  test('más tarjetas que ranuras no reutilizan posiciones: informa las que no caben', () => {
+    const placa = cargado(
+      'motherboard',
+      'mobo_asus',
+      { tipo: 'placa' },
+      buildMotherboard('ASUS', 'AM5'),
+    )
+    const tarjetas = Array.from({ length: 6 }, (_, indice) =>
+      tarjetaPlaca(indice, 'ssd_m2_nvme', buildM2),
+    )
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas([placa, ...tarjetas], grupo)
+
+    // Cuatro ranuras declaradas: las otras dos no se apilan ni repiten ranura.
+    expect(resultado.tarjetas).toEqual({ total: 6, colocadas: 4, sinColocar: 2 })
+    const colocadas = tarjetas.filter((tarjeta) => tarjeta.modelo.parent === grupo)
+    expect(colocadas).toHaveLength(4)
+    expect(
+      solapamientos(colocadas.map((tarjeta) => cajaEnGrupo(tarjeta.modelo, grupo))),
+    ).toEqual([])
+  })
+
+  test('M.2 y mSATA mixtos con varias unidades se reparten sin solaparse', () => {
+    const placa = cargado(
+      'motherboard',
+      'mobo_asus',
+      { tipo: 'placa' },
+      buildMotherboard('ASUS', 'AM5'),
+    )
+    const tarjetas = [
+      tarjetaPlaca(0, 'ssd_m2_nvme', buildM2),
+      tarjetaPlaca(1, 'ssd_msata', buildMSATA),
+      tarjetaPlaca(2, 'ssd_m2_sata', buildM2Sata),
+      tarjetaPlaca(3, 'ssd_m2_nvme', buildM2),
+    ]
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas([placa, ...tarjetas], grupo)
+
+    expect(resultado.tarjetas).toEqual({ total: 4, colocadas: 4, sinColocar: 0 })
+    const cajas = tarjetas.map((tarjeta) => cajaEnGrupo(tarjeta.modelo, grupo))
+    expect(solapamientos(cajas)).toEqual([])
+    const cajaPlaca = cajaEnGrupo(placa.modelo, grupo)
+    for (const caja of cajas) {
+      expect(caja.min.x).toBeGreaterThanOrEqual(cajaPlaca.min.x - 1e-6)
+      expect(caja.max.x).toBeLessThanOrEqual(cajaPlaca.max.x + 1e-6)
+      expect(caja.min.y).toBeGreaterThanOrEqual(cajaPlaca.min.y - 1e-6)
+      expect(caja.max.y).toBeLessThanOrEqual(cajaPlaca.max.y + 1e-6)
+    }
+  })
+
+  test('varias mSATA con adaptador no se apilan y las que sobran se informan', () => {
+    const placa = cargado(
+      'motherboard',
+      'mobo_asus',
+      { tipo: 'placa' },
+      buildMotherboard('ASUS', 'AM5'),
+    )
+    const tarjetas = Array.from({ length: 5 }, (_, indice) =>
+      tarjetaPlaca(indice, 'ssd_msata', buildMSATA),
+    )
+    const grupo = new THREE.Group()
+    const resultado = montarPiezas([placa, ...tarjetas], grupo)
+
+    // Cuatro ranuras: la quinta no se dibuja encima de otra tarjeta.
+    expect(resultado.tarjetas).toEqual({ total: 5, colocadas: 4, sinColocar: 1 })
+    const colocadas = tarjetas.filter((tarjeta) => tarjeta.modelo.parent === grupo)
+    expect(colocadas).toHaveLength(4)
+    expect(
+      solapamientos(colocadas.map((tarjeta) => cajaEnGrupo(tarjeta.modelo, grupo))),
+    ).toEqual([])
   })
 
   test('sin anclaje de placa, el respaldo mantiene el contacto CPU-cooler', () => {

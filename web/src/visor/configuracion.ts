@@ -88,6 +88,28 @@ export type AvisoVisor =
   | { tipo: 'ram-sin-datos' }
   | { tipo: 'ram-representacion-incompleta'; modulos: number }
 
+/** Conteo de unidades dibujadas de un grupo (bahías SATA o tarjetas de placa). */
+export interface ConteoRepresentacion {
+  total: number
+  colocadas: number
+}
+
+/**
+ * Texto del aviso cuando no todas las unidades de un grupo caben en el visor.
+ *
+ * Devuelve `null` si caben todas: el visor no avisa de una representación que
+ * está completa. No afirma compatibilidad, solo cuántas se dibujan.
+ */
+export function avisoRepresentacion(
+  etiqueta: string,
+  conteo: ConteoRepresentacion,
+): string | null {
+  if (conteo.total <= 0 || conteo.colocadas >= conteo.total) {
+    return null
+  }
+  return `Se dibujan ${conteo.colocadas} de ${conteo.total} ${etiqueta}. La representación está incompleta.`
+}
+
 /**
  * Formato de una unidad de almacenamiento: tarjeta sobre la placa (M.2 y
  * mSATA) o unidad de 2.5"/3.5" en la bandeja del gabinete.

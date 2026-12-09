@@ -19,7 +19,12 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { cargarModelos, type ModeloCargado } from './carga'
-import { firmaPiezas, type PiezaEnVisor } from './configuracion'
+import {
+  avisoRepresentacion,
+  firmaPiezas,
+  type ConteoRepresentacion,
+  type PiezaEnVisor,
+} from './configuracion'
 import { montarPiezas, type ResultadoMontaje } from './montaje'
 import { cargarModelo } from './registro'
 import {
@@ -54,7 +59,7 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
-  const [bahias, setBahiAS] = useState<ResultadoMontaje['bahias'] | null>(null)
+  const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
   const firma = firmaPiezas(piezas)
   // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
   // mismo estado que disparó el efecto, aunque el padre entregue una lista
@@ -68,14 +73,14 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
       return
     }
     setVistaActiva(VISTA_INICIAL)
-    setBahiAS(null)
+    setUnidades(null)
 
     const carga = cargarModelos({
       piezas: piezasDelMontaje,
       cargar: cargarModelo,
       liberar,
       montar: (cargados) => {
-        escena.current = montarEscena(nodo, cargados, setBahiAS)
+        escena.current = montarEscena(nodo, cargados, setUnidades)
       },
       alFallar,
     })
@@ -94,14 +99,11 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
 
   return (
     <div>
-      {bahias !== null && bahias.sinColocar > 0 ? (
-        <p
-          role="status"
-          className="mb-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-sm text-body-sm text-on-surface-variant"
-        >
-          Se dibujan {bahias.colocadas} de {bahias.total} unidades SATA. La representación
-          está incompleta.
-        </p>
+      {unidades !== null ? (
+        <>
+          <AvisoUnidades etiqueta="unidades SATA" conteo={unidades.bahias} />
+          <AvisoUnidades etiqueta="tarjetas M.2/mSATA" conteo={unidades.tarjetas} />
+        </>
       ) : null}
       <div
         ref={contenedor}
@@ -137,18 +139,37 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
   )
 }
 
+/** Aviso de unidades que no caben en la escena; no declara compatibilidad. */
+function AvisoUnidades({
+  etiqueta,
+  conteo,
+}: {
+  etiqueta: string
+  conteo: ConteoRepresentacion
+}) {
+  const texto = avisoRepresentacion(etiqueta, conteo)
+  return texto === null ? null : (
+    <p
+      role="status"
+      className="mb-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-sm text-body-sm text-on-surface-variant"
+    >
+      {texto}
+    </p>
+  )
+}
+
 /** Monta gabinete y piezas en una sola escena y devuelve sus controles. */
 function montarEscena(
   contenedor: HTMLDivElement,
   cargados: readonly ModeloCargado[],
-  alRepartir: (bahias: ResultadoMontaje['bahias']) => void,
+  alRepartir: (unidades: ResultadoMontaje) => void,
 ): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
 
   const grupo = new THREE.Group()
   const resultado = montarPiezas(cargados, grupo)
-  alRepartir(resultado.bahias)
+  alRepartir(resultado)
 
   const caja = centrarEnOrigen(grupo)
   escena.add(grupo)

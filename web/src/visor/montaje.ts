@@ -57,6 +57,28 @@ export const SEPARACION_BAHIAS = 0.2
 /** Margen desde el borde de la cubierta, en centímetros. */
 export const MARGEN_BAHIAS = 0.2
 
+/** Separación mínima entre tarjetas montadas en la placa, en centímetros. */
+export const SEPARACION_TARJETAS = 0.2
+
+/** Margen desde el borde de la placa, en centímetros. */
+export const MARGEN_TARJETAS = 0.2
+
+/** Huella de la placa cuando no hay modelo que medir (ATX de referencia). */
+export const AREA_PLACA_POR_DEFECTO = {
+  minX: -12.2,
+  maxX: 12.2,
+  minY: -15.25,
+  maxY: 15.25,
+} as const
+
+/** Huella en el plano de la placa, en centímetros. */
+export interface AreaPlaca {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
 /** Punto en el espacio del grupo de montaje. */
 type Punto = readonly [number, number, number]
 
@@ -77,13 +99,25 @@ export interface RepartoBahiAS {
   sinColocar: number
 }
 
+/** Reparto de las tarjetas montadas en la placa (M.2 y mSATA mixtos). */
+export interface RepartoPlaca {
+  /** Posición por tarjeta, en el orden recibido; `null` cuando no cabe. */
+  posiciones: readonly (Punto | null)[]
+  /** Tarjetas que no caben sin repetir ranura ni solaparse. */
+  sinColocar: number
+}
+
+/** Conteo de unidades dibujadas y descartadas de un grupo. */
+export interface ConteoUnidades {
+  total: number
+  colocadas: number
+  sinColocar: number
+}
+
 /** Resultado del montaje; el visor decide qué hacer con las unidades sobrantes. */
 export interface ResultadoMontaje {
-  bahias: {
-    total: number
-    colocadas: number
-    sinColocar: number
-  }
+  bahias: ConteoUnidades
+  tarjetas: ConteoUnidades
 }
 
 /** Huella de la cubierta cuando el gabinete no la expone por nombre. */
@@ -154,6 +188,22 @@ export function montarPiezas(
     }
   }
 
+  // Las tarjetas de placa (M.2 y mSATA) comparten las ranuras del modelo. Se
+  // reparten con su huella real para no apilar una sobre otra ni repetir ranura.
+  const tarjetasCargadas = cargados.filter((cargado) => cargado.pieza.anclaje.tipo === 'm2')
+  const repartoPlaca = repartirTarjetas(
+    tarjetasCargadas.map((cargado) => cargado.modelo),
+    leerAreaPlaca(placa?.modelo),
+  )
+  const posicionTarjeta = new Map<number, Punto>()
+  for (let indice = 0; indice < tarjetasCargadas.length; indice += 1) {
+    const anclaje = tarjetasCargadas[indice]!.pieza.anclaje
+    const posicion = repartoPlaca.posiciones[indice]
+    if (anclaje.tipo === 'm2' && posicion !== null && posicion !== undefined) {
+      posicionTarjeta.set(anclaje.indice, posicion)
+    }
+  }
+
   // El CPU va primero: el cooler necesita la altura real de su tapa.
   let alturaCpu: number | null = null
   for (const cargado of cargados) {
@@ -211,10 +261,12 @@ export function montarPiezas(
         break
       }
       case 'm2': {
-        const [x, y] = RANURAS_M2[anclaje.indice % RANURAS_M2.length] ?? RANURAS_M2[0]!
-        const alto = Math.floor(anclaje.indice / RANURAS_M2.length)
-        const caja = cajaLocal(modelo)
-        modelo.position.set(x, y, SUPERFICIE_PLACA - caja.min.z + alto * 0.4)
+        const posicion = posicionTarjeta.get(anclaje.indice)
+        if (posicion === undefined) {
+          // Sin ranura libre: no se dibuja apilada ni reutilizando otra ranura.
+          continue
+        }
+        modelo.position.set(posicion[0], posicion[1], posicion[2])
         break
       }
       case 'sata': {
@@ -235,6 +287,11 @@ export function montarPiezas(
       total: bahiasCargadas.length,
       colocadas: bahiasCargadas.length - reparto.sinColocar,
       sinColocar: reparto.sinColocar,
+    },
+    tarjetas: {
+      total: tarjetasCargadas.length,
+      colocadas: tarjetasCargadas.length - repartoPlaca.sinColocar,
+      sinColocar: repartoPlaca.sinColocar,
     },
   }
 }
@@ -368,6 +425,98 @@ export function repartirBahiAS(
   }
 
   return { posiciones, sinColocar }
+}
+
+/** Huella de la placa donde se apoyan las tarjetas, en su espacio local. */
+function leerAreaPlaca(placa: THREE.Object3D | undefined): AreaPlaca {
+  if (placa === undefined) {
+    return AREA_PLACA_POR_DEFECTO
+  }
+  const caja = cajaLocal(placa)
+  return {
+    minX: caja.min.x,
+    maxX: caja.max.x,
+    minY: caja.min.y,
+    maxY: caja.max.y,
+  }
+}
+
+/** Huella de una tarjeta en el plano de la placa. */
+interface CajaPlaca {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+}
+
+/**
+ * Reparte las tarjetas de placa (M.2 y mSATA) en las ranuras declaradas.
+ *
+ * Cada tarjeta usa la caja real de su modelo, así una M.2 2280 y una mSATA
+ * con adaptador no comparten huella por suponerlas iguales. Las tarjetas de
+ * mayor superficie se reparten primero. Una tarjeta solo se coloca si su
+ * huella entra en la placa y no queda demasiado cerca de otra ya colocada; si
+ * no, se descarta. Nunca se reutiliza una ranura ni se apila una tarjeta
+ * sobre otra.
+ */
+export function repartirTarjetas(
+  modelos: readonly THREE.Object3D[],
+  area: AreaPlaca,
+): RepartoPlaca {
+  const entradas = modelos.map((modelo, indice) => {
+    const caja = cajaLocal(modelo)
+    return { indice, caja, huella: (caja.max.x - caja.min.x) * (caja.max.y - caja.min.y) }
+  })
+  entradas.sort((a, b) => b.huella - a.huella || a.indice - b.indice)
+
+  const posiciones: (Punto | null)[] = modelos.map(() => null)
+  const ocupadas: CajaPlaca[] = []
+  let sinColocar = 0
+  const minX = area.minX + MARGEN_TARJETAS
+  const maxX = area.maxX - MARGEN_TARJETAS
+  const minY = area.minY + MARGEN_TARJETAS
+  const maxY = area.maxY - MARGEN_TARJETAS
+
+  for (const entrada of entradas) {
+    const { caja } = entrada
+    let colocada = false
+    for (const [ranuraX, ranuraY] of RANURAS_M2) {
+      const huella: CajaPlaca = {
+        minX: ranuraX + caja.min.x,
+        maxX: ranuraX + caja.max.x,
+        minY: ranuraY + caja.min.y,
+        maxY: ranuraY + caja.max.y,
+      }
+      const fuera =
+        huella.minX < minX - 1e-9 ||
+        huella.maxX > maxX + 1e-9 ||
+        huella.minY < minY - 1e-9 ||
+        huella.maxY > maxY + 1e-9
+      if (fuera || ocupadas.some((otra) => demasiadoCerca(huella, otra))) {
+        continue
+      }
+      posiciones[entrada.indice] = [
+        ranuraX,
+        ranuraY,
+        SUPERFICIE_PLACA - caja.min.z,
+      ]
+      ocupadas.push(huella)
+      colocada = true
+      break
+    }
+    if (!colocada) {
+      sinColocar += 1
+    }
+  }
+
+  return { posiciones, sinColocar }
+}
+
+/** `true` si dos huellas se tocan o quedan más cerca que la separación mínima. */
+function demasiadoCerca(a: CajaPlaca, b: CajaPlaca): boolean {
+  const huecoX = Math.max(b.minX - a.maxX, a.minX - b.maxX)
+  const huecoY = Math.max(b.minY - a.maxY, a.minY - b.maxY)
+  return huecoX < SEPARACION_TARJETAS && huecoY < SEPARACION_TARJETAS
 }
 
 /**

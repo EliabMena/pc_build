@@ -3,6 +3,7 @@ import {
   MAX_MODULOS_RAM,
   RANURAS_RAM,
   RANURA_RAM,
+  avisoRepresentacion,
   avisosVisor,
   firmaPiezas,
   formatoAlmacenamiento,
@@ -151,6 +152,35 @@ describe('configuración a piezas del visor (4.3)', () => {
       { tipo: 'm2', indice: 1 },
       { tipo: 'sata', indice: 0 },
     ])
+  })
+
+  test('M.2 y mSATA comparten las ranuras de placa sin repetir índice', () => {
+    const piezas = piezasEnVisor([
+      { category: 'storage', quantity: 1, model_key: 'ssd_m2_nvme' },
+      { category: 'storage', quantity: 1, model_key: 'ssd_msata' },
+      { category: 'storage', quantity: 2, model_key: 'ssd_m2_sata' },
+    ])
+    const indices = piezas
+      .filter((pieza) => pieza.anclaje.tipo === 'm2')
+      .map((pieza) => (pieza.anclaje.tipo === 'm2' ? pieza.anclaje.indice : -1))
+
+    expect(indices).toEqual([0, 1, 2, 3])
+    expect(new Set(indices).size).toBe(4)
+  })
+
+  test('el aviso de unidades incompletas cuenta N de M sin afirmar compatibilidad', () => {
+    expect(
+      avisoRepresentacion('unidades SATA', { total: 8, colocadas: 2 }),
+    ).toBe('Se dibujan 2 de 8 unidades SATA. La representación está incompleta.')
+    expect(
+      avisoRepresentacion('tarjetas M.2/mSATA', { total: 6, colocadas: 4 }),
+    ).toBe('Se dibujan 4 de 6 tarjetas M.2/mSATA. La representación está incompleta.')
+    expect(
+      avisoRepresentacion('tarjetas M.2/mSATA', { total: 4, colocadas: 4 }),
+    ).toBeNull()
+    expect(
+      avisoRepresentacion('tarjetas M.2/mSATA', { total: 0, colocadas: 0 }),
+    ).toBeNull()
   })
 
   test('clasifica por formato físico y no por interfaz', () => {
