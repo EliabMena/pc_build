@@ -78,6 +78,8 @@ interface Lote {
   piezas: readonly PiezaEnVisor[]
   ids: Set<string>
   control: CargaModelos | null
+  /** El lote ya avisó un fallo; sus pendientes descartados se recuperan. */
+  fallo: boolean
 }
 
 /**
@@ -96,6 +98,7 @@ export function crearSincronizacion({
   let objetivoActual: readonly PiezaEnVisor[] = []
   let avisosActuales: AvisosSincronizacion | null = null
   let fallado = false
+  let desmontado = false
   /** Identidades cuyo modelo falló y que siguen en el objetivo. */
   const fallosVigentes = new Set<string>()
 
@@ -182,17 +185,40 @@ export function crearSincronizacion({
     }
   }
 
+  /**
+   * Suelta una identidad cuando termina su petición.
+   *
+   * El lote sigue registrado mientras quede alguna petición en curso: así la
+   * recuperación no vuelve a pedir una pieza que todavía está en camino. Al
+   * terminar la última, un lote fallido recupera sus piezas vigentes; los
+   * modelos tardíos ya los libera la carga.
+   */
+  const terminarPeticion = (lote: Lote, pieza: PiezaEnVisor): void => {
+    lote.ids.delete(identificadorPieza(pieza))
+    if (lote.ids.size > 0) {
+      return
+    }
+    lotes.delete(lote)
+    if (desmontado || !lote.fallo || fallado) {
+      return
+    }
+    recuperar(lote.piezas)
+    avisarUnidades()
+  }
+
   const iniciarLote = (piezas: readonly PiezaEnVisor[]): void => {
     const lote: Lote = {
       piezas,
       ids: new Set(piezas.map(identificadorPieza)),
       control: null,
+      fallo: false,
     }
     lotes.add(lote)
     lote.control = cargarModelos({
       piezas,
       cargar,
       liberar,
+      alTerminar: (pieza) => terminarPeticion(lote, pieza),
       montar: (cargados) => {
         lotes.delete(lote)
         // Si ya falló otra carga o el visor se desmontó, no tocar la escena:
@@ -214,7 +240,9 @@ export function crearSincronizacion({
         avisarUnidades()
       },
       alFallar: (fallidas) => {
-        lotes.delete(lote)
+        // El lote no se borra: puede quedar alguna petición en curso. Su
+        // identidad se libera en `terminarPeticion` y recién ahí se recupera.
+        lote.fallo = true
         if (avisosActuales === null) {
           return
         }
@@ -279,6 +307,7 @@ export function crearSincronizacion({
   return {
     sincronizar,
     desmontar: () => {
+      desmontado = true
       for (const lote of lotes) {
         lote.control?.cancelar()
       }

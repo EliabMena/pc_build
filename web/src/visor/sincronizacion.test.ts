@@ -394,7 +394,12 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(b.fallos()).toBe(0)
     // Un error obsoleto tampoco anuncia una recuperación: nunca hubo fallo.
     expect(b.recuperaciones()).toBe(0)
-    // El lote fallido también descartó el gabinete: se vuelve a pedir.
+    // El gabinete sigue en camino: no se duplica su petición.
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+
+    // Al terminar la petición pendiente, el lote fallido recupera el gabinete.
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
     expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
 
     b.cargador.resolver('case_midtower')
@@ -434,6 +439,13 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(b.fallos()).toBe(1)
 
     b.sincronizar([CASO])
+    // El gabinete todavía está en camino: no se duplica su petición.
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+    expect(b.recuperaciones()).toBe(1)
+
+    // La respuesta pendiente llega tarde y se descarta; recién ahí se repite.
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
     expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
 
     b.cargador.resolver('case_midtower')
@@ -465,6 +477,13 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     b.sincronizar([CASO])
 
     b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+    expect(b.fallos()).toBe(0)
+    // El gabinete sigue pendiente: se espera a que termine antes de repetirlo.
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+
+    // La petición pendiente termina descartada y se reintenta una sola vez.
+    b.cargador.rechazar('case_midtower')
     await asentarCargas()
     expect(b.fallos()).toBe(0)
     expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
@@ -518,6 +537,11 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
 
     b.sincronizar([CASO])
     expect(b.recuperaciones()).toBe(1)
+    // El gabinete sigue pendiente y no se duplica al recuperar.
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
     b.cargador.resolver('case_midtower')
     await asentarCargas()
 
@@ -531,6 +555,105 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
 
     b.sincronizar([CASO, CPU])
     expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+  })
+})
+
+describe('fallo con peticiones pendientes (4.4)', () => {
+  test('un fallo obsoleto no duplica la petición pendiente y la recupera al terminar', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CPU])
+
+    // El gabinete sale del objetivo y su petición falla mientras la CPU sigue
+    // en camino: la CPU no debe volver a pedirse antes de terminar.
+    b.cargador.rechazar('case_midtower')
+    await asentarCargas()
+    expect(b.fallos()).toBe(0)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+
+    // La respuesta pendiente del lote fallido se descarta y recién ahí se
+    // repite una sola vez la pieza vigente.
+    b.cargador.resolver('cpu_amd')
+    await asentarCargas()
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+
+    b.cargador.resolver('cpu_amd')
+    await asentarCargas()
+    expect(b.montaje.presentes().has(ID_CPU)).toBe(true)
+    expect(enGrupo(b.grupo, CPU)).toHaveLength(1)
+    // El modelo tardío se libera una vez; no queda ningún recurso filtrado.
+    expect(b.liberados.filter((objeto) => objeto.name === 'cpu_amd')).toHaveLength(1)
+    expect(new Set(b.liberados).size).toBe(b.liberados.length)
+  })
+
+  test('cambiar el objetivo mientras queda una petición pendiente no duplica cargas', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CPU])
+    b.cargador.rechazar('case_midtower')
+    await asentarCargas()
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+
+    // Vuelve el gabinete: se pide una vez y la CPU pendiente no se duplica.
+    b.sincronizar([CASO, CPU])
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+
+    b.cargador.resolver('cpu_amd')
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    b.cargador.resolver('case_midtower')
+    b.cargador.resolver('cpu_amd')
+    await asentarCargas()
+
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+    expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
+    expect(b.montaje.presentes().has(ID_CPU)).toBe(true)
+    expect(enGrupo(b.grupo, CASO)).toHaveLength(1)
+    expect(enGrupo(b.grupo, CPU)).toHaveLength(1)
+  })
+
+  test('desmontar con una petición pendiente no relanza cargas y limpia la respuesta tardía', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CPU])
+    b.cargador.rechazar('case_midtower')
+    await asentarCargas()
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+
+    b.sincronizacion.desmontar()
+    b.cargador.resolver('cpu_amd')
+    await asentarCargas()
+
+    // El modelo tardío se libera y no se inicia ninguna carga nueva.
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+    expect(b.liberados.filter((objeto) => objeto.name === 'cpu_amd')).toHaveLength(1)
+    expect(b.montaje.presentes().size).toBe(0)
+  })
+
+  test('un fallo vigente espera a la petición pendiente sin reintentarla', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+    expect(b.fallos()).toBe(1)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+
+    // El gabinete tardío se descarta, pero el fallo vigente impide reintentos.
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+    expect(b.liberados.filter((objeto) => objeto.name === 'case_midtower')).toHaveLength(1)
+
+    // Al quitar la pieza fallida se recupera y se pide el gabinete una vez más.
+    b.sincronizar([CASO])
+    expect(b.recuperaciones()).toBe(1)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
   })
 })
 

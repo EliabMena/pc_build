@@ -35,6 +35,12 @@ export interface CargaModelosEntrada {
    * fallo sigue siendo vigente.
    */
   alFallar: (fallidas: readonly PiezaEnVisor[]) => void
+  /**
+   * Se llama una sola vez por pieza cuando su petición termina, con éxito o con
+   * error. Permite al llamador conservar la identidad mientras sigue en curso y
+   * liberarla recién cuando ya no hay nada pendiente.
+   */
+  alTerminar?: (pieza: PiezaEnVisor) => void
 }
 
 /** Control de una carga en curso. */
@@ -59,6 +65,7 @@ export function cargarModelos({
   liberar,
   montar,
   alFallar,
+  alTerminar,
 }: CargaModelosEntrada): CargaModelos {
   let cancelada = false
   let fallo = false
@@ -103,6 +110,10 @@ export function cargarModelos({
         alFallar([pieza])
       }
       return { estado: 'fallida' }
+    } finally {
+      // Tras `alFallar`: el lote puede marcar el fallo antes de soltar la
+      // identidad de esta petición.
+      alTerminar?.(pieza)
     }
   })
 
