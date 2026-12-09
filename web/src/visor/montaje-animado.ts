@@ -347,6 +347,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       saliendo.delete(id)
       tramos.delete(id)
       colocadas.set(id, cargado)
+      cargado.modelo.visible = true
     }
 
     for (const [id, cargado] of [...colocadas]) {
@@ -355,6 +356,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       }
       colocadas.delete(id)
       saliendo.set(id, cargado)
+      cargado.modelo.visible = true
       programarSalida(cargado)
     }
 
@@ -434,6 +436,21 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     const antes = new Set(colocadas.keys())
     montarPiezas([...colocadas.values(), ...nuevos], grupo)
     opciones.alColocar?.()
+
+    // Repartir de nuevo puede dejar fuera una pieza que antes cabía. Retírala
+    // de la escena sin cambiar el objetivo del armador; `resumen` informa el
+    // déficit y el siguiente reparto la reincorpora si vuelve a haber sitio.
+    for (const [id, cargado] of [...colocadas]) {
+      if (cargado.modelo.parent === grupo) {
+        cargado.modelo.visible = true
+        continue
+      }
+      colocadas.delete(id)
+      grupo.add(cargado.modelo)
+      cargado.modelo.visible = false
+      saliendo.set(id, cargado)
+      programarSalida(cargado)
+    }
 
     for (const [id, cargado] of colocadas) {
       const anterior = previas.get(id)

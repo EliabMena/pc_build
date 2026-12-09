@@ -10,7 +10,7 @@ import * as THREE from 'three'
 import type { Categoria } from '../lib/categories'
 import type { ModeloCargado } from './carga'
 import type { Anclaje, PiezaEnVisor } from './configuracion'
-import { identificadorPieza } from './configuracion'
+import { avisoRepresentacion, identificadorPieza } from './configuracion'
 import {
   DURACION_ENTRADA,
   DURACION_SALIDA,
@@ -208,6 +208,39 @@ describe('altas y bajas rápidas (4.4)', () => {
     expect(grupo.children).toContain(cpu.modelo)
     expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
     expect(liberados).not.toContain(cpu.modelo)
+  })
+
+  test('al perder espacio oculta y libera unidad desplazada, y la recupera al liberar sitio', () => {
+    const { grupo, montaje, liberados } = banco()
+    const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+    const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'ssd_sata_25')
+    const anterior = cargado(chica, 'unidad_25')
+    const unidadGrande = cargado(grande, 'unidad_grande')
+    anterior.modelo.clear()
+    anterior.modelo.add(new THREE.Mesh(new THREE.BoxGeometry(8, 1, 8), new THREE.MeshBasicMaterial()))
+    unidadGrande.modelo.clear()
+    unidadGrande.modelo.add(new THREE.Mesh(new THREE.BoxGeometry(36, 1, 18), new THREE.MeshBasicMaterial()))
+
+    montaje.agregar([anterior])
+    asentar(montaje)
+    montaje.agregar([unidadGrande])
+
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(true)
+    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(true)
+    expect(anterior.modelo.position.toArray()).not.toEqual(unidadGrande.modelo.position.toArray())
+    expect(cablesDe(grupo)?.visible).toBe(false)
+    asentar(montaje)
+    expect(grupo.children).toContain(anterior.modelo)
+    expect(liberados).not.toContain(anterior.modelo)
+    expect(montaje.resumen([chica, grande]).bahias).toEqual({ total: 2, colocadas: 2, sinColocar: 0 })
+    expect(avisoRepresentacion('unidades', { total: 2, colocadas: 1 })).toBe(
+      'Se dibujan 1 de 2 unidades. La representación está incompleta.',
+    )
+
+    montaje.retirar([])
+    asentar(montaje)
+    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(false)
+    expect(liberados).toContain(anterior.modelo)
   })
 
   test('los cables no quedan flotando: se ocultan al moverse y se rehacen al asentar', () => {
