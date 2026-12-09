@@ -34,6 +34,7 @@ import {
   type VeredictoCandidato,
 } from '../lib/compatibilidad'
 import { etiquetaCampo, filasEspecificacion } from '../lib/specs'
+import { VisorPieza } from '../visor/visor-pieza'
 
 const TAMANO_PAGINA = 12
 
@@ -715,6 +716,13 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
                 </p>
               </div>
 
+              <VisorPieza
+                categoria={pieza.category}
+                modelKey={pieza.model_key}
+                specs={pieza.specs}
+                nombre={pieza.name}
+              />
+
               <dl className="grid gap-x-gutter-lg gap-y-gutter-sm sm:grid-cols-2">
                 {filasEspecificacion(pieza.specs, pieza.power_connectors).map((fila) => (
                   <div
@@ -747,12 +755,6 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
                   La fuente trajo todos los datos de esta ficha.
                 </p>
               )}
-
-              {pieza.model_key !== null && pieza.model_key !== undefined ? (
-                <p className="text-body-sm text-on-surface-variant">
-                  Modelo 3D asignado: <span className="text-on-surface">{pieza.model_key}</span>
-                </p>
-              ) : null}
             </div>
 
             <div className="flex flex-col gap-gutter-sm self-start rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md">

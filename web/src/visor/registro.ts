@@ -95,6 +95,15 @@ export function esClaveModelo(valor: string): valor is ClaveModelo {
   return MODELOS_3D.some((modelo) => modelo.clave === valor)
 }
 
+/**
+ * Etiqueta en español del modelo 3D. Describe el tipo de pieza que representa,
+ * no el producto del catálogo. Una clave desconocida devuelve la clave tal
+ * cual: nunca inventa un nombre comercial.
+ */
+export function etiquetaModelo(clave: ClaveModelo): string {
+  return MODELOS_3D.find((modelo) => modelo.clave === clave)?.etiqueta ?? clave
+}
+
 /** Clave genérica de respaldo por categoría (anexo A y spec 1.7). */
 export const CLAVE_GENERICA: Record<Categoria, ClaveModelo> = {
   motherboard: 'mobo_generic',

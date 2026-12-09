@@ -30,7 +30,7 @@ import {
   motivoCaptura,
   type ResultadoCaptura,
 } from './captura-visor'
-import { elegirCalidad, leerPerfil, type AjustesCalidad } from './calidad-visor'
+import type { AjustesCalidad } from './calidad-visor'
 import type { ModeloCargado } from './carga'
 import { iniciarCicloVisor } from './ciclo-visor'
 import {
@@ -58,6 +58,7 @@ import { PanelControlesVista } from './controles-vista-panel'
 import { crearEntornoEstudio, type EntornoEstudio } from './entorno-visor'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
+import { ajustesDelDispositivo } from './perfil-dispositivo'
 import { cargarModelo } from './registro'
 import { accionTeclado } from './seleccion-teclado'
 import { esImpactoSeleccionable } from './seleccion-puntero'
@@ -114,33 +115,6 @@ interface EscenaMontada {
   /** Captura PNG del lienzo actual; motivo si no se puede completar. */
   capturar: () => ResultadoCaptura
   desmontar: () => void
-}
-
-/** Perfil de calidad del equipo; sin navegador usa el perfil prudente. */
-function ajustesDelDispositivo(): AjustesCalidad {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return elegirCalidad({
-      movil: false,
-      nucleos: null,
-      memoriaGb: null,
-      movimientoReducido: false,
-      pixelRatio: 1,
-    })
-  }
-  const navegador = navigator as Navigator & { deviceMemory?: number }
-  const movimientoReducido =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  return elegirCalidad(
-    leerPerfil({
-      userAgent: navegador.userAgent,
-      maxTouchPoints: navegador.maxTouchPoints,
-      hardwareConcurrency: navegador.hardwareConcurrency ?? null,
-      deviceMemory: navegador.deviceMemory ?? null,
-      movimientoReducido,
-      pixelRatio: window.devicePixelRatio,
-    }),
-  )
 }
 
 export default function Visor3D({

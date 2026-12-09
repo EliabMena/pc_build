@@ -79,7 +79,7 @@ function Armador() {
   const [cargandoCompat, setCargandoCompat] = useState(false)
   const [errorCompat, setErrorCompat] = useState(false)
   const [revalidaciones, setRevalidaciones] = useState(0)
-  const [visorAbierto, setVisorAbierto] = useState(false)
+  const [visorAbierto, setVisorAbierto] = useState(true)
   const [medidasPiezas, setMedidasPiezas] = useState<Map<number, MedidasPieza>>(new Map())
   const revisiones = useRef<RevisionesBorrador>({ guardado: 0, vistaPrevia: 0 })
   const guardar = useMutation({
@@ -334,8 +334,9 @@ function Armador() {
               <div>
                 <h2 id="visor" className="text-headline-md text-on-surface">Vista 3D</h2>
                 <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-                  La escena se carga solo en tu navegador cuando la abres. Muestra las piezas de
-                  tu configuración actual; si quitas una, desaparece del visor.
+                  La escena se carga en tu navegador y muestra las piezas de tu configuración
+                  actual. Se actualiza al agregar o quitar piezas; si quitas una, desaparece del
+                  visor.
                 </p>
               </div>
               <button
@@ -351,7 +352,14 @@ function Armador() {
             </div>
             <div id="visor-3d">
               {visorAbierto ? (
-                <Visor piezas={piezasVisor} informe={informeApi} />
+                piezas.length === 0 ? (
+                  <EstadoVacio
+                    titulo="Aún no hay piezas para montar"
+                    detalle="Agrega piezas desde el catálogo y el montaje 3D se actualizará aquí automáticamente."
+                  />
+                ) : (
+                  <Visor piezas={piezasVisor} informe={informeApi} />
+                )
               ) : (
                 <EstadoVacio
                   titulo="Vista 3D cerrada"
