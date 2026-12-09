@@ -4,8 +4,8 @@
  * El navegador aporta lo que sabe del equipo (núcleos, memoria, pantalla
  * táctil y preferencia de movimiento) y este módulo decide un perfil. Los
  * equipos débiles y los móviles bajan la resolución de dibujo, apagan el mapa
- * de entorno y los cables, y limitan los cuadros; el resto conserva la escena
- * de 4.2. No usa `three` ni el DOM: se prueba sola.
+ * de entorno y dejan los cables apagados por defecto, y limitan los cuadros;
+ * el resto conserva la escena de 4.2. No usa `three` ni el DOM: se prueba sola.
  *
  * La escena base no dibuja mapas de sombra desde 4.2 (luces directas). El
  * perfil los mantiene apagados en todos los niveles para que un equipo débil
@@ -41,7 +41,7 @@ export interface AjustesCalidad {
   sombras: boolean
   /** Mapa de entorno de estudio (reflejos metálicos). */
   entorno: boolean
-  /** Cables de montaje construidos desde los conectores. */
+  /** Cables de montaje construidos desde los conectores; encendidos al abrir. */
   cables: boolean
   /** Animaciones de entrada y salida activadas al abrir. */
   animaciones: boolean

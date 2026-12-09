@@ -19,7 +19,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import {
   INSTRUCCIONES_VISOR,
   atributosVisor,
@@ -37,6 +36,7 @@ import {
 import {
   CONTROLES_INICIALES,
   alternarControl,
+  controlesIniciales,
   elegirVistaMontaje,
   nombreCaptura,
   type ControlVista,
@@ -44,6 +44,7 @@ import {
   type VistaMontaje,
 } from './controles-vista'
 import { PanelControlesVista } from './controles-vista-panel'
+import { crearEntornoEstudio, type EntornoEstudio } from './entorno-visor'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
@@ -148,7 +149,9 @@ export default function Visor3D({
   const [calidad] = useState(ajustesDelDispositivo)
   const [animaciones, setAnimaciones] = useState(() => calidad.animaciones)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
-  const [controles, setControles] = useState<EstadoControlesVista>(CONTROLES_INICIALES)
+  const [controles, setControles] = useState<EstadoControlesVista>(() =>
+    controlesIniciales(calidad.cables),
+  )
   const [mensajeCaptura, setMensajeCaptura] = useState<string | null>(null)
   const instruccionesId = useId()
   const firma = firmaPiezas(piezas)
@@ -477,13 +480,13 @@ function montarEscena(
   // Entorno de estudio para los materiales metálicos: sin él, el acero y la
   // malla del frente reflejan negro y la vista frontal queda apagada. En
   // calidad baja se omite: el PMREM es caro de crear y en un móvil no compensa.
-  let entorno: THREE.Texture | null = null
+  // El target se conserva: es el dueño de la textura y se libera completo al
+  // desmontar (la textura sola dejaría el render target sin liberar).
+  let entorno: EntornoEstudio | null = null
   if (calidad.entorno) {
-    const generadorEntorno = new THREE.PMREMGenerator(renderizador)
-    entorno = generadorEntorno.fromScene(new RoomEnvironment(), 0.04).texture
-    escena.environment = entorno
+    entorno = crearEntornoEstudio(() => new THREE.PMREMGenerator(renderizador))
+    escena.environment = entorno.textura
     escena.environmentIntensity = 0.1
-    generadorEntorno.dispose()
   }
 
   // Luz general + clave + relleno. El frente (+X) y el vidrio (+Z) llevan luz
@@ -666,9 +669,10 @@ function montarEscena(
   const montaje: MontajeAnimado = crearMontajeAnimado({
     grupo,
     liberar,
-    construirCables: calidad.cables
-      ? (cargados) => construirCablesMontaje(cargados)
-      : undefined,
+    // Los cables se construyen bajo demanda según el interruptor: el perfil de
+    // calidad solo decide si vienen encendidos al abrir. Así un móvil puede
+    // activarlos sin recrear el contexto WebGL.
+    construirCables: (cargados) => construirCablesMontaje(cargados),
     alColocar: actualizarCaja,
     alAsentar: actualizarCaja,
   })
@@ -789,7 +793,7 @@ function montarEscena(
       controles.dispose()
       montaje.desmontar()
       escena.environment = null
-      entorno?.dispose()
+      entorno?.liberar()
       renderizador.domElement.removeEventListener('webglcontextlost', alPerderContexto)
       renderizador.domElement.removeEventListener('pointerdown', alBajarPuntero)
       renderizador.domElement.removeEventListener('pointerup', alSoltarPuntero)

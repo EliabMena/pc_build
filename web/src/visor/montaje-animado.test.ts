@@ -20,6 +20,7 @@ import {
 } from './montaje-animado'
 import {
   CONTROLES_INICIALES,
+  controlesIniciales,
   elegirVistaMontaje,
 } from './controles-vista'
 import type { ClaveModelo } from './registro'
@@ -410,6 +411,81 @@ describe('altas y bajas rápidas (4.4)', () => {
       identificadorPieza(FUENTE),
       identificadorPieza(GPU),
     ])
+  })
+})
+
+describe('cables bajo demanda (4.7)', () => {
+  const APAGADOS = controlesIniciales(false)
+
+  test('el perfil bajo no construye cables y activarlos los crea con las piezas actuales', () => {
+    const { grupo, montaje, cables } = banco()
+    montaje.aplicarControles(APAGADOS, null)
+    montaje.agregar([cargado(FUENTE, 'fuente')])
+    asentar(montaje)
+
+    expect(cablesDe(grupo)).toBeUndefined()
+    expect(cables.construidos).toHaveLength(0)
+
+    montaje.aplicarControles(CONTROLES_INICIALES, null)
+    expect(cablesDe(grupo)).toBeDefined()
+    expect(cablesDe(grupo)?.visible).toBe(true)
+    expect(cables.construidos.at(-1)).toEqual([identificadorPieza(FUENTE)])
+  })
+
+  test('desactivar los cables libera el grupo una vez y reactivarlos lo reconstruye', () => {
+    const { grupo, montaje, liberados, cables } = banco({ animaciones: false })
+    montaje.agregar([cargado(FUENTE, 'fuente')])
+    const primero = cablesDe(grupo)
+    expect(primero).toBeDefined()
+
+    montaje.aplicarControles(APAGADOS, null)
+    expect(cablesDe(grupo)).toBeUndefined()
+    expect(liberados.filter((objeto) => objeto === primero)).toHaveLength(1)
+
+    montaje.aplicarControles(CONTROLES_INICIALES, null)
+    const segundo = cablesDe(grupo)
+    expect(segundo).toBeDefined()
+    expect(segundo).not.toBe(primero)
+    expect(cables.construidos).toHaveLength(2)
+  })
+
+  test('activar los cables durante una entrada espera al asentado y los muestra', () => {
+    const { grupo, montaje, cables } = banco()
+    montaje.aplicarControles(APAGADOS, null)
+    montaje.agregar([cargado(FUENTE, 'fuente')])
+    expect(cablesDe(grupo)).toBeUndefined()
+
+    // La pieza todavía se mueve: no se trazan cables sobre un conector móvil.
+    montaje.aplicarControles(CONTROLES_INICIALES, null)
+    expect(cablesDe(grupo)).toBeUndefined()
+
+    asentar(montaje)
+    expect(cables.construidos).toHaveLength(1)
+    expect(cablesDe(grupo)?.visible).toBe(true)
+  })
+
+  test('con los cables apagados, cambiar las piezas no los construye', () => {
+    const { grupo, montaje, cables } = banco({ animaciones: false })
+    montaje.aplicarControles(APAGADOS, null)
+    montaje.agregar([cargado(FUENTE, 'fuente')])
+    montaje.agregar([cargado(GPU, 'gpu')])
+    montaje.retirar([FUENTE])
+
+    expect(cables.construidos).toHaveLength(0)
+    expect(cablesDe(grupo)).toBeUndefined()
+  })
+
+  test('desmontar con cables activos libera el grupo una vez y no lo reconstruye', () => {
+    const { grupo, montaje, liberados } = banco({ animaciones: false })
+    montaje.agregar([cargado(FUENTE, 'fuente')])
+    const generado = cablesDe(grupo)
+    expect(generado).toBeDefined()
+
+    montaje.desmontar()
+    expect(liberados.filter((objeto) => objeto === generado)).toHaveLength(1)
+    expect(cablesDe(grupo)).toBeUndefined()
+    expect(montaje.actualizar(0.1)).toBe(false)
+    expect(cablesDe(grupo)).toBeUndefined()
   })
 })
 

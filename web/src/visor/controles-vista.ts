@@ -34,6 +34,15 @@ export const CONTROLES_INICIALES: EstadoControlesVista = {
   vista: 'conjunto',
 }
 
+/**
+ * Estado inicial con el encendido de cables que fija el perfil de calidad.
+ * El perfil bajo los deja apagados; el interruptor sigue disponible y los
+ * construye bajo demanda al activarlo.
+ */
+export function controlesIniciales(cables: boolean): EstadoControlesVista {
+  return { ...CONTROLES_INICIALES, cables }
+}
+
 /** Opciones del modo de vista, en el orden de la interfaz. */
 export const OPCIONES_VISTA = [
   { id: 'conjunto', etiqueta: 'Conjunto' },
