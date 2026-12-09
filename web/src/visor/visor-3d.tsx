@@ -25,6 +25,11 @@ import {
   atributosVisor,
 } from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
+import {
+  mensajeCapturaFallida,
+  motivoCaptura,
+  type ResultadoCaptura,
+} from './captura-visor'
 import { elegirCalidad, leerPerfil, type AjustesCalidad } from './calidad-visor'
 import type { ModeloCargado } from './carga'
 import { iniciarCicloVisor } from './ciclo-visor'
@@ -106,8 +111,8 @@ interface EscenaMontada {
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
   seleccionables: () => number[]
   suscribirAsentado: (oyente: () => void) => () => void
-  /** Captura PNG del lienzo actual; `null` si el navegador no la permite. */
-  capturar: () => string | null
+  /** Captura PNG del lienzo actual; motivo si no se puede completar. */
+  capturar: () => ResultadoCaptura
   desmontar: () => void
 }
 
@@ -278,13 +283,14 @@ export default function Visor3D({
   }
 
   const capturar = () => {
-    const dataUrl = escena.current?.capturar() ?? null
-    if (dataUrl === null) {
-      setMensajeCaptura('No se pudo capturar la vista en este navegador.')
+    const resultado: ResultadoCaptura =
+      escena.current?.capturar() ?? { estado: 'fallo', motivo: 'navegador' }
+    if (resultado.estado === 'fallo') {
+      setMensajeCaptura(mensajeCapturaFallida(resultado.motivo))
       return
     }
     const enlace = document.createElement('a')
-    enlace.href = dataUrl
+    enlace.href = resultado.dataUrl
     enlace.download = nombreCaptura()
     document.body.appendChild(enlace)
     enlace.click()
@@ -606,6 +612,20 @@ function montarEscena(
     renderizar()
   }
 
+  // El `change` que nace de un `update()` pedido por el propio visor (ciclo,
+  // vistas o sincronización de controles) no dibuja aquí: el llamador dibuja
+  // una sola vez después. Los cambios del usuario (arrastre, rueda) siguen
+  // dibujando al instante.
+  let actualizandoControles = false
+  const actualizarOrbita = (): boolean => {
+    actualizandoControles = true
+    try {
+      return controles.update()
+    } finally {
+      actualizandoControles = false
+    }
+  }
+
   // Las vistas de conjunto se reajustan al cambiar el tamaño del lienzo: sin
   // esto, un contenedor estrecho recorta el gabinete aunque la cámara no se
   // mueva. Si el usuario ya orbitó o hizo zoom, se conserva su encuadre y solo
@@ -625,7 +645,7 @@ function montarEscena(
     controles.target.set(...vista.objetivo)
     vistaActual = id
     interactuado = false
-    controles.update()
+    actualizarOrbita()
     mantenerFueraDeLaCaja()
     dibujar()
   }
@@ -651,7 +671,7 @@ function montarEscena(
         camara.position.set(...vista.posicion)
         controles.target.set(...vista.objetivo)
       }
-      controles.update()
+      actualizarOrbita()
       mantenerFueraDeLaCaja()
     }
     dibujar()
@@ -696,7 +716,7 @@ function montarEscena(
     )
     camara.position.set(...encuadre.posicion)
     controles.target.set(...encuadre.objetivo)
-    controles.update()
+    actualizarOrbita()
     mantenerFueraDeLaCaja()
     dibujar()
   }
@@ -713,13 +733,11 @@ function montarEscena(
   })
 
   aplicarVista(VISTA_INICIAL)
-  // El cambio que nace del `update()` del propio ciclo no se dibuja aquí: el
-  // ciclo lo hace una sola vez y respeta el tope de cuadros. Los cambios del
-  // usuario (arrastre, rueda) siguen dibujando al instante.
-  let actualizandoEnCiclo = false
+  // Los cambios que nacen de un `update()` programático ya llegan suprimidos
+  // (el llamador dibuja una vez); el resto es interacción del usuario.
   const alCambiar = () => {
     mantenerFueraDeLaCaja()
-    if (actualizandoEnCiclo) return
+    if (actualizandoControles) return
     dibujar()
   }
   controles.addEventListener('change', alCambiar)
@@ -737,14 +755,7 @@ function montarEscena(
     cancelarCuadro: (identificador) => window.cancelAnimationFrame(identificador),
     ahora: () => performance.now(),
     animarMontaje: (dt) => montaje.actualizar(dt),
-    actualizarControles: () => {
-      actualizandoEnCiclo = true
-      try {
-        return controles.update()
-      } finally {
-        actualizandoEnCiclo = false
-      }
-    },
+    actualizarControles: actualizarOrbita,
     mantenerFuera: mantenerFueraDeLaCaja,
     dibujar,
     limiteFps: calidad.limiteFps,
@@ -801,20 +812,25 @@ function montarEscena(
       modoVista = estado.vista
       seleccionVisor.sincronizar(seleccion)
       controles.autoRotate = estado.giroAutomatico
-      controles.update()
+      actualizarOrbita()
+      mantenerFueraDeLaCaja()
       dibujar()
     },
     capturar: () => {
       const ancho = renderizador.domElement.width
       const alto = renderizador.domElement.height
-      if (ancho <= 0 || alto <= 0) {
-        return null
+      const motivo = motivoCaptura(pausado, ancho, alto)
+      if (motivo !== null) {
+        return { estado: 'fallo', motivo }
       }
       renderizar()
       try {
-        return renderizador.domElement.toDataURL('image/png')
+        return {
+          estado: 'lista',
+          dataUrl: renderizador.domElement.toDataURL('image/png'),
+        }
       } catch {
-        return null
+        return { estado: 'fallo', motivo: 'navegador' }
       }
     },
     agregarPiezas: (cargados) => {

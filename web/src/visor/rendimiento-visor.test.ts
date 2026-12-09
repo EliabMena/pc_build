@@ -9,6 +9,7 @@
 import { expect, test } from 'bun:test'
 import { elegirCalidad, type PerfilDispositivo } from './calidad-visor'
 import { iniciarCicloVisor, type CicloVisor } from './ciclo-visor'
+import { crearMedidorFps } from './contador-fps'
 
 interface RelojControlado {
   pedirCuadro: (siguiente: (ahora: number) => void) => number
@@ -218,4 +219,32 @@ test('medición: decisión de calidad por equipo', () => {
   )
 
   expect(transcurrido).toBeLessThan(1000)
+})
+
+test('el contador FPS real cuenta los dibujos del ciclo y cae a 0 en pausa', () => {
+  const reloj = relojControlado()
+  const medidor = crearMedidorFps()
+  const ciclo = iniciarCicloVisor({
+    pedirCuadro: reloj.pedirCuadro,
+    cancelarCuadro: reloj.cancelarCuadro,
+    ahora: reloj.ahora,
+    animarMontaje: () => true,
+    actualizarControles: () => false,
+    mantenerFuera: () => false,
+    dibujar: () => medidor.registrar(reloj.ahora()),
+  })
+
+  for (let cuadro = 0; cuadro < 61; cuadro += 1) {
+    reloj.avanzar(1000 / 60)
+  }
+  const tasa = medidor.valor(reloj.ahora())
+  expect(tasa).not.toBeNull()
+  expect(tasa!).toBeCloseTo(60, 0)
+
+  // Sin dibujos nuevos la ventana se vacía: el contador refleja la pausa.
+  const pausa = reloj.ahora()
+  ciclo.pausar()
+  expect(medidor.valor(pausa + 2000)).toBe(0)
+
+  ciclo.cancelar()
 })

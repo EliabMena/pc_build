@@ -19,6 +19,7 @@ import {
   iniciarCicloVisor,
   type CicloVisor,
 } from './ciclo-visor'
+import { controlarVisibilidad, type ObservadorVisibilidad } from './visibilidad-visor'
 
 /**
  * Elemento mínimo que `OrbitControls` necesita para conectarse.
@@ -129,6 +130,8 @@ interface EscenaProduccion {
   ciclo: CicloVisor
   /** Dibujos pedidos por el oyente `change` y por la condición del ciclo. */
   dibujos: () => number
+  /** Avisos `change` emitidos por `OrbitControls.update()`. */
+  cambios: () => number
   /** Deltas que recibió el montaje animado, en segundos. */
   deltas: () => readonly number[]
   avanzar: (cuadros?: number, ms?: number) => void
@@ -156,16 +159,29 @@ function escenaProduccion(
   controles.autoRotate = giro
 
   let dibujos = 0
+  let cambios = 0
+  let actualizandoControles = false
   const deltas: number[] = []
   const dibujar = () => {
     dibujos += 1
   }
   const mantenerFuera = () => false
   controles.addEventListener('change', () => {
-    // Mismo orden que `alCambiar` en el visor.
+    cambios += 1
+    // Mismo orden que `alCambiar` en el visor: el `change` que nace de un
+    // `update()` programático no dibuja; el llamador lo hace una sola vez.
     mantenerFuera()
+    if (actualizandoControles) return
     dibujar()
   })
+  const actualizarControles = () => {
+    actualizandoControles = true
+    try {
+      return controles.update()
+    } finally {
+      actualizandoControles = false
+    }
+  }
 
   const reloj = relojControlado()
   const ciclo = iniciarCicloVisor({
@@ -176,7 +192,7 @@ function escenaProduccion(
       deltas.push(dt)
       return animar(dt)
     },
-    actualizarControles: () => controles.update(),
+    actualizarControles,
     mantenerFuera,
     dibujar,
   })
@@ -187,6 +203,7 @@ function escenaProduccion(
     reloj,
     ciclo,
     dibujos: () => dibujos,
+    cambios: () => cambios,
     deltas: () => deltas,
     avanzar: (cuadros = 1, ms = 1000 / 60) => {
       for (let cuadro = 0; cuadro < cuadros; cuadro += 1) {
@@ -334,4 +351,73 @@ test('al detener el giro la amortiguación se asienta y deja de redibujar', () =
   expect(prueba.dibujos()).toBe(dibujos)
   expect(prueba.cambios()).toBe(cambios)
   expect(prueba.camara.position.distanceTo(posicion)).toBeLessThan(1e-4)
+})
+
+/** Observador de visibilidad falso, con las dos señales del visor. */
+function observadorVisibilidad() {
+  let oculto = false
+  let avisoDocumento: (() => void) | null = null
+  let avisoPantalla: ((visible: boolean) => void) | null = null
+  const observador: ObservadorVisibilidad = {
+    oculto: () => oculto,
+    observarPantalla: (_elemento, aviso) => {
+      avisoPantalla = aviso
+      return () => {
+        avisoPantalla = null
+      }
+    },
+    alCambiarDocumento: (aviso) => {
+      avisoDocumento = aviso
+      return () => {
+        avisoDocumento = null
+      }
+    },
+  }
+  return {
+    observador,
+    ocultar: (nuevo: boolean) => {
+      oculto = nuevo
+      avisoDocumento?.()
+    },
+    mostrarPantalla: (visible: boolean) => avisoPantalla?.(visible),
+  }
+}
+
+test('un cuadro con giro dibuja una sola vez: el change programático no duplica', () => {
+  const prueba = escenaProduccion(true)
+  prueba.avanzar(10)
+
+  // Cada actualización emitió `change`, pero solo el ciclo dibujó.
+  expect(prueba.cambios()).toBeGreaterThanOrEqual(10)
+  expect(prueba.dibujos()).toBe(10)
+})
+
+test('visibilidad: oculto pausa el ciclo real y visible lo reanuda', () => {
+  const prueba = escenaProduccion(true)
+  prueba.avanzar(3)
+  expect(prueba.dibujos()).toBe(3)
+
+  const visibilidad = observadorVisibilidad()
+  const baja = controlarVisibilidad(visibilidad.observador, {} as Element, (pausado) => {
+    if (pausado) {
+      prueba.ciclo.pausar()
+      return
+    }
+    prueba.ciclo.reanudar()
+  })
+
+  visibilidad.mostrarPantalla(false)
+  expect(prueba.ciclo.estaActivo()).toBe(false)
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(false)
+  prueba.avanzar(30)
+  expect(prueba.dibujos()).toBe(3)
+
+  visibilidad.mostrarPantalla(true)
+  expect(prueba.ciclo.estaActivo()).toBe(true)
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(true)
+  prueba.avanzar(1)
+  expect(prueba.dibujos()).toBe(4)
+  expect(prueba.deltas()[prueba.deltas().length - 1]).toBeCloseTo(1 / 60, 3)
+
+  baja()
 })
