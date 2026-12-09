@@ -147,6 +147,16 @@ describe('trayectorias del montaje (4.4)', () => {
 })
 
 describe('altas y bajas rápidas (4.4)', () => {
+  test('libera cada objeto descartado una sola vez', () => {
+    const { montaje, liberados } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+    montaje.agregar([cargado(CPU, 'cpu_duplicado')])
+    montaje.desmontar()
+
+    expect(liberados.filter((objeto) => objeto === cpu.modelo)).toHaveLength(1)
+  })
+
   test('reagregar mientras sale no deja dos modelos de la misma pieza', () => {
     const { grupo, montaje, liberados } = banco()
     const primera = cargado(CPU, 'cpu')

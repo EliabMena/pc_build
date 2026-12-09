@@ -141,7 +141,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const saliendo = new Map<string, ModeloCargado>()
   /** Una transición por identidad: nunca hay dos piezas del mismo id. */
   const tramos = new Map<string, Tramo>()
-  const liberados = new Set<THREE.Object3D>()
+  const liberados = new WeakSet<THREE.Object3D>()
   let cables: THREE.Object3D | null = null
   let cablesPendientes = false
 
