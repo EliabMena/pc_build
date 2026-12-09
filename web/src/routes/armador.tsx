@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import {
   guardarConfiguracion,
+  obtenerComponente,
   obtenerVistaPreviaConfiguracion,
   verificarCompatibilidad,
 } from '../api/server'
@@ -49,6 +50,7 @@ import {
   modulosDeVistaPrevia,
   piezasConModulos,
 } from '../visor/configuracion'
+import { medidasDeEspecificaciones, type MedidasPieza } from '../visor/dimensiones'
 
 export const Route = createFileRoute('/armador')({
   component: Armador,
@@ -76,6 +78,7 @@ function Armador() {
   const [errorCompat, setErrorCompat] = useState(false)
   const [revalidaciones, setRevalidaciones] = useState(0)
   const [visorAbierto, setVisorAbierto] = useState(false)
+  const [medidasPiezas, setMedidasPiezas] = useState<Map<number, MedidasPieza>>(new Map())
   const revisiones = useRef<RevisionesBorrador>({ guardado: 0, vistaPrevia: 0 })
   const guardar = useMutation({
     mutationFn: async (solicitud: { revision: number; piezas: PiezaElegida[] }) =>
@@ -186,6 +189,48 @@ function Armador() {
     return cancelarCompat
   }, [piezas, listo, revalidaciones])
 
+  // Medidas reales de cada pieza (spec 4.5). Se consultan al detalle del
+  // catálogo cuando cambian los identificadores; si una consulta falla, el
+  // visor deja esa pieza con las medidas nominales del modelo.
+  const firmaMedidas = piezas
+    .map((pieza) => pieza.id)
+    .sort((a, b) => a - b)
+    .join(',')
+  useEffect(() => {
+    if (!listo || firmaMedidas === '') {
+      setMedidasPiezas(new Map())
+      return
+    }
+    let vigente = true
+    const cargar = async () => {
+      const pares = await Promise.all(
+        piezas.map(async (pieza) => {
+          try {
+            const resultado = await obtenerComponente({ data: { id: pieza.id } })
+            return resultado.ok
+              ? ([
+                  pieza.id,
+                  medidasDeEspecificaciones(pieza.category, resultado.data.specs),
+                ] as const)
+              : null
+          } catch {
+            return null
+          }
+        }),
+      )
+      if (!vigente) return
+      const mapa = new Map<number, MedidasPieza>()
+      for (const par of pares) {
+        if (par !== null) mapa.set(par[0], par[1])
+      }
+      setMedidasPiezas(mapa)
+    }
+    void cargar()
+    return () => {
+      vigente = false
+    }
+  }, [listo, firmaMedidas])
+
   function actualizar(accion: (almacen: Storage) => PiezaElegida[]) {
     revisiones.current = revisionesTrasEdicion(revisiones.current)
     setPiezas(accion(window.localStorage))
@@ -215,7 +260,14 @@ function Armador() {
 
   const porCategoria = new Map(piezas.filter((pieza) => pieza.category !== 'storage').map((pieza) => [pieza.category, pieza]))
   const severidadPiezas = informeApi === null ? new Map<number, Severity>() : severidadPorPieza(informeApi.results)
-  const piezasVisor = piezasConModulos(piezas, modulosDeVistaPrevia(componentesPreview))
+  const piezasVisor = piezasConModulos(
+    piezas.map((pieza) => ({
+      ...pieza,
+      nombre: pieza.name,
+      medidas: medidasPiezas.get(pieza.id),
+    })),
+    modulosDeVistaPrevia(componentesPreview),
+  )
 
   return (
     <div>
@@ -297,7 +349,7 @@ function Armador() {
             </div>
             <div id="visor-3d">
               {visorAbierto ? (
-                <Visor piezas={piezasVisor} />
+                <Visor piezas={piezasVisor} informe={informeApi} />
               ) : (
                 <EstadoVacio
                   titulo="Vista 3D cerrada"

@@ -14,10 +14,14 @@
  * El visor no decide compatibilidad ni consume datos de piezas: solo dibuja lo
  * que el armador le entrega y lo que el modelo expone.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import {
+  INSTRUCCIONES_VISOR,
+  atributosVisor,
+} from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
 import type { ModeloCargado } from './carga'
 import {
@@ -29,6 +33,10 @@ import {
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
+import {
+  accionTeclado,
+  siguienteComponente,
+} from './seleccion-teclado'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
@@ -56,6 +64,8 @@ interface Visor3DProps {
   alFallarPieza: () => void
   /** La pieza fallida salió del objetivo: el aviso recuperable se retira. */
   alRecuperarPieza: () => void
+  /** Pieza tocada en la escena; `null` si se tocó el fondo. */
+  alSeleccionar: (componenteId: number | null) => void
 }
 
 /** Controles que el componente expone a los botones de cámara. */
@@ -67,6 +77,7 @@ interface EscenaMontada {
   presentes: () => ReadonlySet<string>
   enEscena: () => ReadonlySet<string>
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
+  seleccionables: () => number[]
   suscribirAsentado: (oyente: () => void) => () => void
   desmontar: () => void
 }
@@ -84,6 +95,7 @@ export default function Visor3D({
   alFallarWebgl,
   alFallarPieza,
   alRecuperarPieza,
+  alSeleccionar,
 }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
@@ -91,6 +103,7 @@ export default function Visor3D({
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
   const [animaciones, setAnimaciones] = useState(animacionesIniciales)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
+  const instruccionesId = useId()
   const firma = firmaPiezas(piezas)
   // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
   // mismo estado que disparó el efecto, aunque el padre entregue una lista
@@ -106,7 +119,7 @@ export default function Visor3D({
     setVistaActiva(VISTA_INICIAL)
     let montada: EscenaMontada
     try {
-      montada = montarEscena(nodo, alFallarWebgl)
+      montada = montarEscena(nodo, alFallarWebgl, alSeleccionar)
     } catch {
       // Fallo real de WebGL al crear el renderizador: se retira el lienzo a
       // medias y el contenedor muestra el aviso autorizado, sin reintento.
@@ -134,7 +147,7 @@ export default function Visor3D({
       montada.desmontar()
       escena.current = null
     }
-  }, [alFallarWebgl])
+  }, [alFallarWebgl, alSeleccionar])
 
   useEffect(() => {
     const sync = sincronizacion.current
@@ -161,11 +174,13 @@ export default function Visor3D({
           <AvisoUnidades etiqueta="tarjetas M.2/mSATA" conteo={unidades.tarjetas} />
         </>
       ) : null}
+      <p id={instruccionesId} className="sr-only">
+        {INSTRUCCIONES_VISOR}
+      </p>
       <div
         ref={contenedor}
-        role="img"
-        aria-label="Vista 3D de la configuración"
-        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low sm:h-96"
+        {...atributosVisor(instruccionesId)}
+        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-96"
       />
       <div className="flex flex-wrap items-center justify-between gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm">
         <label className="inline-flex min-h-9 items-center gap-gutter-xs text-label-sm text-on-surface-variant">
@@ -222,6 +237,36 @@ function AvisoUnidades({
 }
 
 /**
+ * `true` si el impacto sirve para seleccionar una pieza.
+ *
+ * Se descartan líneas (contornos y cables) y mallas transparentes como el
+ * vidrio del gabinete: así tocar una pieza a través del vidrio no selecciona el
+ * gabinete. Las piezas se siguen viendo; solo cambia qué recibe el toque.
+ */
+function esImpactoSeleccionable(objeto: THREE.Object3D): boolean {
+  const malla = objeto as THREE.Mesh
+  if (malla.isMesh !== true) return false
+  const materiales = Array.isArray(malla.material) ? malla.material : [malla.material]
+  return materiales.every((material) => material.transparent !== true)
+}
+
+/**
+ * Identificador de catálogo de la pieza a la que pertenece un objeto tocado.
+ * El montaje marca la raíz de cada modelo; se sube por los padres hasta
+ * encontrarla. `null` si el impacto fue en una pieza sin datos de catálogo.
+ */
+function componenteDeObjeto(objeto: THREE.Object3D): number | null {
+  let actual: THREE.Object3D | null = objeto
+  while (actual !== null) {
+    const id = (actual.userData as { visor_componente_id?: unknown })
+      .visor_componente_id
+    if (typeof id === 'number') return id
+    actual = actual.parent
+  }
+  return null
+}
+
+/**
  * Monta la escena persistente: renderizador, cámara, luces y controles.
  *
  * El grupo de montaje se crea vacío y el montaje animado lo va llenando. La
@@ -233,6 +278,7 @@ function AvisoUnidades({
 function montarEscena(
   contenedor: HTMLDivElement,
   alFallarWebgl: () => void,
+  alSeleccionar: (componenteId: number | null) => void,
 ): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
@@ -254,6 +300,65 @@ function montarEscena(
   renderizador.toneMappingExposure = 1.05
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
+
+  // Tocar una pieza muestra la explicación del validador. El arrastre de la
+  // órbita no selecciona: se exige un desplazamiento corto entre pulsar y
+  // soltar. El visor solo informa qué pieza se tocó; la explicación la arma la
+  // capa de compatibilidad con el informe de la API.
+  const raycaster = new THREE.Raycaster()
+  const puntero = new THREE.Vector2()
+  let inicioPuntero: { x: number; y: number } | null = null
+  // Última pieza informada al contenedor; el teclado la usa como punto de
+  // partida para recorrer las colocadas.
+  let seleccionActual: number | null = null
+  const alSeleccionarComponente = (componenteId: number | null) => {
+    seleccionActual = componenteId
+    alSeleccionar(componenteId)
+  }
+  const alBajarPuntero = (evento: PointerEvent) => {
+    // Tocar el lienzo mueve el foco al contenedor para que las flechas
+    // funcionen sin pedir al usuario que tabule de nuevo.
+    contenedor.focus({ preventScroll: true })
+    inicioPuntero = { x: evento.clientX, y: evento.clientY }
+  }
+  const alSoltarPuntero = (evento: PointerEvent) => {
+    const inicio = inicioPuntero
+    inicioPuntero = null
+    if (inicio === null) return
+    if (Math.hypot(evento.clientX - inicio.x, evento.clientY - inicio.y) > 8) {
+      return
+    }
+    const rect = renderizador.domElement.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    puntero.set(
+      ((evento.clientX - rect.left) / rect.width) * 2 - 1,
+      -((evento.clientY - rect.top) / rect.height) * 2 + 1,
+    )
+    raycaster.setFromCamera(puntero, camara)
+    const impactos = raycaster.intersectObject(grupo, true)
+    let componenteId: number | null = null
+    for (const impacto of impactos) {
+      if (!esImpactoSeleccionable(impacto.object)) continue
+      componenteId = componenteDeObjeto(impacto.object)
+      if (componenteId !== null) break
+    }
+    alSeleccionarComponente(componenteId)
+  }
+  renderizador.domElement.addEventListener('pointerdown', alBajarPuntero)
+  renderizador.domElement.addEventListener('pointerup', alSoltarPuntero)
+
+  // Selección por teclado: las flechas recorren las piezas colocadas, Inicio y
+  // Fin saltan a los extremos y Escape quita la selección. Tab y las demás
+  // teclas no se consumen. Solo informa el componente; no evalúa nada.
+  const alTeclear = (evento: KeyboardEvent) => {
+    const accion = accionTeclado(evento.key)
+    if (accion === null) return
+    evento.preventDefault()
+    alSeleccionarComponente(
+      siguienteComponente(montaje.seleccionables(), seleccionActual, accion),
+    )
+  }
+  contenedor.addEventListener('keydown', alTeclear)
 
   // La pérdida del contexto es un fallo real de WebGL, no de una pieza: no se
   // intenta reconstruir la escena y se informa «Visor 3D no disponible».
@@ -492,6 +597,7 @@ function montarEscena(
     presentes: () => montaje.presentes(),
     enEscena: () => montaje.enEscena(),
     resumen: (objetivo) => montaje.resumen(objetivo),
+    seleccionables: () => montaje.seleccionables(),
     suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
       window.cancelAnimationFrame(animacion)
@@ -504,6 +610,9 @@ function montarEscena(
       escena.environment = null
       entorno.dispose()
       renderizador.domElement.removeEventListener('webglcontextlost', alPerderContexto)
+      renderizador.domElement.removeEventListener('pointerdown', alBajarPuntero)
+      renderizador.domElement.removeEventListener('pointerup', alSoltarPuntero)
+      contenedor.removeEventListener('keydown', alTeclear)
       renderizador.dispose()
       renderizador.domElement.remove()
     },
@@ -547,15 +656,18 @@ function centrarEnOrigen(modelo: THREE.Object3D, centrar = true): CajaEscena {
  * Libera geometrías y materiales del modelo al desmontar. Las texturas se
  * conservan a propósito: el paquete de modelos las comparte en caché entre
  * cargas y liberarlas dejaría invisible la siguiente apertura del visor.
+ * También incluye los contornos de compatibilidad, que no son mallas.
  */
 function liberar(objeto: THREE.Object3D) {
   objeto.traverse((nodo) => {
-    const malla = nodo as THREE.Mesh
-    if (malla.isMesh !== true) {
+    const conGeometria = nodo as THREE.Mesh & THREE.LineSegments
+    if (conGeometria.isMesh !== true && conGeometria.isLineSegments !== true) {
       return
     }
-    malla.geometry.dispose()
-    const materiales = Array.isArray(malla.material) ? malla.material : [malla.material]
+    conGeometria.geometry.dispose()
+    const materiales = Array.isArray(conGeometria.material)
+      ? conGeometria.material
+      : [conGeometria.material]
     for (const material of materiales) {
       material.dispose()
     }

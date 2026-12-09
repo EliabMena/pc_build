@@ -256,6 +256,13 @@ export function crearSincronizacion({
         // Una identidad representa una sola pieza física en su anclaje: si el
         // lote trajo dos respuestas para ella, solo la primera se monta y la
         // otra se libera, sin perder las identidades distintas del lote.
+        //
+        // La identidad no cambia cuando llega un informe o una medida nueva,
+        // pero la pieza capturada al pedir el modelo sí queda vieja. Se monta
+        // con la versión vigente del último objetivo, no con la capturada.
+        const piezasVigentes = new Map(
+          objetivoActual.map((pieza) => [identificadorPieza(pieza), pieza]),
+        )
         const agregadas = new Set<string>()
         const vigentes: ModeloCargado[] = []
         for (const cargado of cargados) {
@@ -270,7 +277,8 @@ export function crearSincronizacion({
             continue
           }
           agregadas.add(id)
-          vigentes.push(cargado)
+          const pieza = piezasVigentes.get(id)
+          vigentes.push(pieza === undefined ? cargado : { pieza, modelo: cargado.modelo })
         }
         if (vigentes.length > 0) {
           escena.agregar(vigentes)

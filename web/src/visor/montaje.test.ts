@@ -85,10 +85,31 @@ function cargado(
   return { pieza: pieza(categoria, clave, anclaje), modelo }
 }
 
-/** Caja de un objeto en el espacio del grupo de montaje. */
+/**
+ * Caja de un objeto en el espacio del grupo de montaje, medida en vértices.
+ *
+ * `Box3.setFromObject` usa la `boundingBox` cacheada de cada geometría; el
+ * paquete la deja desactualizada en mallas fusionadas y el resultado no coincide
+ * con la geometría real. Los vértices son la referencia para comprobar que una
+ * pieza apoya y no se hunde.
+ */
 function cajaEnGrupo(objeto: THREE.Object3D, grupo: THREE.Group): THREE.Box3 {
   grupo.updateMatrixWorld(true)
-  return new THREE.Box3().setFromObject(objeto)
+  objeto.updateWorldMatrix(true, true)
+  const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
+  const caja = new THREE.Box3()
+  const punto = new THREE.Vector3()
+  const relativa = new THREE.Matrix4()
+  objeto.traverse((hijo) => {
+    const posicion = (hijo as THREE.Mesh).geometry?.getAttribute('position')
+    if (posicion === undefined) return
+    relativa.copy(inversa).multiply(hijo.matrixWorld)
+    for (let indice = 0; indice < posicion.count; indice += 1) {
+      punto.fromBufferAttribute(posicion, indice).applyMatrix4(relativa)
+      caja.expandByPoint(punto)
+    }
+  })
+  return caja
 }
 
 /** Pares de cajas que se solapan; vacío si todas están separadas. */

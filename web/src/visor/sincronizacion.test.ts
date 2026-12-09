@@ -745,6 +745,79 @@ describe('fallo con peticiones pendientes (4.4)', () => {
   })
 })
 
+describe('último objetivo y datos vigentes (4.5)', () => {
+  const GPU_ID: PiezaEnVisor = { ...GPU, componenteId: 7 }
+  const GPU_MEDIDA: PiezaEnVisor = {
+    ...GPU_ID,
+    dimensiones: { gpuLengthMm: 400 },
+    resaltado: true,
+    excesoGpuMm: 25,
+  }
+
+  const conMedidaNominal = (clave: ClaveModelo): THREE.Object3D => {
+    const modelo = modeloDe(clave)
+    modelo.userData.length_mm = 320
+    return modelo
+  }
+
+  test('una carga tardía monta los datos del último objetivo, no los capturados', async () => {
+    const b = banco({ animaciones: false, modelo: conMedidaNominal })
+    b.sincronizar([GPU_ID], false)
+    b.sincronizar([GPU_MEDIDA], false)
+    expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(1)
+
+    b.cargador.resolver('gpu_nvidia')
+    await asentarCargas()
+
+    const montada = enGrupo(b.grupo, GPU)[0]
+    expect(montada).toBeDefined()
+    expect(montada!.userData.visor_componente_id).toBe(7)
+    expect(montada!.scale.x).toBeCloseTo(400 / 320, 6)
+    expect(montada!.getObjectByName('resaltado_incompatible')).toBeDefined()
+    expect(montada!.position.x).toBeCloseTo(-2.6, 6)
+    expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(1)
+  })
+
+  test('un informe nuevo actualiza la pieza montada sin pedir el modelo otra vez', async () => {
+    const b = banco({ animaciones: false, modelo: conMedidaNominal })
+    b.sincronizar([GPU_ID], false)
+    b.cargador.resolver('gpu_nvidia')
+    await asentarCargas()
+    const montada = enGrupo(b.grupo, GPU)[0]
+    expect(montada).toBeDefined()
+
+    b.sincronizar([GPU_MEDIDA], false)
+    expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(1)
+    expect(enGrupo(b.grupo, GPU)[0]).toBe(montada)
+    expect(montada!.scale.x).toBeCloseTo(400 / 320, 6)
+    expect(montada!.getObjectByName('resaltado_incompatible')).toBeDefined()
+  })
+
+  test('cambiar de producto en el mismo anclaje retira el viejo y pide el nuevo', async () => {
+    const b = banco({ animaciones: false })
+    const segunda: PiezaEnVisor = { ...GPU_ID, componenteId: 8 }
+    b.sincronizar([GPU_ID], false)
+    b.cargador.resolver('gpu_nvidia')
+    await asentarCargas()
+    const viejo = enGrupo(b.grupo, GPU)[0]
+    expect(viejo).toBeDefined()
+    expect(viejo!.userData.visor_componente_id).toBe(7)
+
+    b.sincronizar([segunda], false)
+    expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(2)
+    expect(enGrupo(b.grupo, GPU)).toHaveLength(0)
+    expect(b.liberados.filter((objeto) => objeto === viejo)).toHaveLength(1)
+
+    b.cargador.porClave('gpu_nvidia')[1]!.diferida.resolver(modeloDe('gpu_nvidia'))
+    await asentarCargas()
+    const nuevo = enGrupo(b.grupo, GPU)[0]
+    expect(nuevo).toBeDefined()
+    expect(nuevo).not.toBe(viejo)
+    expect(nuevo!.userData.visor_componente_id).toBe(8)
+    expect(enGrupo(b.grupo, GPU)).toHaveLength(1)
+  })
+})
+
 describe('resumen al asentarse (4.4)', () => {
   test('republica el conteo cuando la escena se asienta con una retenida admitida', () => {
     const idCaso = identificadorPieza(CASO)

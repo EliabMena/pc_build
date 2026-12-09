@@ -7,6 +7,7 @@ import {
   avisosVisor,
   firmaPiezas,
   formatoAlmacenamiento,
+  identificadorPieza,
   modulosDeVistaPrevia,
   nombreAnclaRam,
   piezasConModulos,
@@ -308,6 +309,37 @@ describe('configuración a piezas del visor (4.3)', () => {
     expect(firmaPiezas([{ clave: 'ram_rgb', categoria: 'memory', anclaje: { tipo: 'ram', ranura: 1 } }])).not.toBe(
       firmaPiezas([{ clave: 'ram_rgb', categoria: 'memory', anclaje: { tipo: 'm2', indice: 1 } }]),
     )
+  })
+
+  test('la identidad distingue el producto aunque compartan modelo y anclaje', () => {
+    const base: PiezaEnVisor = {
+      clave: 'gpu_nvidia',
+      categoria: 'gpu',
+      anclaje: { tipo: 'gpu' },
+    }
+    const primera: PiezaEnVisor = { ...base, componenteId: 7 }
+    const segunda: PiezaEnVisor = { ...base, componenteId: 8 }
+
+    expect(identificadorPieza(primera)).not.toBe(identificadorPieza(segunda))
+    expect(firmaPiezas([primera])).not.toBe(firmaPiezas([segunda]))
+    expect(identificadorPieza(base)).toContain('sin-id')
+  })
+
+  test('los datos de presentación cambian la firma sin cambiar la identidad', () => {
+    const antes: PiezaEnVisor[] = [
+      { clave: 'gpu_nvidia', categoria: 'gpu', anclaje: { tipo: 'gpu' }, componenteId: 7 },
+    ]
+    const despues: PiezaEnVisor[] = [
+      {
+        ...antes[0]!,
+        resaltado: true,
+        excesoGpuMm: 25,
+        dimensiones: { gpuLengthMm: 400 },
+      },
+    ]
+
+    expect(identificadorPieza(antes[0]!)).toBe(identificadorPieza(despues[0]!))
+    expect(firmaPiezas(antes)).not.toBe(firmaPiezas(despues))
   })
 
   test('cada ranura lógica usa el anclaje del modelo con su mismo índice', () => {

@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import { colocarEnAnclaje, puntoDeModeloEnEspacio } from './anclajes'
 import type { ModeloCargado } from './carga'
 import { identificadorPieza, nombreAnclaRam } from './configuracion'
+import { aplicarDimensiones } from './dimensiones'
 
 /**
  * Anclajes de respaldo, en coordenadas del gabinete. Se usan solo si falta la
@@ -155,6 +156,17 @@ export function montarPiezas(
 ): ResultadoMontaje {
   const admitidas = new Set<string>()
   const rechazadas = new Set<string>()
+  // Medidas reales del catálogo (spec 4.5): escalan el modelo antes de leer
+  // anclajes y superficies. Se aplican siempre de forma absoluta, así repetir
+  // el montaje no acumula escalas.
+  for (const cargado of cargados) {
+    aplicarDimensiones(cargado.modelo, cargado.pieza.categoria, cargado.pieza.dimensiones)
+    if (typeof cargado.pieza.componenteId === 'number') {
+      cargado.modelo.userData.visor_componente_id = cargado.pieza.componenteId
+    } else {
+      delete cargado.modelo.userData.visor_componente_id
+    }
+  }
   const gabinete = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'gabinete')
   const placa = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'placa')
   if (gabinete !== undefined) {
@@ -249,6 +261,32 @@ export function montarPiezas(
           const base = ANCLAJES_POR_DEFECTO.gpu
           modelo.position.set(base[0], base[1], base[2] - 0.55)
         }
+        // El exceso lo calcula el validador (holgura negativa) y la API lo
+        // describe como lo que la GPU sobresale del gabinete. La referencia es
+        // el frente físico medido en la geometría real del gabinete, no el
+        // límite nominal de su `max_gpu_mm`: ese límite reserva espacio para
+        // los ventiladores frontales y queda detrás del panel. Ambas cajas se
+        // miden en el espacio del grupo para que una traslación, giro o escala
+        // del gabinete o del grupo no deje la referencia en otro sitio. Sin
+        // gabinete o sin geometría válida no se inventa posición ni exceso.
+        const exceso = cargado.pieza.excesoGpuMm
+        if (
+          typeof exceso === 'number' &&
+          Number.isFinite(exceso) &&
+          exceso > 0 &&
+          gabinete !== undefined
+        ) {
+          const cajaGabinete = cajaEnEspacio(gabinete.modelo, grupo)
+          const cajaGpu = cajaEnPosePropia(modelo)
+          if (
+            !cajaGabinete.isEmpty() &&
+            !cajaGpu.isEmpty() &&
+            Number.isFinite(cajaGabinete.max.x) &&
+            Number.isFinite(cajaGpu.max.x)
+          ) {
+            modelo.position.x += cajaGabinete.max.x + exceso / 10 - cajaGpu.max.x
+          }
+        }
         break
       }
       case 'ram': {
@@ -301,6 +339,12 @@ export function montarPiezas(
     admitidas.add(identificadorPieza(cargado.pieza))
   }
 
+  for (const cargado of cargados) {
+    if (admitidas.has(identificadorPieza(cargado.pieza))) {
+      marcarResaltado(cargado.modelo, cargado.pieza.resaltado === true)
+    }
+  }
+
   return {
     bahias: {
       total: bahiasCargadas.length,
@@ -314,6 +358,63 @@ export function montarPiezas(
     },
     admitidas,
     rechazadas,
+  }
+}
+
+/**
+ * Añade o retira el contorno rojo de una pieza con error de compatibilidad.
+ *
+ * El contorno se construye en coordenadas locales del modelo, así sigue su
+ * escala y su pose. Se elimina antes de medir para no acumular ni medir el
+ * propio aviso. No decide compatibilidad: solo dibuja lo que el informe marcó.
+ */
+export function marcarResaltado(modelo: THREE.Object3D, resaltado: boolean): void {
+  const NOMBRE = 'resaltado_incompatible'
+  const anterior = modelo.getObjectByName(NOMBRE)
+  if (anterior !== undefined) {
+    modelo.remove(anterior)
+    liberarResaltado(anterior)
+  }
+  if (!resaltado) return
+
+  const caja = cajaLocal(modelo)
+  const tamano = caja.getSize(new THREE.Vector3())
+  const centro = caja.getCenter(new THREE.Vector3())
+  if (
+    !Number.isFinite(tamano.x) ||
+    !Number.isFinite(tamano.y) ||
+    !Number.isFinite(tamano.z) ||
+    tamano.x <= 0 ||
+    tamano.y <= 0 ||
+    tamano.z <= 0
+  ) {
+    return
+  }
+  const geometria = new THREE.BoxGeometry(tamano.x * 1.015, tamano.y * 1.015, tamano.z * 1.015)
+  const bordes = new THREE.EdgesGeometry(geometria)
+  geometria.dispose()
+  const material = new THREE.LineBasicMaterial({
+    color: 0xff453a,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.95,
+  })
+  const lineas = new THREE.LineSegments(bordes, material)
+  lineas.name = NOMBRE
+  lineas.position.copy(centro)
+  lineas.renderOrder = 10
+  modelo.add(lineas)
+}
+
+/** Libera la geometría y el material del contorno. */
+export function liberarResaltado(objeto: THREE.Object3D): void {
+  const malla = objeto as THREE.LineSegments
+  malla.geometry?.dispose()
+  const material = malla.material
+  if (Array.isArray(material)) {
+    for (const uno of material) uno.dispose()
+  } else {
+    material?.dispose()
   }
 }
 
@@ -367,11 +468,7 @@ function leerEspacioBahias(
   if (gabinete === undefined || techo === undefined) {
     return { ...HUELLA_BAHIA_POR_DEFECTO, superficieY: SUPERFICIE_BAHIA }
   }
-  gabinete.updateWorldMatrix(true, true)
-  grupo.updateMatrixWorld(true)
-  const caja = new THREE.Box3().setFromObject(techo)
-  const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
-  caja.applyMatrix4(inversa)
+  const caja = cajaEnEspacio(techo, grupo)
   return {
     minX: caja.min.x,
     maxX: caja.max.x,
@@ -541,13 +638,71 @@ function demasiadoCerca(a: CajaPlaca, b: CajaPlaca): boolean {
 }
 
 /**
+ * Caja de `objeto` en el espacio de `espacio`.
+ *
+ * Recorre la jerarquía y transforma los vértices de cada geometría al espacio
+ * pedido. `Box3.setFromObject` alinea la caja al mundo y la inversa de
+ * `espacio` la gira después: con un giro de 45° esa caja inflada hacía que la
+ * GPU sobresaliera 120 mm cuando la API pedía 20 mm. Medir los vértices
+ * directamente evita el inflado y respeta jerarquías y transformaciones.
+ */
+function cajaEnEspacio(objeto: THREE.Object3D, espacio: THREE.Object3D): THREE.Box3 {
+  espacio.updateWorldMatrix(true, true)
+  objeto.updateWorldMatrix(true, true)
+  const inversa = new THREE.Matrix4().copy(espacio.matrixWorld).invert()
+  return cajaDeGeometrias(objeto, inversa)
+}
+
+/**
+ * Caja del modelo en el espacio de su padre, con solo su propia pose.
+ *
+ * A diferencia de `cajaEnEspacio`, no depende de que el objeto ya cuelgue del
+ * grupo: su posición, giro y escala se expresan en el espacio del padre, que es
+ * donde el montaje lo va a colocar. Sirve para medir antes de añadirlo.
+ */
+function cajaEnPosePropia(objeto: THREE.Object3D): THREE.Box3 {
+  const pose = new THREE.Matrix4().compose(
+    objeto.position,
+    objeto.quaternion,
+    objeto.scale,
+  )
+  return cajaLocal(objeto).applyMatrix4(pose)
+}
+
+/**
  * Caja del modelo en su propio espacio, sin su posición ni la de sus padres.
  *
  * Sirve para medir una pieza recién cargada aunque ya esté colocada en el
  * grupo: la inversa de su matriz elimina traslación, giro y escala externos.
  */
 function cajaLocal(objeto: THREE.Object3D): THREE.Box3 {
-  objeto.updateMatrixWorld(true)
+  objeto.updateWorldMatrix(true, true)
   const inversa = new THREE.Matrix4().copy(objeto.matrixWorld).invert()
-  return new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
+  return cajaDeGeometrias(objeto, inversa)
+}
+
+/**
+ * Caja de los vértices de `objeto` en el espacio definido por `inversa`.
+ *
+ * Cada geometría se transforma con su matriz relativa a ese espacio, así una
+ * jerarquía con grupos girados o escalados se mide vértice a vértice y no como
+ * una caja alineada al mundo que luego se rota e infla el resultado.
+ */
+function cajaDeGeometrias(objeto: THREE.Object3D, inversa: THREE.Matrix4): THREE.Box3 {
+  const caja = new THREE.Box3()
+  const punto = new THREE.Vector3()
+  const relativa = new THREE.Matrix4()
+  objeto.traverse((hijo) => {
+    const geometria = (hijo as THREE.Mesh).geometry
+    const posicion = geometria?.getAttribute('position')
+    if (posicion === undefined) {
+      return
+    }
+    relativa.copy(inversa).multiply(hijo.matrixWorld)
+    for (let indice = 0; indice < posicion.count; indice += 1) {
+      punto.fromBufferAttribute(posicion, indice).applyMatrix4(relativa)
+      caja.expandByPoint(punto)
+    }
+  })
+  return caja
 }
