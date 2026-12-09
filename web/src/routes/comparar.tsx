@@ -2,6 +2,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useComparacionValor, useConfiguraciones } from '../api/queries'
 import { AgregarPorEnlace } from '../components/agregar-por-enlace'
+import {
+  AccionesComparacion,
+  RecuperacionComparacion,
+} from '../components/comparacion-recuperacion'
 import { PanelError } from '../components/data-state'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
@@ -172,6 +176,17 @@ function Comparar() {
     })
   }
 
+  function quitar(id: string) {
+    void navegar({
+      search: {
+        ids: ids.filter((otro) => otro !== id).join(',') || undefined,
+        juego: busqueda.juego,
+      },
+    })
+  }
+
+  const indiceFallido = consultas.findIndex((consulta) => consulta.isError)
+
   const veredictoRevalidacion =
     aplicada === null
       ? null
@@ -202,8 +217,13 @@ function Comparar() {
       {ids.length === 0 ? (
         <EstadoVacioComparacion alAgregar={agregarPorEnlace} />
       ) : errorGuardadas !== undefined ? (
-        <PanelError
+        <RecuperacionComparacion
+          ids={ids}
+          maximo={MAXIMO}
+          fallida={indiceFallido >= 0 ? indiceFallido : undefined}
           error={errorGuardadas.error}
+          alQuitar={quitar}
+          alAgregar={agregarPorEnlace}
           alReintentar={() => {
             for (const pendiente of consultas) {
               void pendiente.refetch()
@@ -376,30 +396,16 @@ function Comparar() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            {ids.map((id, indice) => (
-              <button
-                key={id}
-                type="button"
-                className={claseBotonSecundario}
-                onClick={() =>
-                  void navegar({
-                    search: { ids: ids.filter((otro) => otro !== id).join(',') || undefined },
-                  })
-                }
-              >
-                Quitar configuración {indice + 1}
-              </button>
-            ))}
+          <AccionesComparacion
+            ids={ids}
+            maximo={MAXIMO}
+            alQuitar={quitar}
+            alAgregar={agregarPorEnlace}
+          >
             <Link to="/armador" className={claseBotonSecundario}>
               Agregar otra configuración
             </Link>
-            {ids.length < MAXIMO ? (
-              <div className="w-full max-w-xl border-t border-outline-variant pt-gutter-sm">
-                <AgregarPorEnlace compacto alAgregar={agregarPorEnlace} />
-              </div>
-            ) : null}
-          </div>
+          </AccionesComparacion>
         </div>
       )}
     </div>
