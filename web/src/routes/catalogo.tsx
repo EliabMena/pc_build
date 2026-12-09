@@ -6,11 +6,13 @@ import {
   useComponente,
 } from '../api/queries'
 import { Consulta, EstadoVacio } from '../components/data-state'
+import { FiltrosActivos } from '../components/filtros-activos'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
 import {
   claseBotonPrimario,
   claseBotonSecundario,
+  claseFichaDetalle,
   claseInsignia,
   claseTarjeta,
 } from '../components/ui'
@@ -406,21 +408,7 @@ function Catalogo() {
           </div>
 
           {chips.length > 0 ? (
-            <ul aria-label="Filtros activos" className="flex flex-wrap gap-gutter-sm">
-              {chips.map((chip) => (
-                <li key={chip.clave}>
-                  <button
-                    type="button"
-                    onClick={() => quitarFiltro(chip.clave)}
-                    className={`${claseInsignia} min-h-9 border border-outline-variant bg-surface-container text-on-surface hover:bg-surface-container-high`}
-                    aria-label={`Quitar filtro ${chip.etiqueta}`}
-                  >
-                    {chip.etiqueta}
-                    <Icono nombre="close" className="size-3" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <FiltrosActivos chips={chips} alQuitar={quitarFiltro} />
           ) : null}
         </form>
 
@@ -708,8 +696,8 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
 
       <Consulta consulta={detalle} mensajeCarga="Cargando ficha…">
         {(pieza) => (
-          <div className="grid gap-gutter-lg lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <div className="flex flex-col gap-gutter-md">
+          <div className={claseFichaDetalle}>
+            <div className="flex flex-col gap-gutter-md lg:col-span-2">
               <div>
                 <div className="flex flex-wrap items-center gap-gutter-sm">
                   <span
@@ -767,7 +755,7 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
               ) : null}
             </div>
 
-            <div className="flex flex-col gap-gutter-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md">
+            <div className="flex flex-col gap-gutter-sm self-start rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md">
               <p className="text-body-sm text-on-surface-variant">
                 {textoAgregarPieza(pieza.category)}
               </p>

@@ -1,7 +1,13 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
-import { claseBotonPrimario, claseBotonSecundario, claseTarjeta } from '../components/ui'
+import { PromoComparte } from '../components/promo-comparte'
+import {
+  claseBotonInverso,
+  claseBotonPrimario,
+  claseBotonSecundario,
+  claseTarjeta,
+} from '../components/ui'
 import { useCatalogo, useSalud } from '../api/queries'
 import { formatearPrecio } from '../lib/format'
 import { CATEGORIAS } from '../lib/categories'
@@ -131,24 +137,14 @@ function Inicio() {
         </Consulta>
       </section>
 
-      <section aria-labelledby="comparte" className="rounded-hero bg-brand-purple p-gutter-xl text-white sm:p-section">
-        <div className="flex max-w-2xl flex-col gap-gutter-md">
-          <h2 id="comparte" className="text-headline-lg-mobile md:text-headline-lg">
-            Comparte tu configuración con un enlace.
-          </h2>
-          <p className="text-body-md text-white">
-            Sin cuenta y sin datos personales. Quien abra el enlace verá las piezas, el precio y
-            el consumo estimado.
-          </p>
-          <Link
-            to="/armador"
-            className="inline-flex min-h-11 w-fit items-center gap-gutter-sm rounded-full bg-white px-gutter-lg py-gutter-sm text-label-lg text-brand-purple transition-colors duration-150 hover:opacity-90"
-          >
+      <PromoComparte
+        accion={
+          <Link to="/armador" className={claseBotonInverso}>
             Crear mi configuración
             <Icono nombre="arrowRight" className="size-4" />
           </Link>
-        </div>
-      </section>
+        }
+      />
 
       <section aria-labelledby="categorias">
         <h2 id="categorias" className="text-headline-md text-on-surface">
