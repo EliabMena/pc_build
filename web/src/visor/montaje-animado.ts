@@ -186,6 +186,8 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   /** Una transición por identidad: nunca hay dos piezas del mismo id. */
   const tramos = new Map<string, Tramo>()
   const liberados = new WeakSet<THREE.Object3D>()
+  /** Último estado de LED aplicado a cada modelo; evita repetir `setLed`. */
+  const ledAplicado = new Map<THREE.Object3D, boolean>()
   let cables: THREE.Object3D | null = null
   let cablesPendientes = false
   /** Estado vigente de los controles de vista (spec 4.6). */
@@ -259,10 +261,21 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   /** Enciende o apaga el RGB que el paquete de modelos expone. */
   const aplicarLed = (modelo: THREE.Object3D) => {
     const setLed = (modelo.userData as { setLed?: unknown }).setLed
-    if (typeof setLed === 'function') {
-      const aplicar = setLed as (encendido: boolean) => void
-      aplicar(controles.rgb)
+    if (typeof setLed !== 'function') {
+      return
     }
+    /*
+     * Las texturas que reemplaza `setLed` (el cooler cambia anillo y espejo)
+     * viven en la caché compartida del paquete de modelos: no pertenecen a esta
+     * escena. Liberarlas aquí dejaría sin mapa a otras instancias o a una carga
+     * posterior, así que solo se evita repetir la llamada sin cambio de estado.
+     */
+    if (ledAplicado.get(modelo) === controles.rgb) {
+      return
+    }
+    const aplicar = setLed as (encendido: boolean) => void
+    aplicar(controles.rgb)
+    ledAplicado.set(modelo, controles.rgb)
   }
 
   /** Revisa si hay algo que animar con los interruptores actuales. */
@@ -396,6 +409,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     }
     liberados.add(objeto)
     liberar(objeto)
+    ledAplicado.delete(objeto)
   }
 
   const leerPose = (objeto: THREE.Object3D): Pose => ({
@@ -1078,6 +1092,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     piezasVigentes.clear()
     posesBase.clear()
     controles = CONTROLES_INICIALES
+    ledAplicado.clear()
     aisladas = null
     seleccionAislada = null
     factor = 0

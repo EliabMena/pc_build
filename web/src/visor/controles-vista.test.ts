@@ -262,6 +262,45 @@ describe('controles aplicados al montaje (4.6)', () => {
     expect(ticks).toBeGreaterThan(antes)
   })
 
+  test('no repite setLed cuando el estado RGB no cambió', () => {
+    const caso = modeloConCaja('case_midtower')
+    const gpu = modeloConCaja('gpu')
+    const encendidos: boolean[] = []
+    gpu.userData.setLed = (encendido: boolean) => encendidos.push(encendido)
+
+    const bancoDePrueba = banco()
+    const piezas = [
+      pieza('case', { tipo: 'gabinete' }, 'case_midtower', 1),
+      pieza('gpu', { tipo: 'gpu' }, 'gpu_nvidia', 2),
+    ]
+    bancoDePrueba.montaje.retirar(piezas)
+    bancoDePrueba.montaje.agregar([cargado(piezas[0]!, caso), cargado(piezas[1]!, gpu)])
+    expect(encendidos).toEqual([true])
+
+    // Cambiar otro control no debe regenerar las texturas del LED.
+    bancoDePrueba.montaje.aplicarControles(
+      alternarControl(CONTROLES_INICIALES, 'vidrio'),
+      null,
+    )
+    expect(encendidos).toEqual([true])
+
+    bancoDePrueba.montaje.aplicarControles(
+      alternarControl(CONTROLES_INICIALES, 'rgb'),
+      null,
+    )
+    expect(encendidos).toEqual([true, false])
+
+    bancoDePrueba.montaje.aplicarControles(CONTROLES_INICIALES, null)
+    expect(encendidos).toEqual([true, false, true])
+
+    // Desmontar olvida el estado: al reinsertar el mismo modelo se reaplica.
+    bancoDePrueba.montaje.desmontar()
+    bancoDePrueba.montaje.retirar(piezas)
+    bancoDePrueba.montaje.agregar([cargado(piezas[0]!, caso), cargado(piezas[1]!, gpu)])
+    expect(encendidos).toEqual([true, false, true, true])
+  })
+
+
   test('el despiece separa cada pieza y volver al conjunto la devuelve a su sitio', () => {
     const { banco: montado, cpu, gpu } = montar()
     const cpuBase = cpu.position.clone()
