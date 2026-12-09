@@ -34,6 +34,41 @@ function modeloGpu(): THREE.Object3D {
   return gpu
 }
 
+/** GPU con jerarquía interna transformada: mide vértices reales, no una caja global. */
+function modeloGpuConJerarquia(): THREE.Object3D {
+  const gpu = new THREE.Group()
+  const soporte = new THREE.Group()
+  soporte.position.set(1.5, -0.7, 0.4)
+  soporte.rotation.set(Math.PI / 6, Math.PI / 4, 0.2)
+  soporte.add(new THREE.Mesh(new THREE.BoxGeometry(30.4, 13.7, 6.1)))
+  gpu.add(soporte)
+  gpu.userData = { length_mm: 304 }
+  return gpu
+}
+
+/**
+ * Frente geométrico independiente: transforma cada vértice a mundo y luego al
+ * espacio del grupo. No usa `Box3.setFromObject`, que alinea la caja al mundo.
+ */
+function frenteEnGrupo(objeto: THREE.Object3D, grupo: THREE.Group): number {
+  objeto.updateWorldMatrix(true, true)
+  const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
+  const punto = new THREE.Vector3()
+  let max = Number.NEGATIVE_INFINITY
+  objeto.traverse((hijo) => {
+    const geometria = (hijo as THREE.Mesh).geometry
+    const posicion = geometria?.getAttribute('position')
+    if (posicion === undefined) return
+    for (let indice = 0; indice < posicion.count; indice += 1) {
+      punto.fromBufferAttribute(posicion, indice)
+      punto.applyMatrix4(hijo.matrixWorld)
+      punto.applyMatrix4(inversa)
+      max = Math.max(max, punto.x)
+    }
+  })
+  return max
+}
+
 function gpu(mensaje: Partial<PiezaEnVisor> = {}): PiezaEnVisor {
   return {
     clave: 'gpu_nvidia',
@@ -128,6 +163,55 @@ test('un grupo transformado mide el frente en su propio espacio', () => {
   const enGrupo = (objeto: THREE.Object3D) =>
     new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
   expect(enGrupo(modelo).max.x - enGrupo(gabinete).max.x).toBeCloseTo(2, 5)
+})
+
+test('un grupo girado mide el frente físico sin inflar la caja alineada al mundo', () => {
+  const giros = [
+    { nombre: '45° en Y', euler: new THREE.Euler(0, Math.PI / 4, 0) },
+    { nombre: '45° en X', euler: new THREE.Euler(Math.PI / 4, 0, 0) },
+    { nombre: '30° en Z', euler: new THREE.Euler(0, 0, Math.PI / 6) },
+    { nombre: 'giro combinado', euler: new THREE.Euler(0.35, Math.PI / 4, -0.2) },
+  ]
+  for (const giro of giros) {
+    for (const excesoMm of [20, 45, 100]) {
+      const gabinete = buildCase()
+      const modelo = modeloGpuConJerarquia()
+      const grupo = new THREE.Group()
+      grupo.position.set(3, -2, 1)
+      grupo.scale.set(1.5, 1.5, 1.5)
+      grupo.quaternion.setFromEuler(giro.euler)
+      montarPiezas(
+        [
+          cargado({ clave: 'case_midtower', categoria: 'case', anclaje: { tipo: 'gabinete' } }, gabinete),
+          cargado(gpu({ dimensiones: { gpuLengthMm: 440 }, excesoGpuMm: excesoMm }), modelo),
+        ],
+        grupo,
+      )
+
+      grupo.updateMatrixWorld(true)
+      const frente = frenteEnGrupo(gabinete, grupo)
+      const frenteGpu = frenteEnGrupo(modelo, grupo)
+      // Cada giro y cada exceso deben dar exactamente el exceso de la API: el
+      // valor no depende de la orientación del grupo ni de la caja mundial.
+      expect(frenteGpu - frente).toBeCloseTo(excesoMm / 10, 5)
+    }
+  }
+})
+
+test('un giro del grupo no inventa exceso cuando la GPU no lo declara', () => {
+  const gabinete = buildCase()
+  const modelo = modeloGpuConJerarquia()
+  const grupo = new THREE.Group()
+  grupo.quaternion.setFromEuler(new THREE.Euler(0, Math.PI / 4, 0))
+  montarPiezas(
+    [
+      cargado({ clave: 'case_midtower', categoria: 'case', anclaje: { tipo: 'gabinete' } }, gabinete),
+      cargado(gpu({ excesoGpuMm: null }), modelo),
+    ],
+    grupo,
+  )
+
+  expect(modelo.position.x).toBeCloseTo(-2.6)
 })
 
 test('sin gabinete no se inventa el frente: la GPU conserva su anclaje', () => {

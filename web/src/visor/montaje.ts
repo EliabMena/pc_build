@@ -468,11 +468,7 @@ function leerEspacioBahias(
   if (gabinete === undefined || techo === undefined) {
     return { ...HUELLA_BAHIA_POR_DEFECTO, superficieY: SUPERFICIE_BAHIA }
   }
-  gabinete.updateWorldMatrix(true, true)
-  grupo.updateMatrixWorld(true)
-  const caja = new THREE.Box3().setFromObject(techo)
-  const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
-  caja.applyMatrix4(inversa)
+  const caja = cajaEnEspacio(techo, grupo)
   return {
     minX: caja.min.x,
     maxX: caja.max.x,
@@ -644,14 +640,17 @@ function demasiadoCerca(a: CajaPlaca, b: CajaPlaca): boolean {
 /**
  * Caja de `objeto` en el espacio de `espacio`.
  *
- * `Box3.setFromObject` mide en coordenadas de escena; la inversa de la matriz
- * de `espacio` devuelve la caja a su espacio. Así dos objetos con padres
- * transformados se comparan en el mismo sistema de coordenadas.
+ * Recorre la jerarquía y transforma los vértices de cada geometría al espacio
+ * pedido. `Box3.setFromObject` alinea la caja al mundo y la inversa de
+ * `espacio` la gira después: con un giro de 45° esa caja inflada hacía que la
+ * GPU sobresaliera 120 mm cuando la API pedía 20 mm. Medir los vértices
+ * directamente evita el inflado y respeta jerarquías y transformaciones.
  */
 function cajaEnEspacio(objeto: THREE.Object3D, espacio: THREE.Object3D): THREE.Box3 {
   espacio.updateWorldMatrix(true, true)
+  objeto.updateWorldMatrix(true, true)
   const inversa = new THREE.Matrix4().copy(espacio.matrixWorld).invert()
-  return new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
+  return cajaDeGeometrias(objeto, inversa)
 }
 
 /**
@@ -677,7 +676,33 @@ function cajaEnPosePropia(objeto: THREE.Object3D): THREE.Box3 {
  * grupo: la inversa de su matriz elimina traslación, giro y escala externos.
  */
 function cajaLocal(objeto: THREE.Object3D): THREE.Box3 {
-  objeto.updateMatrixWorld(true)
+  objeto.updateWorldMatrix(true, true)
   const inversa = new THREE.Matrix4().copy(objeto.matrixWorld).invert()
-  return new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
+  return cajaDeGeometrias(objeto, inversa)
+}
+
+/**
+ * Caja de los vértices de `objeto` en el espacio definido por `inversa`.
+ *
+ * Cada geometría se transforma con su matriz relativa a ese espacio, así una
+ * jerarquía con grupos girados o escalados se mide vértice a vértice y no como
+ * una caja alineada al mundo que luego se rota e infla el resultado.
+ */
+function cajaDeGeometrias(objeto: THREE.Object3D, inversa: THREE.Matrix4): THREE.Box3 {
+  const caja = new THREE.Box3()
+  const punto = new THREE.Vector3()
+  const relativa = new THREE.Matrix4()
+  objeto.traverse((hijo) => {
+    const geometria = (hijo as THREE.Mesh).geometry
+    const posicion = geometria?.getAttribute('position')
+    if (posicion === undefined) {
+      return
+    }
+    relativa.copy(inversa).multiply(hijo.matrixWorld)
+    for (let indice = 0; indice < posicion.count; indice += 1) {
+      punto.fromBufferAttribute(posicion, indice).applyMatrix4(relativa)
+      caja.expandByPoint(punto)
+    }
+  })
+  return caja
 }
