@@ -15,6 +15,7 @@ import * as THREE from 'three'
 import type { Categoria } from '../lib/categories'
 import type { Anclaje, PiezaEnVisor } from './configuracion'
 import type { ModeloCargado } from './carga'
+import { identificadorPieza } from './configuracion'
 import { SUPERFICIE_PLACA, montarPiezas } from './montaje'
 import type { ClaveModelo } from './registro'
 
@@ -199,6 +200,50 @@ describe('montaje geométrico (4.3)', () => {
     expect(colocadas).toHaveLength(2)
     expect(solapamientos(colocadas.map((sata) => cajaEnGrupo(sata.modelo, grupo)))).toEqual([])
   })
+
+  test('el reparto informa admitidas y rechazadas por identidad al remontar', () => {
+    const grupo = new THREE.Group()
+    const chica = cargado(
+      'storage',
+      'ssd_sata_25',
+      { tipo: 'sata', indice: 0 },
+      new THREE.Group(),
+    )
+    chica.modelo.add(
+      new THREE.Mesh(new THREE.BoxGeometry(8, 1, 8), new THREE.MeshBasicMaterial()),
+    )
+    const grande = cargado(
+      'storage',
+      'ssd_sata_25',
+      { tipo: 'sata', indice: 1 },
+      new THREE.Group(),
+    )
+    grande.modelo.add(
+      new THREE.Mesh(new THREE.BoxGeometry(36, 1, 18), new THREE.MeshBasicMaterial()),
+    )
+
+    // La chica se monta sola y queda en el grupo.
+    const primera = montarPiezas([chica], grupo)
+    expect(primera.admitidas.has(identificadorPieza(chica.pieza))).toBe(true)
+    expect(primera.rechazadas.size).toBe(0)
+    expect(chica.modelo.parent).toBe(grupo)
+
+    // Al remontar con la grande, el reparto la rechaza explícitamente y la saca
+    // del grupo, aunque ya estuviera dentro: el padre no decide la admisión.
+    const segunda = montarPiezas([chica, grande], grupo)
+    expect(segunda.bahias).toEqual({ total: 2, colocadas: 1, sinColocar: 1 })
+    expect(segunda.admitidas.has(identificadorPieza(grande.pieza))).toBe(true)
+    expect(segunda.rechazadas.has(identificadorPieza(chica.pieza))).toBe(true)
+    expect(grande.modelo.parent).toBe(grupo)
+    expect(chica.modelo.parent).toBeNull()
+
+    // Al liberar la grande, la chica vuelve a ser admitida.
+    const tercera = montarPiezas([chica], grupo)
+    expect(tercera.admitidas.has(identificadorPieza(chica.pieza))).toBe(true)
+    expect(tercera.rechazadas.size).toBe(0)
+    expect(chica.modelo.parent).toBe(grupo)
+  })
+
 
   test('las unidades de 2.5" llenan la cubierta sin solaparse hasta el límite geométrico', () => {
     const gabinete = buildCase()

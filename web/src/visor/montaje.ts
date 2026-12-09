@@ -17,7 +17,7 @@
 import * as THREE from 'three'
 import { colocarEnAnclaje, puntoDeModeloEnEspacio } from './anclajes'
 import type { ModeloCargado } from './carga'
-import { nombreAnclaRam } from './configuracion'
+import { identificadorPieza, nombreAnclaRam } from './configuracion'
 
 /**
  * Anclajes de respaldo, en coordenadas del gabinete. Se usan solo si falta la
@@ -118,6 +118,10 @@ export interface ConteoUnidades {
 export interface ResultadoMontaje {
   bahias: ConteoUnidades
   tarjetas: ConteoUnidades
+  /** Identidades colocadas en el grupo tras el reparto. */
+  admitidas: ReadonlySet<string>
+  /** Identidades que el reparto descartó por falta de sitio o ranura. */
+  rechazadas: ReadonlySet<string>
 }
 
 /** Huella de la cubierta cuando el gabinete no la expone por nombre. */
@@ -149,10 +153,18 @@ export function montarPiezas(
   cargados: readonly ModeloCargado[],
   grupo: THREE.Group,
 ): ResultadoMontaje {
+  const admitidas = new Set<string>()
+  const rechazadas = new Set<string>()
   const gabinete = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'gabinete')
   const placa = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'placa')
-  if (gabinete !== undefined) grupo.add(gabinete.modelo)
-  if (placa !== undefined) grupo.add(placa.modelo)
+  if (gabinete !== undefined) {
+    grupo.add(gabinete.modelo)
+    admitidas.add(identificadorPieza(gabinete.pieza))
+  }
+  if (placa !== undefined) {
+    grupo.add(placa.modelo)
+    admitidas.add(identificadorPieza(placa.pieza))
+  }
 
   const anclaFuente = (): readonly [number, number, number] => {
     const anclajes = (gabinete?.modelo.userData as { anchors?: { psu?: number[] } } | undefined)
@@ -212,6 +224,7 @@ export function montarPiezas(
     }
     colocarCpu(cargado.modelo, placa?.modelo, grupo)
     grupo.add(cargado.modelo)
+    admitidas.add(identificadorPieza(cargado.pieza))
     const tapa = cajaLocal(cargado.modelo).max.z
     alturaCpu = Math.max(alturaCpu ?? Number.NEGATIVE_INFINITY, tapa)
   }
@@ -264,6 +277,9 @@ export function montarPiezas(
         const posicion = posicionTarjeta.get(anclaje.indice)
         if (posicion === undefined) {
           // Sin ranura libre: no se dibuja apilada ni reutilizando otra ranura.
+          // Se saca del grupo por si ya estaba montada de un reparto anterior.
+          grupo.remove(modelo)
+          rechazadas.add(identificadorPieza(cargado.pieza))
           continue
         }
         modelo.position.set(posicion[0], posicion[1], posicion[2])
@@ -273,6 +289,8 @@ export function montarPiezas(
         const posicion = posicionBahia.get(anclaje.indice)
         if (posicion === undefined) {
           // Sin sitio en la cubierta: no se dibuja superpuesta a otra unidad.
+          grupo.remove(modelo)
+          rechazadas.add(identificadorPieza(cargado.pieza))
           continue
         }
         modelo.position.set(posicion[0], posicion[1], posicion[2])
@@ -280,6 +298,7 @@ export function montarPiezas(
       }
     }
     grupo.add(modelo)
+    admitidas.add(identificadorPieza(cargado.pieza))
   }
 
   return {
@@ -293,6 +312,8 @@ export function montarPiezas(
       colocadas: tarjetasCargadas.length - repartoPlaca.sinColocar,
       sinColocar: repartoPlaca.sinColocar,
     },
+    admitidas,
+    rechazadas,
   }
 }
 

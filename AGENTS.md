@@ -132,7 +132,8 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
     - [ ] Validación visual del usuario pendiente: WebGL, cámaras, mouse y tacto.
   - [x] 4.3 De la configuración al modelo
     - [ ] Validación y corrección visual pendiente a cargo del usuario.
-  - [ ] 4.4 Montaje animado
+  - [x] 4.4 Montaje animado
+    - [ ] Validación/corrección visual pendiente a cargo del usuario.
   - [ ] 4.5 Visor conectado al validador
   - [ ] 4.6 Controles de vista
   - [ ] 4.7 Rendimiento del visor

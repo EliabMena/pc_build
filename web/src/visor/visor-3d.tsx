@@ -1,41 +1,46 @@
 /**
- * Renderizador del visor 3D (specs 4.1, 4.2 y 4.3).
+ * Renderizador del visor 3D (specs 4.1, 4.2, 4.3 y 4.4).
  *
  * Este módulo importa `three` y el paquete de modelos: solo entra en el bundle
  * del cliente porque `visor.tsx` lo carga con `lazy` después del montaje.
  *
  * La escena base (4.2) muestra el gabinete centrado, con iluminación que deja
  * ver el interior y el frente, cámara orbital con límites y cámaras
- * predefinidas. En 4.3 cada pieza de la configuración se monta sobre los
- * anclajes del paquete: placa, CPU, GPU, ranuras de RAM, fuente, cooler y
- * almacenamiento. Los anclajes se resuelven en coordenadas del grupo de montaje
- * (no en las locales del modelo), así una placa trasladada, girada o escalada
- * mantiene sus piezas en su sitio. El visor no decide compatibilidad ni consume
- * datos de piezas: solo dibuja lo que el armador le entrega y lo que el modelo
- * expone.
+ * predefinidas. En 4.3 cada pieza se monta sobre los anclajes del paquete y en
+ * 4.4 las altas y bajas se animan sobre una única escena: no se reconstruye el
+ * visor en cada cambio, así una secuencia rápida no duplica piezas. Los cables
+ * se generan desde los conectores reales y se ocultan mientras hay movimiento.
+ *
+ * El visor no decide compatibilidad ni consume datos de piezas: solo dibuja lo
+ * que el armador le entrega y lo que el modelo expone.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { cargarModelos, type ModeloCargado } from './carga'
+import { construirCablesMontaje } from './cables-montaje'
+import type { ModeloCargado } from './carga'
 import {
   avisoRepresentacion,
   firmaPiezas,
   type ConteoRepresentacion,
   type PiezaEnVisor,
 } from './configuracion'
-import { montarPiezas, type ResultadoMontaje } from './montaje'
+import type { ResultadoMontaje } from './montaje'
+import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
+import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
   VISTAS_CAMARA,
   VISTA_INICIAL,
   ajustarEncuadre,
+  encuadreTrasCambio,
   esVistaConjunto,
   limitesOrbita,
   mantenerCamaraFuera,
   margenCamara,
+  mismaCaja,
   planosCamara,
   radioCaja,
   vistaCamara,
@@ -45,20 +50,46 @@ import {
 
 interface Visor3DProps {
   piezas: readonly PiezaEnVisor[]
-  /** Avisa al contenedor que el visor 3D no está disponible. */
-  alFallar: () => void
+  /** Fallo fatal de WebGL: el contenedor muestra «Visor 3D no disponible». */
+  alFallarWebgl: () => void
+  /** Falla la carga de una pieza: aviso recuperable, sin desmontar la escena. */
+  alFallarPieza: () => void
+  /** La pieza fallida salió del objetivo: el aviso recuperable se retira. */
+  alRecuperarPieza: () => void
 }
 
 /** Controles que el componente expone a los botones de cámara. */
 interface EscenaMontada {
   aplicarVista: (id: VistaCamaraId) => void
+  configurarAnimaciones: (activas: boolean) => void
+  agregarPiezas: (cargados: readonly ModeloCargado[]) => void
+  retirarPiezas: (objetivo: readonly PiezaEnVisor[]) => void
+  presentes: () => ReadonlySet<string>
+  enEscena: () => ReadonlySet<string>
+  resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
+  suscribirAsentado: (oyente: () => void) => () => void
   desmontar: () => void
 }
 
-export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
+/** Si el sistema pide menos movimiento, las animaciones empiezan desactivadas. */
+function animacionesIniciales(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return true
+  }
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+export default function Visor3D({
+  piezas,
+  alFallarWebgl,
+  alFallarPieza,
+  alRecuperarPieza,
+}: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
+  const sincronizacion = useRef<Sincronizacion | null>(null)
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
+  const [animaciones, setAnimaciones] = useState(animacionesIniciales)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
   const firma = firmaPiezas(piezas)
   // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
@@ -73,24 +104,49 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
       return
     }
     setVistaActiva(VISTA_INICIAL)
-    setUnidades(null)
-
-    const carga = cargarModelos({
-      piezas: piezasDelMontaje,
+    let montada: EscenaMontada
+    try {
+      montada = montarEscena(nodo, alFallarWebgl)
+    } catch {
+      // Fallo real de WebGL al crear el renderizador: se retira el lienzo a
+      // medias y el contenedor muestra el aviso autorizado, sin reintento.
+      nodo.replaceChildren()
+      alFallarWebgl()
+      return
+    }
+    escena.current = montada
+    sincronizacion.current = crearSincronizacion({
+      escena: {
+        retirar: montada.retirarPiezas,
+        agregar: montada.agregarPiezas,
+        configurarAnimaciones: montada.configurarAnimaciones,
+        presentes: montada.presentes,
+        enEscena: montada.enEscena,
+        resumen: montada.resumen,
+        suscribirAsentado: montada.suscribirAsentado,
+      },
       cargar: cargarModelo,
       liberar,
-      montar: (cargados) => {
-        escena.current = montarEscena(nodo, cargados, setUnidades)
-      },
-      alFallar,
     })
-
     return () => {
-      carga.cancelar()
-      escena.current?.desmontar()
+      sincronizacion.current?.desmontar()
+      sincronizacion.current = null
+      montada.desmontar()
       escena.current = null
     }
-  }, [firma, piezasDelMontaje, alFallar])
+  }, [alFallarWebgl])
+
+  useEffect(() => {
+    const sync = sincronizacion.current
+    if (sync === null) {
+      return
+    }
+    sync.sincronizar(piezasDelMontaje, animaciones, {
+      alFallar: alFallarPieza,
+      alRecuperar: alRecuperarPieza,
+      alUnidades: setUnidades,
+    })
+  }, [firma, piezasDelMontaje, animaciones, alFallarPieza, alRecuperarPieza])
 
   const irA = (id: VistaCamaraId) => {
     setVistaActiva(id)
@@ -111,29 +167,36 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
         aria-label="Vista 3D de la configuración"
         className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low sm:h-96"
       />
-      <div
-        role="group"
-        aria-label="Cámaras predefinidas"
-        className="flex flex-wrap gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm"
-      >
-        {VISTAS_CAMARA.map((vista) => {
-          const activa = vista.id === vistaActiva
-          return (
-            <button
-              key={vista.id}
-              type="button"
-              aria-pressed={activa}
-              onClick={() => irA(vista.id)}
-              className={`inline-flex min-h-9 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 ${
-                activa
-                  ? 'border-primary bg-primary text-on-primary'
-                  : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
-              }`}
-            >
-              {vista.etiqueta}
-            </button>
-          )
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm">
+        <label className="inline-flex min-h-9 items-center gap-gutter-xs text-label-sm text-on-surface-variant">
+          <input
+            type="checkbox"
+            checked={animaciones}
+            onChange={(evento) => setAnimaciones(evento.target.checked)}
+            className="size-4 accent-primary"
+          />
+          Animaciones del montaje
+        </label>
+        <div role="group" aria-label="Cámaras predefinidas" className="flex flex-wrap gap-gutter-xs">
+          {VISTAS_CAMARA.map((vista) => {
+            const activa = vista.id === vistaActiva
+            return (
+              <button
+                key={vista.id}
+                type="button"
+                aria-pressed={activa}
+                onClick={() => irA(vista.id)}
+                className={`inline-flex min-h-9 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 ${
+                  activa
+                    ? 'border-primary bg-primary text-on-primary'
+                    : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                {vista.etiqueta}
+              </button>
+            )
+          })}
+        </div>
       </div>
     </div>
   )
@@ -158,32 +221,47 @@ function AvisoUnidades({
   )
 }
 
-/** Monta gabinete y piezas en una sola escena y devuelve sus controles. */
+/**
+ * Monta la escena persistente: renderizador, cámara, luces y controles.
+ *
+ * El grupo de montaje se crea vacío y el montaje animado lo va llenando. La
+ * caja real se vuelve a medir cada vez que el montaje coloca piezas o asienta
+ * una salida: el gabinete puede llegar en un lote posterior y su tamaño es el
+ * que manda. Mientras el usuario no haya tocado la cámara se reencuadra la
+ * vista actual; si ya la manipuló, se conserva su encuadre.
+ */
 function montarEscena(
   contenedor: HTMLDivElement,
-  cargados: readonly ModeloCargado[],
-  alRepartir: (unidades: ResultadoMontaje) => void,
+  alFallarWebgl: () => void,
 ): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
 
   const grupo = new THREE.Group()
-  const resultado = montarPiezas(cargados, grupo)
-  alRepartir(resultado)
-
-  const caja = centrarEnOrigen(grupo)
   escena.add(grupo)
 
-  const radio = radioCaja(caja)
-  const planos = planosCamara(caja)
+  let caja: CajaEscena = { centro: [0, 0, 0], tamano: [40, 40, 40] }
 
-  const camara = new THREE.PerspectiveCamera(ANGULO_VERTICAL, 1, planos.cercano, planos.lejano)
+  const camara = new THREE.PerspectiveCamera(
+    ANGULO_VERTICAL,
+    1,
+    planosCamara(caja).cercano,
+    planosCamara(caja).lejano,
+  )
   const renderizador = new THREE.WebGLRenderer({ antialias: true })
   renderizador.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderizador.toneMapping = THREE.ACESFilmicToneMapping
   renderizador.toneMappingExposure = 1.05
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
+
+  // La pérdida del contexto es un fallo real de WebGL, no de una pieza: no se
+  // intenta reconstruir la escena y se informa «Visor 3D no disponible».
+  const alPerderContexto = (evento: Event) => {
+    evento.preventDefault()
+    alFallarWebgl()
+  }
+  renderizador.domElement.addEventListener('webglcontextlost', alPerderContexto)
 
   // Entorno de estudio para los materiales metálicos: sin él, el acero y la
   // malla del frente reflejan negro y la vista frontal queda apagada.
@@ -195,30 +273,31 @@ function montarEscena(
 
   // Luz general + clave + relleno. El frente (+X) y el vidrio (+Z) llevan luz
   // propia para que la vista frontal no quede oscura como en el prototipo.
+  const radioInicial = radioCaja(caja)
   escena.add(new THREE.AmbientLight(0xffffff, 0.35))
   escena.add(new THREE.HemisphereLight(0xd8e6ff, 0x1b1f26, 1.4))
   const luzClave = new THREE.DirectionalLight(0xffffff, 2.8)
   luzClave.name = 'luz_clave'
-  luzClave.position.set(radio * 1.3, radio * 1.7, radio * 1.1)
+  luzClave.position.set(radioInicial * 1.3, radioInicial * 1.7, radioInicial * 1.1)
   escena.add(luzClave)
   const luzRelleno = new THREE.DirectionalLight(0x9dc0ff, 1.4)
   luzRelleno.name = 'luz_relleno'
-  luzRelleno.position.set(-radio * 1.6, radio * 0.5, -radio * 1.2)
+  luzRelleno.position.set(-radioInicial * 1.6, radioInicial * 0.5, -radioInicial * 1.2)
   escena.add(luzRelleno)
   const luzFrontal = new THREE.DirectionalLight(0xffffff, 8)
   luzFrontal.name = 'luz_frontal'
-  luzFrontal.position.set(radio * 2.4, radio * 0.5, radio * 0.2)
+  luzFrontal.position.set(radioInicial * 2.4, radioInicial * 0.5, radioInicial * 0.2)
   escena.add(luzFrontal)
   const luzVidrio = new THREE.DirectionalLight(0xffffff, 1.5)
   luzVidrio.name = 'luz_vidrio'
-  luzVidrio.position.set(radio * 0.6, radio * 0.7, radio * 2.2)
+  luzVidrio.position.set(radioInicial * 0.6, radioInicial * 0.7, radioInicial * 2.2)
   escena.add(luzVidrio)
-  const luzInterior = new THREE.PointLight(0xffe6c4, radio * 12, radio * 5)
+  const luzInterior = new THREE.PointLight(0xffe6c4, radioInicial * 12, radioInicial * 5)
   luzInterior.name = 'luz_interior'
-  luzInterior.position.set(0, radio * 0.1, 0)
+  luzInterior.position.set(0, radioInicial * 0.1, 0)
   escena.add(luzInterior)
 
-  const limites = limitesOrbita(caja)
+  let limites = limitesOrbita(caja)
   const controles = new OrbitControls(camara, renderizador.domElement)
   controles.enableDamping = true
   controles.dampingFactor = 0.09
@@ -232,7 +311,7 @@ function montarEscena(
 
   // La distancia mínima de OrbitControls es escalar; esta comprobación impide
   // entrar en la caja (caras y esquinas) desde cualquier dirección y objetivo.
-  const margen = margenCamara(caja)
+  let margen = margenCamara(caja)
   const mantenerFueraDeLaCaja = (): boolean => {
     const objetivo: readonly [number, number, number] = [
       controles.target.x,
@@ -277,6 +356,18 @@ function montarEscena(
   }
   controles.addEventListener('start', alEmpezar)
 
+  const aplicarVista = (id: VistaCamaraId) => {
+    actualizarLienzo()
+    const vista = vistaCamara(id, caja, camara.aspect)
+    camara.position.set(...vista.posicion)
+    controles.target.set(...vista.objetivo)
+    vistaActual = id
+    interactuado = false
+    controles.update()
+    mantenerFueraDeLaCaja()
+    renderizador.render(escena, camara)
+  }
+
   const alRedimensionar = () => {
     actualizarLienzo()
     if (esVistaConjunto(vistaActual)) {
@@ -304,17 +395,57 @@ function montarEscena(
     renderizador.render(escena, camara)
   }
 
-  const aplicarVista = (id: VistaCamaraId) => {
-    actualizarLienzo()
-    const vista = vistaCamara(id, caja, camara.aspect)
-    camara.position.set(...vista.posicion)
-    controles.target.set(...vista.objetivo)
-    vistaActual = id
-    interactuado = false
+  /**
+   * Reencuadra la escena cuando cambia su caja real.
+   *
+   * Se llama al colocar piezas y al asentar una salida. Sin manipulación del
+   * usuario se aplica la vista actual al tamaño nuevo; si ya orbitó o hizo
+   * zoom, la cámara solo se aleja cuando la caja nueva no entra en cuadro y su
+   * giro y objetivo se conservan. Planos de recorte, margen y límites de la
+   * órbita se recalculan siempre, aunque la cámara no se mueva.
+   */
+  const actualizarCaja = () => {
+    const nueva = centrarEnOrigen(grupo, !interactuado)
+    if (mismaCaja(caja, nueva)) {
+      return
+    }
+    caja = nueva
+    const planos = planosCamara(caja)
+    camara.near = planos.cercano
+    camara.far = planos.lejano
+    camara.updateProjectionMatrix()
+    limites = limitesOrbita(caja)
+    controles.minDistance = limites.distanciaMinima
+    controles.maxDistance = limites.distanciaMaxima
+    controles.minPolarAngle = limites.anguloPolarMinimo
+    controles.maxPolarAngle = limites.anguloPolarMaximo
+    margen = margenCamara(caja)
+    if (!interactuado) {
+      aplicarVista(vistaActual)
+      return
+    }
+    const encuadre = encuadreTrasCambio(
+      caja,
+      vistaActual,
+      camara.aspect,
+      [controles.target.x, controles.target.y, controles.target.z],
+      camara.position.toArray() as [number, number, number],
+      true,
+    )
+    camara.position.set(...encuadre.posicion)
+    controles.target.set(...encuadre.objetivo)
     controles.update()
     mantenerFueraDeLaCaja()
     renderizador.render(escena, camara)
   }
+
+  const montaje: MontajeAnimado = crearMontajeAnimado({
+    grupo,
+    liberar,
+    construirCables: (cargados) => construirCablesMontaje(cargados),
+    alColocar: actualizarCaja,
+    alAsentar: actualizarCaja,
+  })
 
   aplicarVista(VISTA_INICIAL)
   const alCambiar = () => {
@@ -328,13 +459,17 @@ function montarEscena(
   observador?.observe(contenedor)
   window.addEventListener('resize', alRedimensionar)
 
-  // La amortiguación de la órbita necesita actualizaciones seguidas; solo se
-  // redibuja cuando los controles avisan de un cambio.
+  // La amortiguación de la órbita y el montaje animado necesitan actualizaciones
+  // seguidas; solo se redibuja cuando algo cambió.
   let animacion = 0
-  const ciclo = () => {
+  let ultimo = performance.now()
+  const ciclo = (ahora: number) => {
     animacion = window.requestAnimationFrame(ciclo)
-    controles.update()
-    if (mantenerFueraDeLaCaja()) {
+    const dt = Math.min(Math.max((ahora - ultimo) / 1000, 0), 0.1)
+    ultimo = ahora
+    const animando = montaje.actualizar(dt)
+    const movido = controles.update()
+    if (animando || movido || mantenerFueraDeLaCaja()) {
       dibujar()
     }
   }
@@ -342,6 +477,22 @@ function montarEscena(
 
   return {
     aplicarVista,
+    configurarAnimaciones: (activas) => {
+      montaje.configurarAnimaciones(activas)
+      dibujar()
+    },
+    agregarPiezas: (cargados) => {
+      montaje.agregar(cargados)
+      dibujar()
+    },
+    retirarPiezas: (objetivo) => {
+      montaje.retirar(objetivo)
+      dibujar()
+    },
+    presentes: () => montaje.presentes(),
+    enEscena: () => montaje.enEscena(),
+    resumen: (objetivo) => montaje.resumen(objetivo),
+    suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
       window.cancelAnimationFrame(animacion)
       observador?.disconnect()
@@ -349,24 +500,38 @@ function montarEscena(
       controles.removeEventListener('change', alCambiar)
       controles.removeEventListener('start', alEmpezar)
       controles.dispose()
+      montaje.desmontar()
       escena.environment = null
       entorno.dispose()
+      renderizador.domElement.removeEventListener('webglcontextlost', alPerderContexto)
       renderizador.dispose()
       renderizador.domElement.remove()
-      liberar(grupo)
     },
   }
 }
 
-/** Centra la escena en el origen y devuelve su caja ya centrada. */
-function centrarEnOrigen(modelo: THREE.Object3D): CajaEscena {
-  // Configuración vacía: sin geometría no hay caja que calcular. Se devuelve un
-  // volumen de encuadre neutro para que la escena vacía no rompa la cámara.
+/**
+ * Centra la escena en el origen y devuelve su caja real.
+ *
+ * Sin geometría devuelve un volumen neutro para que la escena vacía no rompa la
+ * cámara. Con `centrar` en `false` solo se mide: no se mueve el grupo, porque
+ * el usuario ya manipuló la cámara y no se quiere desplazar la escena bajo su
+ * encuadre.
+ */
+function centrarEnOrigen(modelo: THREE.Object3D, centrar = true): CajaEscena {
   if (modelo.children.length === 0) {
     return { centro: [0, 0, 0], tamano: [40, 40, 40] }
   }
   modelo.updateMatrixWorld(true)
   const inicial = new THREE.Box3().setFromObject(modelo)
+  if (!centrar) {
+    const medio = inicial.getCenter(new THREE.Vector3())
+    const tamano = inicial.getSize(new THREE.Vector3())
+    return {
+      centro: [medio.x, medio.y, medio.z],
+      tamano: [tamano.x, tamano.y, tamano.z],
+    }
+  }
   const centro = inicial.getCenter(new THREE.Vector3())
   modelo.position.sub(centro)
   modelo.updateMatrixWorld(true)

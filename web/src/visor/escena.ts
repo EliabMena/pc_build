@@ -314,6 +314,49 @@ export function ajustarEncuadre(
   ]
 }
 
+/** Indica si dos cajas de escena son la misma dentro de una tolerancia. */
+export function mismaCaja(a: CajaEscena, b: CajaEscena, tolerancia = 1e-4): boolean {
+  const igual = (uno: number, otro: number): boolean =>
+    Math.abs(uno - otro) <= tolerancia * Math.max(1, Math.abs(uno), Math.abs(otro))
+  return (
+    a.centro.every((valor, eje) => igual(valor, b.centro[eje])) &&
+    a.tamano.every((valor, eje) => igual(valor, b.tamano[eje]))
+  )
+}
+
+/** Cámara resuelta tras cambiar la caja real de la escena. */
+export interface EncuadreTrasCambio {
+  posicion: readonly [number, number, number]
+  objetivo: readonly [number, number, number]
+}
+
+/**
+ * Resuelve la cámara cuando la caja real de la escena cambia (por ejemplo, al
+ * llegar el gabinete en un lote posterior al resto de las piezas).
+ *
+ * - Sin manipulación del usuario: se aplica la vista actual con la caja nueva,
+ *   así el encuadre inicial siempre corresponde a la escena completa.
+ * - Con manipulación y vista de conjunto: se conservan giro y objetivo; la
+ *   cámara solo se aleja si la caja nueva no entra en cuadro.
+ * - Con manipulación y vista por zona: la cámara no se toca.
+ */
+export function encuadreTrasCambio(
+  caja: CajaEscena,
+  vista: VistaCamaraId,
+  aspecto: number,
+  objetivo: readonly [number, number, number],
+  posicion: readonly [number, number, number],
+  interactuado: boolean,
+): EncuadreTrasCambio {
+  if (!interactuado) {
+    return vistaCamara(vista, caja, aspecto)
+  }
+  if (!esVistaConjunto(vista)) {
+    return { posicion, objetivo }
+  }
+  return { posicion: ajustarEncuadre(caja, objetivo, posicion, aspecto), objetivo }
+}
+
 /**
  * Resuelve la posición y el objetivo de una cámara predefinida. `aspecto` es
  * el del lienzo; las vistas de conjunto lo usan para encuadrar la caja entera.

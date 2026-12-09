@@ -6,10 +6,12 @@ import {
   ajustarEncuadre,
   distanciaEncuadre,
   distanciaSegura,
+  encuadreTrasCambio,
   esVistaConjunto,
   limitesOrbita,
   mantenerCamaraFuera,
   margenCamara,
+  mismaCaja,
   planosCamara,
   radioCaja,
   vistaCamara,
@@ -417,4 +419,109 @@ test('las cámaras predefinidas quedan fuera de la caja tras el margen', () => {
     const avance = distancia(resuelta.posicion, resuelta.objetivo)
     expect(dentroDeCaja(CAJA, resuelta.objetivo, direccion, avance, margen / 2)).toBe(false)
   }
+})
+
+test('el gabinete que llega en un lote posterior reencuadra la cámara intacta', () => {
+  const aspecto = 2.2
+  const soloPiezas: CajaEscena = { centro: [0, 0, 0], tamano: [12, 6, 8] }
+  const sinTocar = vistaCamara(VISTA_INICIAL, soloPiezas, aspecto)
+  const trasLlegar = encuadreTrasCambio(
+    CAJA,
+    VISTA_INICIAL,
+    aspecto,
+    sinTocar.objetivo,
+    sinTocar.posicion,
+    false,
+  )
+  const completa = vistaCamara(VISTA_INICIAL, CAJA, aspecto)
+  expect(trasLlegar).toEqual(completa)
+  comprobarEncuadre(trasLlegar.posicion, trasLlegar.objetivo, aspecto)
+})
+
+test('el orden de llegada no cambia el encuadre final sin manipulación', () => {
+  const aspecto = 1.6
+  const gabinete: CajaEscena = { centro: [0, 0, 0], tamano: [46.6, 49, 23] }
+  const soloPiezas: CajaEscena = { centro: [3, 1, -2], tamano: [12, 6, 8] }
+  const directa = vistaCamara(VISTA_INICIAL, gabinete, aspecto)
+
+  // Gabinete primero y piezas después: se mide la caja del gabinete.
+  const primeroGabinete = encuadreTrasCambio(
+    gabinete,
+    VISTA_INICIAL,
+    aspecto,
+    [0, 0, 0],
+    [0, 0, 0],
+    false,
+  )
+  expect(primeroGabinete).toEqual(directa)
+
+  // Piezas primero y gabinete después: el reencuadre coincide con el directo.
+  const primeroPiezas = vistaCamara(VISTA_INICIAL, soloPiezas, aspecto)
+  const despuesGabinete = encuadreTrasCambio(
+    gabinete,
+    VISTA_INICIAL,
+    aspecto,
+    primeroPiezas.objetivo,
+    primeroPiezas.posicion,
+    false,
+  )
+  expect(despuesGabinete).toEqual(directa)
+})
+
+test('un cambio de gabinete conserva giro y objetivo del usuario', () => {
+  const objetivo = [4, -3, 2] as const
+  const direccion = normalizar([1, 0.6, 0.8])
+  const posicion = [
+    objetivo[0] + direccion[0] * 20,
+    objetivo[1] + direccion[1] * 20,
+    objetivo[2] + direccion[2] * 20,
+  ] as const
+
+  // La caja nueva es más grande: se aleja sobre la misma recta y no se recorta.
+  const resuelto = encuadreTrasCambio(CAJA, 'tres-cuartos', 1.2, objetivo, posicion, true)
+  expect(resuelto.objetivo).toEqual(objetivo)
+  expect(alineada(resuelto.posicion, posicion, objetivo)).toBe(true)
+  expect(distancia(resuelto.posicion, objetivo)).toBeGreaterThan(
+    distancia(posicion, objetivo),
+  )
+  comprobarEncuadre(resuelto.posicion, objetivo, 1.2)
+
+  // La caja nueva ya entraba: la posición del usuario queda intacta.
+  const lejos = [
+    objetivo[0] + direccion[0] * 200,
+    objetivo[1] + direccion[1] * 200,
+    objetivo[2] + direccion[2] * 200,
+  ] as const
+  expect(encuadreTrasCambio(CAJA, 'tres-cuartos', 1.2, objetivo, lejos, true)).toEqual({
+    posicion: lejos,
+    objetivo,
+  })
+})
+
+test('una vista por zona manipulada no se mueve al cambiar la caja', () => {
+  const objetivo = [-11.4, 10.2, -6.9] as const
+  const posicion = [-4, 14, 1] as const
+  expect(encuadreTrasCambio(CAJA, 'socket', 1.5, objetivo, posicion, true)).toEqual({
+    posicion,
+    objetivo,
+  })
+})
+
+test('mismaCaja ignora el ruido numérico y detecta cambios reales', () => {
+  const conRuido: CajaEscena = {
+    centro: [1e-9, -2e-9, 0],
+    tamano: [CAJA.tamano[0] + 1e-5, CAJA.tamano[1], CAJA.tamano[2]],
+  }
+  expect(mismaCaja(CAJA, conRuido)).toBe(true)
+  expect(mismaCaja(CAJA, { centro: [0, 0, 0], tamano: [12, 6, 8] })).toBe(false)
+  expect(mismaCaja(CAJA, { centro: [0, 1, 0], tamano: CAJA.tamano })).toBe(false)
+})
+
+test('los límites de la órbita siguen a la caja real', () => {
+  const pequena: CajaEscena = { centro: [0, 0, 0], tamano: [12, 6, 8] }
+  const chicos = limitesOrbita(pequena)
+  const grandes = limitesOrbita(CAJA)
+  expect(grandes.distanciaMinima).toBeGreaterThan(chicos.distanciaMinima)
+  expect(grandes.distanciaMaxima).toBeGreaterThan(chicos.distanciaMaxima)
+  expect(planosCamara(CAJA).lejano).toBeGreaterThan(planosCamara(pequena).lejano)
 })
