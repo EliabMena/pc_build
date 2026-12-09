@@ -138,7 +138,9 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
     - [ ] Validación/corrección visual pendiente a cargo del usuario.
 - [x] 4.6 Controles de vista
   - [ ] Validación y corrección visual pendiente a cargo del usuario.
-  - [ ] 4.7 Rendimiento del visor
+- [x] 4.7 Rendimiento del visor (criterios ajustados aprobados)
+  - [ ] Medición física en portátil promedio y móvil de gama media.
+  - [ ] Validación/corrección visual a cargo del usuario.
 
 - **Fase 5 — Despliegue:** fuera de alcance por ahora. No tocar. Sin specs.
 
