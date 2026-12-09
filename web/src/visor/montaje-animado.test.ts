@@ -177,6 +177,29 @@ describe('altas y bajas rápidas (4.4)', () => {
     expect(liberados).not.toContain(enEscena)
   })
 
+  test('volver a incluir en el objetivo una pieza que sale la reincorpora sin recargarla', () => {
+    const { grupo, montaje, liberados } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+    asentar(montaje)
+
+    montaje.retirar([])
+    montaje.actualizar(DURACION_SALIDA / 2)
+    expect(montaje.presentes().has(identificadorPieza(CPU))).toBe(false)
+    expect(montaje.enEscena().has(identificadorPieza(CPU))).toBe(true)
+    expect(liberados).not.toContain(cpu.modelo)
+
+    montaje.retirar([CPU])
+    expect(montaje.presentes().has(identificadorPieza(CPU))).toBe(true)
+    expect(montaje.enEscena().has(identificadorPieza(CPU))).toBe(true)
+    expect(grupo.children.filter((hijo) => hijo === cpu.modelo)).toHaveLength(1)
+
+    asentar(montaje)
+    expect(grupo.children).toContain(cpu.modelo)
+    expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
+    expect(liberados).not.toContain(cpu.modelo)
+  })
+
   test('los cables no quedan flotando: se ocultan al moverse y se rehacen al asentar', () => {
     const { grupo, montaje, cables } = banco()
     const gpu = cargado(GPU, 'gpu')

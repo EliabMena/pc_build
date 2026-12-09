@@ -19,17 +19,17 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { construirCablesMontaje } from './cables-montaje'
-import { cargarModelos, type ModeloCargado } from './carga'
+import type { ModeloCargado } from './carga'
 import {
   avisoRepresentacion,
   firmaPiezas,
-  identificadorPieza,
   type ConteoRepresentacion,
   type PiezaEnVisor,
 } from './configuracion'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
+import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
   VISTAS_CAMARA,
@@ -59,6 +59,7 @@ interface EscenaMontada {
   agregarPiezas: (cargados: readonly ModeloCargado[]) => void
   retirarPiezas: (objetivo: readonly PiezaEnVisor[]) => void
   presentes: () => ReadonlySet<string>
+  enEscena: () => ReadonlySet<string>
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
   desmontar: () => void
 }
@@ -74,6 +75,7 @@ function animacionesIniciales(): boolean {
 export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
+  const sincronizacion = useRef<Sincronizacion | null>(null)
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
   const [animaciones, setAnimaciones] = useState(animacionesIniciales)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
@@ -92,47 +94,35 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
     setVistaActiva(VISTA_INICIAL)
     const montada = montarEscena(nodo)
     escena.current = montada
+    sincronizacion.current = crearSincronizacion({
+      escena: {
+        retirar: montada.retirarPiezas,
+        agregar: montada.agregarPiezas,
+        configurarAnimaciones: montada.configurarAnimaciones,
+        presentes: montada.presentes,
+        enEscena: montada.enEscena,
+        resumen: montada.resumen,
+      },
+      cargar: cargarModelo,
+      liberar,
+    })
     return () => {
+      sincronizacion.current?.desmontar()
+      sincronizacion.current = null
       montada.desmontar()
       escena.current = null
     }
   }, [])
 
   useEffect(() => {
-    const montada = escena.current
-    if (montada === null) {
+    const sync = sincronizacion.current
+    if (sync === null) {
       return
     }
-    montada.configurarAnimaciones(animaciones)
-    montada.retirarPiezas(piezasDelMontaje)
-
-    // Solo se cargan las piezas que no están en escena: las que se retiraron
-    // conservan su animación de salida mientras la nueva carga viaja.
-    const faltantes = piezasDelMontaje.filter(
-      (pieza) => !montada.presentes().has(identificadorPieza(pieza)),
-    )
-    // Con cargas pendientes no se informa un conteo parcial como si faltaran
-    // unidades: el aviso aparece cuando el montaje ya tiene modelos.
-    setUnidades(
-      faltantes.length > 0 && montada.presentes().size === 0
-        ? null
-        : montada.resumen(piezasDelMontaje),
-    )
-    if (faltantes.length === 0) {
-      return
-    }
-    const carga = cargarModelos({
-      piezas: faltantes,
-      cargar: cargarModelo,
-      liberar,
-      montar: (cargados) => {
-        montada.agregarPiezas(cargados)
-        setUnidades(montada.resumen(piezasDelMontaje))
-      },
+    sync.sincronizar(piezasDelMontaje, animaciones, {
       alFallar,
+      alUnidades: setUnidades,
     })
-
-    return () => carga.cancelar()
   }, [firma, piezasDelMontaje, animaciones, alFallar])
 
   const irA = (id: VistaCamaraId) => {
@@ -440,6 +430,7 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
       dibujar()
     },
     presentes: () => montaje.presentes(),
+    enEscena: () => montaje.enEscena(),
     resumen: (objetivo) => montaje.resumen(objetivo),
     desmontar: () => {
       window.cancelAnimationFrame(animacion)

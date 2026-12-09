@@ -74,6 +74,13 @@ export interface OpcionesMontajeAnimado {
 export interface MontajeAnimado {
   /** Identidades de las piezas colocadas y fuera de animación de salida. */
   presentes: () => ReadonlySet<string>
+  /**
+   * Identidades con un modelo en el grupo: colocadas y en salida.
+   *
+   * Una pieza que está saliendo todavía ocupa la escena, así que no se debe
+   * volver a cargar mientras su modelo exista.
+   */
+  enEscena: () => ReadonlySet<string>
   /** Retira las piezas que no estén en la configuración objetivo. */
   retirar: (objetivo: readonly PiezaEnVisor[]) => void
   /** Coloca e incorpora las piezas recién cargadas. */
@@ -329,6 +336,19 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
 
   const retirar = (objetivo: readonly PiezaEnVisor[]) => {
     const objetivoIds = new Set(objetivo.map(identificadorPieza))
+
+    // Una pieza que vuelve al objetivo antes de terminar su salida no se
+    // recarga: se cancela la salida, sigue siendo la misma pieza y se anima de
+    // vuelta a su anclaje desde donde quedó.
+    for (const [id, cargado] of [...saliendo]) {
+      if (!objetivoIds.has(id)) {
+        continue
+      }
+      saliendo.delete(id)
+      tramos.delete(id)
+      colocadas.set(id, cargado)
+    }
+
     for (const [id, cargado] of [...colocadas]) {
       if (objetivoIds.has(id)) {
         continue
@@ -566,6 +586,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
 
   return {
     presentes: () => new Set(colocadas.keys()),
+    enEscena: () => new Set([...colocadas.keys(), ...saliendo.keys()]),
     retirar,
     agregar,
     actualizar,
