@@ -596,7 +596,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const reconstruirCables = () => {
     quitarCables()
     cablesPendientes = false
-    if (construirCables === undefined) {
+    if (!controles.cables || construirCables === undefined) {
       return
     }
     // Una pieza que está saliendo o retenida no aporta cables: su posición ya
@@ -830,11 +830,16 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     }
 
     if (hayAnimacion()) {
-      reconstruirCables()
-      if (cables !== null) {
-        cables.visible = false
+      if (controles.cables) {
+        reconstruirCables()
+        if (cables !== null) {
+          cables.visible = false
+        }
+        cablesPendientes = true
+      } else {
+        quitarCables()
+        cablesPendientes = false
       }
-      cablesPendientes = true
     } else {
       reconstruirCables()
     }
@@ -1065,6 +1070,21 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
         if (anterior.rgb !== estado.rgb) {
           aplicarLed(cargado.modelo)
         }
+      }
+    }
+    // Los cables se construyen bajo demanda: un perfil bajo los deja apagados
+    // y activarlos los crea con la configuración actual. Apagarlos los retira
+    // en el acto para no retener geometría que no se dibuja.
+    if (anterior.cables !== estado.cables) {
+      if (estado.cables) {
+        if (hayAnimacion()) {
+          cablesPendientes = true
+        } else {
+          reconstruirCables()
+        }
+      } else {
+        cablesPendientes = false
+        quitarCables()
       }
     }
     aplicarVisibilidad()

@@ -12,6 +12,7 @@ import type { Anclaje, PiezaEnVisor } from './configuracion'
 import {
   CONTROLES_INICIALES,
   alternarControl,
+  controlesIniciales,
   desplazamientoDespiece,
   elegirVistaMontaje,
   factorDespiece,
@@ -85,6 +86,16 @@ describe('estado de los controles de vista (4.6)', () => {
     expect(estado.cables).toBe(true)
     expect(estado.vista).toBe('conjunto')
     expect(alternarControl(estado, 'vidrio').vidrio).toBe(true)
+  })
+
+  test('el perfil bajo abre con los cables apagados y el resto del estado intacto', () => {
+    expect(controlesIniciales(false)).toEqual({
+      ...CONTROLES_INICIALES,
+      cables: false,
+    })
+    expect(controlesIniciales(true)).toEqual(CONTROLES_INICIALES)
+    // El objeto inicial no se comparte: cambiar el estado no lo muta.
+    expect(controlesIniciales(false)).not.toBe(CONTROLES_INICIALES)
   })
 
   test('elegir el modo de vista conserva los interruptores', () => {
@@ -203,7 +214,8 @@ describe('controles aplicados al montaje (4.6)', () => {
 
     montado.montaje.aplicarControles(alternarControl(CONTROLES_INICIALES, 'cables'), null)
     expect(cablesGabinete.visible).toBe(false)
-    expect(montado.cables()?.visible).toBe(false)
+    // Apagados se retiran del grupo: el interruptor los reconstruye al volver.
+    expect(montado.cables()).toBeUndefined()
 
     montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
     expect(vidrio.visible).toBe(true)
