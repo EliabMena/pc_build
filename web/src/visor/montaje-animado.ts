@@ -25,6 +25,13 @@
 import * as THREE from 'three'
 import type { ModeloCargado } from './carga'
 import { identificadorPieza, type Anclaje, type PiezaEnVisor } from './configuracion'
+import {
+  CONTROLES_INICIALES,
+  desplazamientoDespiece,
+  factorDespiece,
+  piezasVisibles,
+  type EstadoControlesVista,
+} from './controles-vista'
 import { montarPiezas, type ResultadoMontaje } from './montaje'
 
 /** Duración de la entrada de una pieza, en segundos. */
@@ -35,6 +42,9 @@ export const DURACION_SALIDA = 0.35
 
 /** Duración del ajuste cuando otra pieza cambia la posición de una ya montada. */
 export const DURACION_AJUSTE = 0.22
+
+/** Duración de la transición a la vista de despiece, en segundos. */
+export const DURACION_DESPIECE = 0.3
 
 /** Ángulo de apertura de la palanca y la placa del socket, en radianes. */
 const GIRO_PALANCA = 1.6
@@ -104,6 +114,11 @@ export interface MontajeAnimado {
   actualizar: (dt: number) => boolean
   /** Activa o desactiva las animaciones; al desactivarlas, todo se asienta. */
   configurarAnimaciones: (activas: boolean) => void
+  /**
+   * Aplica los controles de vista (spec 4.6): vidrio, cables, ventiladores,
+   * RGB, despiece y pieza sola. No cambia qué piezas están montadas.
+   */
+  aplicarControles: (estado: EstadoControlesVista, seleccion: number | null) => void
   /** Conteo de unidades dibujadas respecto de la configuración objetivo. */
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
   /**
@@ -172,6 +187,22 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const liberados = new WeakSet<THREE.Object3D>()
   let cables: THREE.Object3D | null = null
   let cablesPendientes = false
+  /** Estado vigente de los controles de vista (spec 4.6). */
+  let controles: EstadoControlesVista = CONTROLES_INICIALES
+  /** Identificadores aislados por la vista de pieza sola; `null` sin aislamiento. */
+  let aisladas: ReadonlySet<number> | null = null
+  /** Última pieza elegida; se reevalúa cuando entran piezas nuevas. */
+  let seleccionAislada: number | null = null
+  /** Factor de despiece dibujado, de 0 (conjunto) a 1 (separado). */
+  let factor = 0
+  /** Factor de despiece objetivo; la transición la anima `actualizar`. */
+  let factorObjetivo = 0
+  /** Pose de montaje sin despiece por identidad; no incluye el desplazamiento. */
+  const posesBase = new Map<string, Pose>()
+  /** Hay rotores de ventilador entre las piezas colocadas. */
+  let hayRotores = false
+  /** Algún modelo anima su iluminación RGB con `tick`. */
+  let hayTic = false
   /** Último objetivo entregado por el armador. */
   let objetivo: readonly PiezaEnVisor[] = []
   /** Solo se retiran piezas después de que el armador fijó un objetivo. */
@@ -182,6 +213,157 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const oyentesAsentado = new Set<() => void>()
   /** Última versión de cada pieza del objetivo, por identidad. */
   const piezasVigentes = new Map<string, PiezaEnVisor>()
+
+  /** La pieza se dibuja con los controles actuales (vista de pieza sola). */
+  const visibleEnVista = (pieza: PiezaEnVisor): boolean =>
+    aisladas === null ||
+    (typeof pieza.componenteId === 'number' && aisladas.has(pieza.componenteId))
+
+  const hayAnimacion = () => tramos.size > 0
+
+  /** Cables de montaje visibles: encendidos, sin aislamiento y sin animación. */
+  const cablesDebenVerse = (): boolean =>
+    controles.cables && aisladas === null && !hayAnimacion()
+
+  /**
+   * Pose actual sin el desplazamiento de despiece.
+   *
+   * Las transiciones se leen de la pose de montaje, no de lo que se está
+   * dibujando: si la vista de despiece está activa, el objeto tiene un
+   * desplazamiento extra que no debe acumularse en la siguiente transición.
+   */
+  const leerPosePure = (cargado: ModeloCargado): Pose => {
+    const pose = leerPose(cargado.modelo)
+    const desplazamiento = desplazamientoDespiece(cargado.pieza)
+    pose.posicion.x -= desplazamiento[0] * factor
+    pose.posicion.y -= desplazamiento[1] * factor
+    pose.posicion.z -= desplazamiento[2] * factor
+    return pose
+  }
+
+  /** Aplica vidrio y cables al gabinete montado. */
+  const aplicarGabinete = (cargado: ModeloCargado) => {
+    if (cargado.pieza.categoria !== 'case') {
+      return
+    }
+    const modelo = cargado.modelo
+    const setGlass = (modelo.userData as { setGlass?: unknown }).setGlass
+    if (typeof setGlass === 'function') {
+      const aplicarVidrio = setGlass as (visible: boolean) => void
+      aplicarVidrio(controles.vidrio)
+    } else {
+      const vidrio = modelo.getObjectByName('glass_panel')
+      if (vidrio !== undefined) {
+        vidrio.visible = controles.vidrio
+      }
+    }
+    const cablesGabinete = modelo.getObjectByName('cables')
+    if (cablesGabinete !== undefined) {
+      cablesGabinete.visible = controles.cables
+    }
+  }
+
+  /** Enciende o apaga el RGB que el paquete de modelos expone. */
+  const aplicarLed = (modelo: THREE.Object3D) => {
+    const setLed = (modelo.userData as { setLed?: unknown }).setLed
+    if (typeof setLed === 'function') {
+      const aplicar = setLed as (encendido: boolean) => void
+      aplicar(controles.rgb)
+    }
+  }
+
+  /** Revisa si hay algo que animar con los interruptores actuales. */
+  const medirAccesorios = () => {
+    hayRotores = false
+    hayTic = false
+    for (const cargado of colocadas.values()) {
+      cargado.modelo.traverse((nodo) => {
+        if (nodo.name === 'fan_rotor') {
+          hayRotores = true
+        }
+      })
+      if (typeof (cargado.modelo.userData as { tick?: unknown }).tick === 'function') {
+        hayTic = true
+      }
+    }
+  }
+
+  /**
+   * Gira los ventiladores y avanza la iluminación RGB.
+   *
+   * Devuelve `true` mientras alguno de los dos esté encendido y haya piezas
+   * que animar, para que el visor siga redibujando.
+   */
+  const animarAccesorios = (dt: number): boolean => {
+    let activo = false
+    if (controles.ventiladores) {
+      for (const cargado of colocadas.values()) {
+        cargado.modelo.traverse((nodo) => {
+          if (nodo.name !== 'fan_rotor') {
+            return
+          }
+          const velocidad = (nodo.userData as { speed?: unknown }).speed
+          nodo.rotation.z -=
+            dt * (typeof velocidad === 'number' && Number.isFinite(velocidad) ? velocidad : 4)
+          activo = true
+        })
+      }
+    }
+    if (controles.rgb) {
+      for (const cargado of colocadas.values()) {
+        const tick = (cargado.modelo.userData as { tick?: unknown }).tick
+        if (typeof tick === 'function') {
+          const avanzar = tick as (dt: number) => void
+          avanzar(dt)
+          activo = true
+        }
+      }
+    }
+    return activo
+  }
+
+  /** Aplica la visibilidad de la vista de pieza sola. */
+  const aplicarVisibilidad = () => {
+    for (const cargado of colocadas.values()) {
+      cargado.modelo.visible = visibleEnVista(cargado.pieza)
+    }
+    for (const cargado of saliendo.values()) {
+      cargado.modelo.visible = visibleEnVista(cargado.pieza)
+    }
+    if (cables !== null) {
+      cables.visible = cablesDebenVerse()
+    }
+  }
+
+  /**
+   * Suma el desplazamiento de despiece a las piezas colocadas.
+   *
+   * Las piezas asentadas se devuelven primero a su pose de montaje; las que
+   * tienen una transición en curso ya la escribieron en este cuadro y solo
+   * reciben el desplazamiento. La pose base nunca guarda el despiece.
+   */
+  const aplicarDespiece = () => {
+    for (const [id, cargado] of colocadas) {
+      if (!tramos.has(id)) {
+        const base = posesBase.get(id)
+        if (base !== undefined) {
+          escribirPose(cargado.modelo, base)
+        }
+      }
+      const desplazamiento = desplazamientoDespiece(cargado.pieza)
+      cargado.modelo.position.x += desplazamiento[0] * factor
+      cargado.modelo.position.y += desplazamiento[1] * factor
+      cargado.modelo.position.z += desplazamiento[2] * factor
+      cargado.modelo.updateMatrixWorld(false)
+    }
+    for (const cargado of saliendo.values()) {
+      const desplazamiento = desplazamientoDespiece(cargado.pieza)
+      cargado.modelo.position.x += desplazamiento[0] * factor
+      cargado.modelo.position.y += desplazamiento[1] * factor
+      cargado.modelo.position.z += desplazamiento[2] * factor
+      cargado.modelo.updateMatrixWorld(false)
+    }
+  }
 
   /**
    * Aplica el último objetivo sobre las piezas que ya tienen modelo.
@@ -254,6 +436,15 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const finalizar = (tramo: Tramo) => {
     escribirPose(tramo.objeto, tramo.hasta)
     tramo.objeto.updateMatrixWorld(false)
+    if (tramo.tipo === 'salida') {
+      posesBase.delete(tramo.id)
+    } else {
+      posesBase.set(tramo.id, {
+        posicion: tramo.hasta.posicion.clone(),
+        quaternion: tramo.hasta.quaternion.clone(),
+        escala: tramo.hasta.escala.clone(),
+      })
+    }
     if (tramos.get(tramo.id) === tramo) {
       tramos.delete(tramo.id)
     }
@@ -278,7 +469,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   /** Programa una salida; si ya había un tramo, lo reemplaza sin duplicar. */
   const programarSalida = (cargado: ModeloCargado) => {
     const id = identificadorPieza(cargado.pieza)
-    const actual = leerPose(cargado.modelo)
+    const actual = leerPosePure(cargado)
     const desplazamiento = desplazamientoDeMontaje(cargado.pieza)
     const hasta: Pose = {
       posicion: actual.posicion.clone().add(desplazamiento),
@@ -298,6 +489,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       alTerminar: () => {
         grupo.remove(cargado.modelo)
         saliendo.delete(id)
+        posesBase.delete(id)
         soltar(cargado.modelo)
         reconciliarAlAsentar = true
       },
@@ -355,10 +547,8 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     }
     grupo.add(nuevo)
     cables = nuevo
-    cables.visible = tramos.size === 0
+    cables.visible = cablesDebenVerse()
   }
-
-  const hayAnimacion = () => tramos.size > 0
 
   const haySalidas = () =>
     [...tramos.values()].some((tramo) => tramo.tipo === 'salida')
@@ -378,6 +568,10 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
         abrirRam = Math.max(abrirRam, abierto)
       }
     }
+    // La vista de despiece deja el socket y los seguros abiertos, como el
+    // montaje: así las piezas separadas no parecen todavía encajadas.
+    abrirCpu = Math.max(abrirCpu, factor)
+    abrirRam = Math.max(abrirRam, factor)
     for (const cargado of [...colocadas.values(), ...saliendo.values()]) {
       if (cargado.pieza.categoria !== 'motherboard') {
         continue
@@ -416,6 +610,15 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const conciliar = (nuevos: readonly ModeloCargado[]) => {
     const idsObjetivo = new Set(objetivo.map(identificadorPieza))
 
+    // La pose guardada no incluye el despiece: se devuelve cada pieza asentada
+    // a su base antes de volver a medir, para no acumular el desplazamiento.
+    for (const [id, cargado] of colocadas) {
+      const base = posesBase.get(id)
+      if (base !== undefined) {
+        escribirPose(cargado.modelo, base)
+      }
+    }
+
     // Recién cargadas: una identidad ya tiene dueño, aunque esté saliendo.
     const aceptados: ModeloCargado[] = []
     for (const cargado of nuevos) {
@@ -446,7 +649,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
         }
         colocadas.delete(id)
         saliendo.set(id, cargado)
-        cargado.modelo.visible = true
+        cargado.modelo.visible = visibleEnVista(cargado.pieza)
         programarSalida(cargado)
       }
       for (const [id, cargado] of [...retenidas]) {
@@ -483,9 +686,12 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
 
     if (candidatos.length > 0) {
       const previas = new Map<string, Pose>()
-      for (const { cargado } of candidatos) {
-        if (cargado.modelo.parent === grupo) {
-          previas.set(identificadorPieza(cargado.pieza), leerPose(cargado.modelo))
+      for (const { cargado, origen } of candidatos) {
+        if (
+          (origen === 'colocada' && cargado.modelo.parent === grupo) ||
+          origen === 'saliendo'
+        ) {
+          previas.set(identificadorPieza(cargado.pieza), leerPosePure(cargado))
         }
       }
 
@@ -507,6 +713,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
           }
           tramos.delete(id)
           grupo.remove(cargado.modelo)
+          posesBase.delete(id)
           cargado.modelo.visible = true
           retenidas.set(id, cargado)
           continue
@@ -539,7 +746,11 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
         saliendo.delete(id)
         retenidas.delete(id)
         colocadas.set(id, cargado)
-        cargado.modelo.visible = true
+        cargado.modelo.visible = visibleEnVista(cargado.pieza)
+        // Solo las piezas que entran reciben vidrio, cables y RGB: repetir
+        // `setLed` en cada conciliación regeneraría sus texturas sin motivo.
+        aplicarGabinete(cargado)
+        aplicarLed(cargado.modelo)
         const destino = leerPose(cargado.modelo)
         const anterior = previas.get(id)
         const desde: Pose =
@@ -578,6 +789,18 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     if (!haySalidas()) {
       reconciliarAlAsentar = false
     }
+    // Las piezas nuevas reciben los controles vigentes en el mismo cuadro: no
+    // esperan a que el usuario vuelva a tocar un interruptor.
+    aisladas = piezasVisibles(
+      controles,
+      seleccionAislada,
+      [...colocadas.values()].map((cargado) => cargado.pieza),
+    )
+    aplicarVisibilidad()
+    medirAccesorios()
+    if (factor > 0) {
+      aplicarDespiece()
+    }
   }
 
   const retirar = (nuevoObjetivo: readonly PiezaEnVisor[]) => {
@@ -602,12 +825,30 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   }
 
   const actualizar = (dt: number) => {
-    if (tramos.size === 0 && !cablesPendientes && !reconciliarAlAsentar) {
+    const accesoriosActivos =
+      (controles.ventiladores && hayRotores) || (controles.rgb && hayTic)
+    if (
+      tramos.size === 0 &&
+      !cablesPendientes &&
+      !reconciliarAlAsentar &&
+      factor === factorObjetivo &&
+      !accesoriosActivos
+    ) {
       return false
     }
     let activo = false
     let cambio = false
+    let factorCambio = false
     const delta = Math.max(0, dt)
+    const factorAnterior = factor
+    if (factor !== factorObjetivo) {
+      const paso = delta / DURACION_DESPIECE
+      factor =
+        factorObjetivo > factor
+          ? Math.min(factorObjetivo, factor + paso)
+          : Math.max(factorObjetivo, factor - paso)
+      factorCambio = true
+    }
     for (const tramo of [...tramos.values()]) {
       if (tramo.duracion <= 0) {
         finalizar(tramo)
@@ -639,15 +880,24 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       cambio = true
     }
     if (cables !== null) {
-      cables.visible = !activo && !hayAnimacion()
+      cables.visible = cablesDebenVerse()
+    }
+    // El despiece se dibuja después de las transiciones: la pose base queda
+    // intacta y solo se separa lo que se muestra.
+    if (factor > 0 || factorAnterior > 0) {
+      aplicarDespiece()
+    }
+    if (animarAccesorios(delta)) {
+      activo = true
     }
     // El último cuadro de una animación también se redibuja: es el que deja la
     // pieza asentada y los cables visibles. Aquí se revisa además la caja real,
-    // porque una salida cambia el tamaño de la escena.
+    // porque una salida cambia el tamaño de la escena. La transición de
+    // despiece no avisa asentado: no monta ni retira piezas.
     if (cambio && tramos.size === 0) {
       avisarAsentado()
     }
-    return activo || cambio
+    return activo || cambio || factorCambio
   }
 
   const configurarAnimaciones = (activas: boolean) => {
@@ -666,6 +916,13 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     if (cablesPendientes) {
       reconstruirCables()
     }
+    // Sin animaciones, el despiece también se asienta en el acto.
+    factor = factorObjetivo
+    if (factor > 0) {
+      aplicarDespiece()
+    }
+    aplicarVisibilidad()
+    medirAccesorios()
     // Desactivar las animaciones asienta todo en el acto: misma revisión de
     // caja que al terminar la última transición.
     if (tramos.size === 0) {
@@ -720,6 +977,44 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     }
   }
 
+  const aplicarControles = (
+    estado: EstadoControlesVista,
+    seleccion: number | null,
+  ) => {
+    const anterior = controles
+    const factorAntes = factor
+    controles = estado
+    seleccionAislada = seleccion
+    aisladas = piezasVisibles(
+      estado,
+      seleccion,
+      [...colocadas.values()].map((cargado) => cargado.pieza),
+    )
+    factorObjetivo = factorDespiece(estado.vista)
+    if (!animaciones) {
+      factor = factorObjetivo
+    }
+    if (
+      anterior.vidrio !== estado.vidrio ||
+      anterior.cables !== estado.cables ||
+      anterior.rgb !== estado.rgb
+    ) {
+      for (const cargado of colocadas.values()) {
+        if (anterior.vidrio !== estado.vidrio || anterior.cables !== estado.cables) {
+          aplicarGabinete(cargado)
+        }
+        if (anterior.rgb !== estado.rgb) {
+          aplicarLed(cargado.modelo)
+        }
+      }
+    }
+    aplicarVisibilidad()
+    medirAccesorios()
+    if (factor > 0 || factorAntes > 0) {
+      aplicarDespiece()
+    }
+  }
+
   const desmontar = () => {
     tramos.clear()
     for (const cargado of [...colocadas.values(), ...retenidas.values(), ...saliendo.values()]) {
@@ -736,6 +1031,14 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     objetivo = []
     oyentesAsentado.clear()
     piezasVigentes.clear()
+    posesBase.clear()
+    controles = CONTROLES_INICIALES
+    aisladas = null
+    seleccionAislada = null
+    factor = 0
+    factorObjetivo = 0
+    hayRotores = false
+    hayTic = false
   }
 
   return {
@@ -745,10 +1048,14 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     agregar,
     actualizar,
     configurarAnimaciones,
+    aplicarControles,
     resumen,
     seleccionables: () => {
       const ids: number[] = []
       for (const cargado of colocadas.values()) {
+        if (!visibleEnVista(cargado.pieza)) {
+          continue
+        }
         const id = cargado.pieza.componenteId
         if (typeof id === 'number' && !ids.includes(id)) {
           ids.push(id)
