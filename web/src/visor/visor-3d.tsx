@@ -225,6 +225,20 @@ function AvisoUnidades({
 }
 
 /**
+ * `true` si el impacto sirve para seleccionar una pieza.
+ *
+ * Se descartan líneas (contornos y cables) y mallas transparentes como el
+ * vidrio del gabinete: así tocar una pieza a través del vidrio no selecciona el
+ * gabinete. Las piezas se siguen viendo; solo cambia qué recibe el toque.
+ */
+function esImpactoSeleccionable(objeto: THREE.Object3D): boolean {
+  const malla = objeto as THREE.Mesh
+  if (malla.isMesh !== true) return false
+  const materiales = Array.isArray(malla.material) ? malla.material : [malla.material]
+  return materiales.every((material) => material.transparent !== true)
+}
+
+/**
  * Identificador de catálogo de la pieza a la que pertenece un objeto tocado.
  * El montaje marca la raíz de cada modelo; se sube por los padres hasta
  * encontrarla. `null` si el impacto fue en una pieza sin datos de catálogo.
@@ -302,6 +316,7 @@ function montarEscena(
     const impactos = raycaster.intersectObject(grupo, true)
     let componenteId: number | null = null
     for (const impacto of impactos) {
+      if (!esImpactoSeleccionable(impacto.object)) continue
       componenteId = componenteDeObjeto(impacto.object)
       if (componenteId !== null) break
     }
