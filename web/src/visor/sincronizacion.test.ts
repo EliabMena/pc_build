@@ -774,7 +774,7 @@ describe('último objetivo y datos vigentes (4.5)', () => {
     expect(montada!.userData.visor_componente_id).toBe(7)
     expect(montada!.scale.x).toBeCloseTo(400 / 320, 6)
     expect(montada!.getObjectByName('resaltado_incompatible')).toBeDefined()
-    expect(montada!.position.x).toBeCloseTo(-2.6 + 2.5, 6)
+    expect(montada!.position.x).toBeCloseTo(-2.6, 6)
     expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(1)
   })
 

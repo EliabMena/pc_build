@@ -11,6 +11,22 @@ import type { PiezaEnVisor } from './configuracion'
 import type { ModeloCargado } from './carga'
 import { montarPiezas } from './montaje'
 
+function contextoFalso(): CanvasRenderingContext2D {
+  return new Proxy({}, {
+    get: (_objetivo, propiedad) => propiedad === 'measureText'
+      ? () => ({ width: 10 })
+      : () => ({ addColorStop: () => {} }),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D
+}
+
+Object.defineProperty(globalThis, 'document', {
+  value: { createElement: () => ({ width: 1, height: 1, getContext: () => contextoFalso() }) },
+  configurable: true,
+})
+
+const { buildCase } = await import('./modelos/case.js')
+
 function modeloGpu(): THREE.Object3D {
   const gpu = new THREE.Group()
   gpu.add(new THREE.Mesh(new THREE.BoxGeometry(30.4, 13.7, 6.1)))
@@ -60,13 +76,28 @@ test('quitar el error elimina el contorno sin tocar la pieza', () => {
   expect(modelo.getObjectByName('resaltado_incompatible')).toBeUndefined()
 })
 
-test('la GPU con exceso se desplaza hacia el frente la medida indicada', () => {
-  const modelo = modeloGpu()
-  const grupo = new THREE.Group()
-  montarPiezas([cargado(gpu({ excesoGpuMm: 30 }), modelo)], grupo)
+test('la GPU sobresale del frente del gabinete por el exceso exacto de la API', () => {
+  for (const { gpuMm, excesoMm } of [
+    { gpuMm: 304, excesoMm: 20 },
+    { gpuMm: 380, excesoMm: 45 },
+    { gpuMm: 450, excesoMm: 100 },
+  ]) {
+    const gabinete = buildCase()
+    const modelo = modeloGpu()
+    const grupo = new THREE.Group()
+    montarPiezas(
+      [
+        cargado({ clave: 'case_midtower', categoria: 'case', anclaje: { tipo: 'gabinete' } }, gabinete),
+        cargado(gpu({ dimensiones: { gpuLengthMm: gpuMm }, excesoGpuMm: excesoMm }), modelo),
+      ],
+      grupo,
+    )
 
-  // Respaldo de GPU del paquete: [-2.6, 8.9, 0.185]. El exceso son 3 cm.
-  expect(modelo.position.x).toBeCloseTo(-2.6 + 3)
+    grupo.updateMatrixWorld(true)
+    const cajaGpu = new THREE.Box3().setFromObject(modelo)
+    const frente = -12.8 + ((gabinete.userData as { max_gpu_mm: number }).max_gpu_mm / 10)
+    expect(cajaGpu.max.x - frente).toBeCloseTo(excesoMm / 10, 5)
+  }
 })
 
 test('sin exceso la GPU conserva su anclaje', () => {

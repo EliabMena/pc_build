@@ -261,11 +261,19 @@ export function montarPiezas(
           const base = ANCLAJES_POR_DEFECTO.gpu
           modelo.position.set(base[0], base[1], base[2] - 0.55)
         }
-        // El exceso lo calcula el validador (holgura negativa). El visor solo
-        // desplaza la GPU hacia el frente (+X) para que se vea sobresalir.
+        // El exceso lo calcula el validador (holgura negativa). Se alinea el
+        // extremo trasero con el límite declarado por el modelo del gabinete;
+        // así la punta sobresale exactamente el exceso tras escalar la GPU.
         const exceso = cargado.pieza.excesoGpuMm
         if (typeof exceso === 'number' && Number.isFinite(exceso) && exceso > 0) {
-          modelo.position.x += exceso / 10
+          const maximoMm = gabinete?.modelo.userData['max_gpu_mm']
+          if (typeof maximoMm === 'number' && Number.isFinite(maximoMm) && maximoMm > 0) {
+            modelo.updateMatrixWorld(true)
+            const cajaGpu = cajaLocal(modelo)
+            const extremo = modelo.position.x + cajaGpu.max.x * modelo.scale.x
+            const extremoPermitido = -12.8 + maximoMm / 10
+            modelo.position.x += extremoPermitido + exceso / 10 - extremo
+          }
         }
         break
       }
