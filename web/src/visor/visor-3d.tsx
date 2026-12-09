@@ -24,19 +24,32 @@ import {
 } from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
 import type { ModeloCargado } from './carga'
+import { iniciarCicloVisor } from './ciclo-visor'
 import {
   avisoRepresentacion,
   firmaPiezas,
   type ConteoRepresentacion,
   type PiezaEnVisor,
 } from './configuracion'
+import {
+  CONTROLES_INICIALES,
+  alternarControl,
+  elegirVistaMontaje,
+  nombreCaptura,
+  type ControlVista,
+  type EstadoControlesVista,
+  type VistaMontaje,
+} from './controles-vista'
+import { PanelControlesVista } from './controles-vista-panel'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
+import { accionTeclado } from './seleccion-teclado'
+import { esImpactoSeleccionable } from './seleccion-puntero'
 import {
-  accionTeclado,
-  siguienteComponente,
-} from './seleccion-teclado'
+  crearSeleccionVisor,
+  type PropuestaSeleccion,
+} from './seleccion-visor'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
@@ -58,6 +71,8 @@ import {
 
 interface Visor3DProps {
   piezas: readonly PiezaEnVisor[]
+  /** Pieza elegida en el contenedor; la vista de pieza sola la aísla. */
+  seleccion?: number | null
   /** Fallo fatal de WebGL: el contenedor muestra «Visor 3D no disponible». */
   alFallarWebgl: () => void
   /** Falla la carga de una pieza: aviso recuperable, sin desmontar la escena. */
@@ -72,6 +87,7 @@ interface Visor3DProps {
 interface EscenaMontada {
   aplicarVista: (id: VistaCamaraId) => void
   configurarAnimaciones: (activas: boolean) => void
+  configurarControles: (estado: EstadoControlesVista, seleccion: number | null) => void
   agregarPiezas: (cargados: readonly ModeloCargado[]) => void
   retirarPiezas: (objetivo: readonly PiezaEnVisor[]) => void
   presentes: () => ReadonlySet<string>
@@ -79,6 +95,8 @@ interface EscenaMontada {
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
   seleccionables: () => number[]
   suscribirAsentado: (oyente: () => void) => () => void
+  /** Captura PNG del lienzo actual; `null` si el navegador no la permite. */
+  capturar: () => string | null
   desmontar: () => void
 }
 
@@ -92,6 +110,7 @@ function animacionesIniciales(): boolean {
 
 export default function Visor3D({
   piezas,
+  seleccion = null,
   alFallarWebgl,
   alFallarPieza,
   alRecuperarPieza,
@@ -103,6 +122,8 @@ export default function Visor3D({
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
   const [animaciones, setAnimaciones] = useState(animacionesIniciales)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
+  const [controles, setControles] = useState<EstadoControlesVista>(CONTROLES_INICIALES)
+  const [mensajeCaptura, setMensajeCaptura] = useState<string | null>(null)
   const instruccionesId = useId()
   const firma = firmaPiezas(piezas)
   // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
@@ -110,6 +131,12 @@ export default function Visor3D({
   // nueva con la misma representación (por ejemplo, al llegar la vista previa
   // con los módulos de RAM).
   const piezasDelMontaje = useMemo(() => piezas, [firma])
+  // La escena se monta una sola vez; los controles y la selección vigentes se
+  // leen por referencia para no reconstruir el visor en cada cambio.
+  const controlesRef = useRef(controles)
+  const seleccionRef = useRef(seleccion)
+  controlesRef.current = controles
+  seleccionRef.current = seleccion
 
   useEffect(() => {
     const nodo = contenedor.current
@@ -127,6 +154,7 @@ export default function Visor3D({
       alFallarWebgl()
       return
     }
+    montada.configurarControles(controlesRef.current, seleccionRef.current)
     escena.current = montada
     sincronizacion.current = crearSincronizacion({
       escena: {
@@ -161,9 +189,51 @@ export default function Visor3D({
     })
   }, [firma, piezasDelMontaje, animaciones, alFallarPieza, alRecuperarPieza])
 
+  useEffect(() => {
+    escena.current?.configurarControles(controles, seleccion ?? null)
+  }, [controles, seleccion])
+
   const irA = (id: VistaCamaraId) => {
     setVistaActiva(id)
     escena.current?.aplicarVista(id)
+  }
+
+  const alternar = (control: ControlVista) => {
+    setControles((previos) => alternarControl(previos, control))
+  }
+
+  const puedeAislar = piezas.some((pieza) => typeof pieza.componenteId === 'number')
+
+  const cambiarVista = (vista: VistaMontaje) => {
+    if (vista === 'pieza') {
+      const colocadas = escena.current?.seleccionables() ?? []
+      const actual = seleccion ?? null
+      if (actual === null || !colocadas.includes(actual)) {
+        const primera =
+          colocadas[0] ??
+          piezas.find((pieza) => typeof pieza.componenteId === 'number')?.componenteId
+        if (primera === undefined) {
+          return
+        }
+        alSeleccionar(primera)
+      }
+    }
+    setControles((previos) => elegirVistaMontaje(previos, vista))
+  }
+
+  const capturar = () => {
+    const dataUrl = escena.current?.capturar() ?? null
+    if (dataUrl === null) {
+      setMensajeCaptura('No se pudo capturar la vista en este navegador.')
+      return
+    }
+    const enlace = document.createElement('a')
+    enlace.href = dataUrl
+    enlace.download = nombreCaptura()
+    document.body.appendChild(enlace)
+    enlace.click()
+    enlace.remove()
+    setMensajeCaptura('Captura descargada.')
   }
 
   return (
@@ -182,36 +252,46 @@ export default function Visor3D({
         {...atributosVisor(instruccionesId)}
         className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-96"
       />
-      <div className="flex flex-wrap items-center justify-between gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm">
-        <label className="inline-flex min-h-9 items-center gap-gutter-xs text-label-sm text-on-surface-variant">
-          <input
-            type="checkbox"
-            checked={animaciones}
-            onChange={(evento) => setAnimaciones(evento.target.checked)}
-            className="size-4 accent-primary"
-          />
-          Animaciones del montaje
-        </label>
-        <div role="group" aria-label="Cámaras predefinidas" className="flex flex-wrap gap-gutter-xs">
-          {VISTAS_CAMARA.map((vista) => {
-            const activa = vista.id === vistaActiva
-            return (
-              <button
-                key={vista.id}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => irA(vista.id)}
-                className={`inline-flex min-h-9 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 ${
-                  activa
-                    ? 'border-primary bg-primary text-on-primary'
-                    : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
-                }`}
-              >
-                {vista.etiqueta}
-              </button>
-            )
-          })}
+      <div className="rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
+          <label className="inline-flex min-h-11 items-center gap-gutter-xs text-label-sm text-on-surface-variant sm:min-h-9">
+            <input
+              type="checkbox"
+              checked={animaciones}
+              onChange={(evento) => setAnimaciones(evento.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Animaciones del montaje
+          </label>
+          <div role="group" aria-label="Cámaras predefinidas" className="flex flex-wrap gap-gutter-xs">
+            {VISTAS_CAMARA.map((vista) => {
+              const activa = vista.id === vistaActiva
+              return (
+                <button
+                  key={vista.id}
+                  type="button"
+                  aria-pressed={activa}
+                  onClick={() => irA(vista.id)}
+                  className={`inline-flex min-h-11 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 sm:min-h-9 ${
+                    activa
+                      ? 'border-primary bg-primary text-on-primary'
+                      : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
+                  }`}
+                >
+                  {vista.etiqueta}
+                </button>
+              )
+            })}
+          </div>
         </div>
+        <PanelControlesVista
+          estado={controles}
+          puedeAislar={puedeAislar}
+          alAlternar={alternar}
+          alElegirVista={cambiarVista}
+          alCapturar={capturar}
+          mensajeCaptura={mensajeCaptura}
+        />
       </div>
     </div>
   )
@@ -234,20 +314,6 @@ function AvisoUnidades({
       {texto}
     </p>
   )
-}
-
-/**
- * `true` si el impacto sirve para seleccionar una pieza.
- *
- * Se descartan líneas (contornos y cables) y mallas transparentes como el
- * vidrio del gabinete: así tocar una pieza a través del vidrio no selecciona el
- * gabinete. Las piezas se siguen viendo; solo cambia qué recibe el toque.
- */
-function esImpactoSeleccionable(objeto: THREE.Object3D): boolean {
-  const malla = objeto as THREE.Mesh
-  if (malla.isMesh !== true) return false
-  const materiales = Array.isArray(malla.material) ? malla.material : [malla.material]
-  return materiales.every((material) => material.transparent !== true)
 }
 
 /**
@@ -308,12 +374,15 @@ function montarEscena(
   const raycaster = new THREE.Raycaster()
   const puntero = new THREE.Vector2()
   let inicioPuntero: { x: number; y: number } | null = null
-  // Última pieza informada al contenedor; el teclado la usa como punto de
-  // partida para recorrer las colocadas.
-  let seleccionActual: number | null = null
-  const alSeleccionarComponente = (componenteId: number | null) => {
-    seleccionActual = componenteId
-    alSeleccionar(componenteId)
+  // Base local de la selección: adopta solo lo que el contenedor acepta, para
+  // que el teclado y el puntero partan de la pieza realmente visible. El modo
+  // vigente decide si tocar el fondo o Escape puede limpiar.
+  const seleccionVisor = crearSeleccionVisor()
+  let modoVista: VistaMontaje = CONTROLES_INICIALES.vista
+  const avisarSeleccion = (propuesta: PropuestaSeleccion) => {
+    if (propuesta.avisar) {
+      alSeleccionar(propuesta.seleccion)
+    }
   }
   const alBajarPuntero = (evento: PointerEvent) => {
     // Tocar el lienzo mueve el foco al contenedor para que las flechas
@@ -342,7 +411,7 @@ function montarEscena(
       componenteId = componenteDeObjeto(impacto.object)
       if (componenteId !== null) break
     }
-    alSeleccionarComponente(componenteId)
+    avisarSeleccion(seleccionVisor.proponer(modoVista, componenteId))
   }
   renderizador.domElement.addEventListener('pointerdown', alBajarPuntero)
   renderizador.domElement.addEventListener('pointerup', alSoltarPuntero)
@@ -354,8 +423,10 @@ function montarEscena(
     const accion = accionTeclado(evento.key)
     if (accion === null) return
     evento.preventDefault()
-    alSeleccionarComponente(
-      siguienteComponente(montaje.seleccionables(), seleccionActual, accion),
+    // Repetir la misma pieza no informa al contenedor y una deselección
+    // rechazada conserva la base visible (pieza sola).
+    avisarSeleccion(
+      seleccionVisor.teclear(modoVista, montaje.seleccionables(), accion),
     )
   }
   contenedor.addEventListener('keydown', alTeclear)
@@ -409,6 +480,7 @@ function montarEscena(
   controles.enablePan = false
   controles.rotateSpeed = 0.7
   controles.zoomSpeed = 0.8
+  controles.autoRotateSpeed = 0.8
   controles.minDistance = limites.distanciaMinima
   controles.maxDistance = limites.distanciaMaxima
   controles.minPolarAngle = limites.anguloPolarMinimo
@@ -566,25 +638,47 @@ function montarEscena(
 
   // La amortiguación de la órbita y el montaje animado necesitan actualizaciones
   // seguidas; solo se redibuja cuando algo cambió.
-  let animacion = 0
-  let ultimo = performance.now()
-  const ciclo = (ahora: number) => {
-    animacion = window.requestAnimationFrame(ciclo)
-    const dt = Math.min(Math.max((ahora - ultimo) / 1000, 0), 0.1)
-    ultimo = ahora
-    const animando = montaje.actualizar(dt)
-    const movido = controles.update()
-    if (animando || movido || mantenerFueraDeLaCaja()) {
-      dibujar()
-    }
-  }
-  animacion = window.requestAnimationFrame(ciclo)
+  const ciclo = iniciarCicloVisor({
+    pedirCuadro: (siguiente) => window.requestAnimationFrame(siguiente),
+    cancelarCuadro: (identificador) => window.cancelAnimationFrame(identificador),
+    ahora: () => performance.now(),
+    animarMontaje: (dt) => montaje.actualizar(dt),
+    actualizarControles: () => controles.update(),
+    mantenerFuera: mantenerFueraDeLaCaja,
+    dibujar,
+  })
 
   return {
     aplicarVista,
     configurarAnimaciones: (activas) => {
       montaje.configurarAnimaciones(activas)
       dibujar()
+    },
+    configurarControles: (estado, seleccion) => {
+      montaje.aplicarControles(estado, seleccion)
+      // La selección externa (inicial o cambiada en el contenedor) es también
+      // la base del teclado. Se sincroniza sin avisar de vuelta, así aplicar
+      // controles no dispara un ciclo. Al teclear se valida contra las piezas
+      // vigentes: una pieza retirada no queda como punto de partida.
+      modoVista = estado.vista
+      seleccionVisor.sincronizar(seleccion)
+      controles.autoRotate = estado.giroAutomatico
+      controles.update()
+      dibujar()
+    },
+    capturar: () => {
+      const ancho = renderizador.domElement.width
+      const alto = renderizador.domElement.height
+      if (ancho <= 0 || alto <= 0) {
+        return null
+      }
+      actualizarLienzo()
+      renderizador.render(escena, camara)
+      try {
+        return renderizador.domElement.toDataURL('image/png')
+      } catch {
+        return null
+      }
     },
     agregarPiezas: (cargados) => {
       montaje.agregar(cargados)
@@ -600,7 +694,7 @@ function montarEscena(
     seleccionables: () => montaje.seleccionables(),
     suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
-      window.cancelAnimationFrame(animacion)
+      ciclo.cancelar()
       observador?.disconnect()
       window.removeEventListener('resize', alRedimensionar)
       controles.removeEventListener('change', alCambiar)

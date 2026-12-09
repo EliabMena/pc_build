@@ -74,3 +74,43 @@ export function siguienteComponente(
   const paso = accion === 'siguiente' ? 1 : -1
   return componentes[(indice + paso + componentes.length) % componentes.length] ?? null
 }
+
+/**
+ * Selección de partida vigente para el teclado.
+ *
+ * La selección externa (la que llega del contenedor) también manda aquí: si la
+ * pieza sigue entre las seleccionables se conserva. Una pieza retirada no queda
+ * como punto de partida obsoleto; el recorrido se recoloca desde el extremo.
+ */
+export function seleccionVigente(
+  actual: number | null,
+  componentes: readonly number[],
+): number | null {
+  return actual !== null && componentes.includes(actual) ? actual : null
+}
+
+/** Resultado de aplicar una tecla: selección nueva y si cambió de verdad. */
+export interface PasoSeleccion {
+  seleccion: number | null
+  /** `false` si repite la selección informada; entonces no se avisa al contenedor. */
+  cambio: boolean
+}
+
+/**
+ * Avanza la selección con una tecla sin repetir avisos.
+ *
+ * Se parte de la selección vigente, no de una obsoleta: una pieza retirada se
+ * descarta y el recorrido se recoloca desde el extremo. Si el movimiento deja
+ * la misma selección informada (una sola pieza, Escape ya limpio o lista
+ * vacía) no se avisa: repetir el aviso provocaría ciclos de estado sin efecto
+ * visual.
+ */
+export function avanzarSeleccion(
+  componentes: readonly number[],
+  actual: number | null,
+  accion: AccionSeleccion,
+): PasoSeleccion {
+  const vigente = seleccionVigente(actual, componentes)
+  const seleccion = siguienteComponente(componentes, vigente, accion)
+  return { seleccion, cambio: seleccion !== actual }
+}

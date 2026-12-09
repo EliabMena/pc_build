@@ -158,6 +158,7 @@ export function ContenidoVisor({
         >
           <Visor3D
             piezas={piezas}
+            seleccion={seleccion}
             alFallarWebgl={alFallarWebgl}
             alFallarPieza={alFallarPieza}
             alRecuperarPieza={alRecuperarPieza}
