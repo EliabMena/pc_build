@@ -6,6 +6,7 @@
  * para no afirmar algo que la API no pudo verificar.
  */
 import type { components } from '../api/schema'
+import type { IconoNombre } from '../components/icon'
 import type { Categoria } from './categories'
 
 export type Severity = components['schemas']['Severity']
@@ -97,6 +98,23 @@ export function etiquetaVeredicto(veredicto: VeredictoCandidato): string {
 /** Clase de resaltado de una pieza afectada; vacía para información. */
 export function claseResaltado(severity: Severity): string {
   return CLASE_RESALTADO[severity]
+}
+
+const ICONO_SEVERIDAD: Record<Severity, IconoNombre> = {
+  error: 'error',
+  advertencia: 'warning',
+  no_verificable: 'help',
+  informacion: 'info',
+}
+
+/**
+ * Ícono de la gravedad del sistema de diseño.
+ *
+ * La gravedad nunca se comunica solo con color: ícono, etiqueta y color van
+ * juntos (DESIGN, reglas de dominio).
+ */
+export function iconoSeveridad(severity: Severity): IconoNombre {
+  return ICONO_SEVERIDAD[severity]
 }
 
 /** Grupo de resultados que comparten gravedad. */

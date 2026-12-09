@@ -8,6 +8,7 @@ import {
   etiquetaEstado,
   etiquetaSeveridad,
   firmaConfiguracion,
+  iconoSeveridad,
   lineasConfiguracion,
   severidadPorPieza,
   veredictoCandidato,
@@ -232,5 +233,14 @@ describe('veredicto de una pieza candidata', () => {
     ])
     expect(veredictoCandidato(reporte, 9)).toBe('sin_datos')
     expect(esCompatibleCandidato(reporte, 9)).toBe(false)
+  })
+})
+
+describe('iconoSeveridad', () => {
+  test('cada gravedad tiene su ícono semántico del sistema de diseño', () => {
+    expect(iconoSeveridad('error')).toBe('error')
+    expect(iconoSeveridad('advertencia')).toBe('warning')
+    expect(iconoSeveridad('no_verificable')).toBe('help')
+    expect(iconoSeveridad('informacion')).toBe('info')
   })
 })

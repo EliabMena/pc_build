@@ -19,13 +19,14 @@ import {
 } from '../lib/fps'
 import { nombreCategoria } from '../lib/categories'
 import { Icono, type IconoNombre } from './icon'
-import { claseInsignia, claseTarjeta } from './ui'
+import { claseBotonSecundario, claseInsignia, claseTarjeta } from './ui'
 
 type EstadoPanel = 'cargando' | 'error'
 
 interface PanelFpsProps {
   informe: SimulationReport | null
   estado?: EstadoPanel
+  onReintentar?: () => void
 }
 
 const PASOS_CLASIFICACION = [
@@ -46,12 +47,12 @@ const ESTILO_CLASIFICACION: Record<
 }
 
 /** Resultado del simulador para los juegos elegidos. */
-export function PanelFps({ informe, estado }: PanelFpsProps) {
+export function PanelFps({ informe, estado, onReintentar }: PanelFpsProps) {
   const notas = informe === null ? [NOTA_ESTIMACION] : [...new Set([NOTA_ESTIMACION, ...informe.notes])]
 
   return (
     <div className="flex flex-col gap-gutter-md">
-      {contenido(estado, informe)}
+      {contenido(estado, informe, onReintentar)}
 
       <section aria-labelledby="notas-fps" className="text-body-sm text-on-surface-variant">
         <h3 id="notas-fps" className="mb-gutter-xs text-label-lg text-on-surface">
@@ -67,7 +68,11 @@ export function PanelFps({ informe, estado }: PanelFpsProps) {
   )
 }
 
-function contenido(estado: EstadoPanel | undefined, informe: SimulationReport | null) {
+function contenido(
+  estado: EstadoPanel | undefined,
+  informe: SimulationReport | null,
+  onReintentar?: () => void,
+) {
   if (estado === 'cargando') {
     return (
       <div
@@ -88,15 +93,26 @@ function contenido(estado: EstadoPanel | undefined, informe: SimulationReport | 
     return (
       <div
         role="alert"
-        className="flex items-start gap-gutter-sm rounded-xl border border-error bg-error-container p-gutter-md text-on-error-container"
+        className="flex flex-col gap-gutter-sm rounded-xl border border-error bg-error-container p-gutter-md text-on-error-container"
       >
-        <Icono nombre="error" className="mt-gutter-xs size-5 shrink-0" />
-        <div>
-          <p className="text-body-sm font-semibold">No se pudieron estimar los FPS</p>
-          <p className="mt-gutter-xs text-body-sm">
-            Revisa la conexión e inténtalo de nuevo.
-          </p>
+        <div className="flex items-start gap-gutter-sm">
+          <Icono nombre="error" className="mt-gutter-xs size-5 shrink-0" />
+          <div>
+            <p className="text-body-sm font-semibold">No se pudieron estimar los FPS</p>
+            <p className="mt-gutter-xs text-body-sm">
+              Revisa la conexión e inténtalo de nuevo.
+            </p>
+          </div>
         </div>
+        {onReintentar === undefined ? null : (
+          <button
+            type="button"
+            className={`${claseBotonSecundario} w-fit`}
+            onClick={onReintentar}
+          >
+            Reintentar
+          </button>
+        )}
       </div>
     )
   }
@@ -183,7 +199,7 @@ function ResultadoJuego({ resultado }: { resultado: GameEstimate }) {
             {etiquetaOrigen(resultado.origin)}
             {resultado.confidence != null
               ? ` · ${etiquetaConfianza(resultado.confidence)}`
-              : null}
+              : ' · Confianza no informada'}
           </p>
 
           {resultado.classification != null ? (

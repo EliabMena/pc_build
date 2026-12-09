@@ -15,6 +15,8 @@ export type IconoNombre =
   | 'close'
   | 'error'
   | 'info'
+  | 'warning'
+  | 'help'
   | 'arrowRight'
   | 'chart'
   | 'check'
@@ -141,6 +143,20 @@ function trazos(nombre: IconoNombre) {
         <>
           <circle cx="12" cy="12" r="9" />
           <path d="M12 11v5.5M12 7.5h.01" />
+        </>
+      )
+    case 'warning':
+      return (
+        <>
+          <path d="M12 3.5 21 20H3L12 3.5Z" />
+          <path d="M12 9.5v4.5M12 17h.01" />
+        </>
+      )
+    case 'help':
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.5 9.2a2.6 2.6 0 0 1 5.1.7c0 1.8-2.6 2-2.6 3.6M12 16.8h.01" />
         </>
       )
     case 'arrowRight':
