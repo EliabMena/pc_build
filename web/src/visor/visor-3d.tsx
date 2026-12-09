@@ -14,7 +14,7 @@
  * El visor no decide compatibilidad ni consume datos de piezas: solo dibuja lo
  * que el armador le entrega y lo que el modelo expone.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -43,11 +43,12 @@ import { PanelControlesVista } from './controles-vista-panel'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
-import {
-  accionTeclado,
-  avanzarSeleccion,
-} from './seleccion-teclado'
+import { accionTeclado } from './seleccion-teclado'
 import { esImpactoSeleccionable } from './seleccion-puntero'
+import {
+  crearSeleccionVisor,
+  type PropuestaSeleccion,
+} from './seleccion-visor'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
@@ -133,22 +134,8 @@ export default function Visor3D({
   // leen por referencia para no reconstruir el visor en cada cambio.
   const controlesRef = useRef(controles)
   const seleccionRef = useRef(seleccion)
-  const modoRef = useRef(controles.vista)
   controlesRef.current = controles
   seleccionRef.current = seleccion
-  modoRef.current = controles.vista
-
-  // Tocar el fondo no quita la pieza aislada: en la vista de pieza sola la
-  // escena seguiría mostrando una pieza sin modo coherente.
-  const manejarSeleccion = useCallback(
-    (componenteId: number | null) => {
-      if (modoRef.current === 'pieza' && componenteId === null) {
-        return
-      }
-      alSeleccionar(componenteId)
-    },
-    [alSeleccionar],
-  )
 
   useEffect(() => {
     const nodo = contenedor.current
@@ -158,7 +145,7 @@ export default function Visor3D({
     setVistaActiva(VISTA_INICIAL)
     let montada: EscenaMontada
     try {
-      montada = montarEscena(nodo, alFallarWebgl, manejarSeleccion)
+      montada = montarEscena(nodo, alFallarWebgl, alSeleccionar)
     } catch {
       // Fallo real de WebGL al crear el renderizador: se retira el lienzo a
       // medias y el contenedor muestra el aviso autorizado, sin reintento.
@@ -187,7 +174,7 @@ export default function Visor3D({
       montada.desmontar()
       escena.current = null
     }
-  }, [alFallarWebgl, manejarSeleccion])
+  }, [alFallarWebgl, alSeleccionar])
 
   useEffect(() => {
     const sync = sincronizacion.current
@@ -386,12 +373,15 @@ function montarEscena(
   const raycaster = new THREE.Raycaster()
   const puntero = new THREE.Vector2()
   let inicioPuntero: { x: number; y: number } | null = null
-  // Última pieza informada al contenedor; el teclado la usa como punto de
-  // partida para recorrer las colocadas.
-  let seleccionActual: number | null = null
-  const alSeleccionarComponente = (componenteId: number | null) => {
-    seleccionActual = componenteId
-    alSeleccionar(componenteId)
+  // Base local de la selección: adopta solo lo que el contenedor acepta, para
+  // que el teclado y el puntero partan de la pieza realmente visible. El modo
+  // vigente decide si tocar el fondo o Escape puede limpiar.
+  const seleccionVisor = crearSeleccionVisor()
+  let modoVista: VistaMontaje = CONTROLES_INICIALES.vista
+  const avisarSeleccion = (propuesta: PropuestaSeleccion) => {
+    if (propuesta.avisar) {
+      alSeleccionar(propuesta.seleccion)
+    }
   }
   const alBajarPuntero = (evento: PointerEvent) => {
     // Tocar el lienzo mueve el foco al contenedor para que las flechas
@@ -420,7 +410,7 @@ function montarEscena(
       componenteId = componenteDeObjeto(impacto.object)
       if (componenteId !== null) break
     }
-    alSeleccionarComponente(componenteId)
+    avisarSeleccion(seleccionVisor.proponer(modoVista, componenteId))
   }
   renderizador.domElement.addEventListener('pointerdown', alBajarPuntero)
   renderizador.domElement.addEventListener('pointerup', alSoltarPuntero)
@@ -432,11 +422,11 @@ function montarEscena(
     const accion = accionTeclado(evento.key)
     if (accion === null) return
     evento.preventDefault()
-    const paso = avanzarSeleccion(montaje.seleccionables(), seleccionActual, accion)
-    // Repetir la misma pieza no informa al contenedor: evita ciclos de estado
-    // sin cambio visual (una sola pieza, Escape ya limpio o lista vacía).
-    if (!paso.cambio) return
-    alSeleccionarComponente(paso.seleccion)
+    // Repetir la misma pieza no informa al contenedor y una deselección
+    // rechazada conserva la base visible (pieza sola).
+    avisarSeleccion(
+      seleccionVisor.teclear(modoVista, montaje.seleccionables(), accion),
+    )
   }
   contenedor.addEventListener('keydown', alTeclear)
 
@@ -673,7 +663,8 @@ function montarEscena(
       // la base del teclado. Se sincroniza sin avisar de vuelta, así aplicar
       // controles no dispara un ciclo. Al teclear se valida contra las piezas
       // vigentes: una pieza retirada no queda como punto de partida.
-      seleccionActual = seleccion
+      modoVista = estado.vista
+      seleccionVisor.sincronizar(seleccion)
       controles.autoRotate = estado.giroAutomatico
       controles.update()
       dibujar()
