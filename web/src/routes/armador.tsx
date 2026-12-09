@@ -302,7 +302,7 @@ function Armador() {
                         <Link to="/catalogo" search={{ categoria: categoria.id }} className={claseBotonSecundario}>Cambiar</Link>
                         <button type="button" className={claseBotonSecundario} onClick={() => actualizar((almacen) => quitarPieza(almacen, pieza.id))}>Quitar</button>
                       </div>
-                    </> : <Link to="/catalogo" search={{ categoria: categoria.id }} className="mt-auto inline-flex min-h-11 items-center gap-gutter-xs rounded-full border border-outline-variant px-gutter-md text-label-lg text-on-surface hover:bg-surface-container">Elegir <Icono nombre="chevronRight" className="size-4" /></Link>}
+                    </> : <Link to="/catalogo" search={{ categoria: categoria.id }} className={`${claseBotonSecundario} mt-auto self-start`}>Elegir <Icono nombre="chevronRight" className="size-4" /></Link>}
                   </li>
                 )
               })}

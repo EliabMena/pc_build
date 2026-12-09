@@ -6,15 +6,15 @@ export const claseContenedor =
 
 /** Botón principal: píldora, un solo uso por vista. */
 export const claseBotonPrimario =
-  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full bg-primary px-gutter-lg py-gutter-sm text-label-lg text-on-primary transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full bg-primary px-gutter-md py-gutter-sm text-label-lg text-on-primary transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Botón secundario: píldora con borde. */
 export const claseBotonSecundario =
-  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-lg py-gutter-sm text-label-lg text-on-surface transition-colors duration-150 hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm text-label-lg text-on-surface transition-colors duration-150 hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Acción principal sobre una superficie inversa. */
 export const claseBotonInverso =
-  'inline-flex min-h-11 w-fit items-center justify-center gap-gutter-sm rounded-full bg-inverse-primary px-gutter-lg py-gutter-sm text-label-lg text-inverse-surface transition-colors duration-150 hover:opacity-90 focus-visible:outline-inverse-primary'
+  'inline-flex min-h-11 w-fit items-center justify-center gap-gutter-sm rounded-full bg-inverse-primary px-gutter-md py-gutter-sm text-label-lg text-inverse-surface transition-colors duration-150 hover:opacity-90 focus-visible:outline-inverse-primary'
 
 /** Distribución de ficha: contenido amplio y columna lateral. */
 export const claseFichaDetalle = 'grid gap-gutter-lg lg:grid-cols-3'

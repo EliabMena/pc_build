@@ -239,7 +239,7 @@ function Catalogo() {
                         }),
                       })
                     }
-                    className={`inline-flex min-h-11 items-center gap-gutter-xs rounded-full px-gutter-md text-label-lg transition-colors duration-150 ${
+                    className={`inline-flex min-h-11 items-center gap-gutter-xs rounded-full px-gutter-sm text-label-lg transition-colors duration-150 ${
                       activa
                         ? 'bg-primary text-on-primary'
                         : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'

@@ -44,7 +44,7 @@ export function SiteHeader() {
               <li key={enlace.to}>
                 <Link
                   to={enlace.to}
-                  className="inline-flex min-h-11 items-center rounded-full px-gutter-md text-label-lg transition-colors duration-150"
+                  className="inline-flex min-h-11 items-center rounded-full px-gutter-sm text-label-lg transition-colors duration-150"
                   activeOptions={{ exact: enlace.to === '/' }}
                   activeProps={{ className: 'bg-primary text-on-primary' }}
                   inactiveProps={{
