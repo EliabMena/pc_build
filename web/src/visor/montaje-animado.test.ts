@@ -501,3 +501,100 @@ describe('accesibilidad y mecanismos (4.4)', () => {
     expect(seguroB.rotation.x).toBe(0)
   })
 })
+
+describe('encuadre con carga diferida (4.4)', () => {
+  const GABINETE = pieza('case', { tipo: 'gabinete' }, 'case_midtower')
+
+  interface BancoCaja {
+    grupo: THREE.Group
+    montaje: MontajeAnimado
+    eventos: string[]
+    liberados: THREE.Object3D[]
+  }
+
+  function bancoConCaja(): BancoCaja {
+    const grupo = new THREE.Group()
+    const eventos: string[] = []
+    const liberados: THREE.Object3D[] = []
+    const montaje = crearMontajeAnimado({
+      grupo,
+      liberar: (objeto) => liberados.push(objeto),
+      alColocar: () => eventos.push('colocar'),
+      alAsentar: () => eventos.push('asentar'),
+    })
+    return { grupo, montaje, eventos, liberados }
+  }
+
+  test('la caja se mide de nuevo cuando el gabinete llega al final', () => {
+    const grupo = new THREE.Group()
+    const tamanos: number[] = []
+    const montaje = crearMontajeAnimado({
+      grupo,
+      liberar: () => {},
+      alColocar: () => {
+        const tamano = new THREE.Box3().setFromObject(grupo).getSize(new THREE.Vector3())
+        tamanos.push(tamano.y)
+      },
+    })
+
+    montaje.agregar([cargado(CPU, 'cpu')])
+    asentar(montaje)
+    const sinGabinete = tamanos.at(-1)
+    expect(sinGabinete).toBeDefined()
+
+    // El gabinete real mide mucho más que el cubo falso de las piezas.
+    const gabinete = cargado(GABINETE, 'gabinete')
+    gabinete.modelo.clear()
+    gabinete.modelo.add(
+      new THREE.Mesh(new THREE.BoxGeometry(50, 60, 25), new THREE.MeshBasicMaterial()),
+    )
+    montaje.agregar([gabinete])
+
+    expect(tamanos).toHaveLength(2)
+    expect(tamanos[1]!).toBeGreaterThan((sinGabinete ?? 0) + 20)
+  })
+
+  test('cada lote avisa al colocar, aunque llegue en orden inverso', () => {
+    const { montaje, eventos } = bancoConCaja()
+    montaje.agregar([cargado(CPU, 'cpu')])
+    asentar(montaje)
+    expect(eventos.filter((evento) => evento === 'colocar')).toHaveLength(1)
+
+    montaje.agregar([cargado(GABINETE, 'gabinete')])
+    expect(eventos.filter((evento) => evento === 'colocar')).toHaveLength(2)
+    montaje.agregar([cargado(PLACA, 'placa')])
+    expect(eventos.filter((evento) => evento === 'colocar')).toHaveLength(3)
+  })
+
+  test('al terminar una salida avisa una sola vez que la escena se asentó', () => {
+    const { grupo, montaje, eventos } = bancoConCaja()
+    montaje.agregar([cargado(GABINETE, 'gabinete')])
+    asentar(montaje)
+    eventos.length = 0
+
+    montaje.retirar([])
+    // La salida está en curso: la caja todavía incluye el gabinete.
+    expect(eventos).toEqual([])
+
+    asentar(montaje)
+    expect(eventos).toEqual(['asentar'])
+    expect(grupo.children).toHaveLength(0)
+    expect(montaje.actualizar(0.1)).toBe(false)
+    expect(eventos).toEqual(['asentar'])
+  })
+
+  test('desmontar libera una vez, deja la escena vacía y no vuelve a avisar', () => {
+    const { grupo, montaje, eventos, liberados } = bancoConCaja()
+    const gabinete = cargado(GABINETE, 'gabinete')
+    montaje.agregar([gabinete])
+    asentar(montaje)
+    const avisos = eventos.length
+
+    montaje.desmontar()
+
+    expect(liberados.filter((objeto) => objeto === gabinete.modelo)).toHaveLength(1)
+    expect(grupo.children).toHaveLength(0)
+    expect(montaje.actualizar(0.1)).toBe(false)
+    expect(eventos).toHaveLength(avisos)
+  })
+})

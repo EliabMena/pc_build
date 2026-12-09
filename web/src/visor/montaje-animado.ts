@@ -80,6 +80,11 @@ export interface OpcionesMontajeAnimado {
   animaciones?: boolean
   /** Se llama después de colocar y antes de animar; sirve para encuadrar. */
   alColocar?: () => void
+  /**
+   * Se llama cuando la escena queda asentada (sin transiciones en curso), para
+   * revisar la caja real después de una salida o de un cambio de piezas base.
+   */
+  alAsentar?: () => void
 }
 
 /** Control del montaje animado que usa el visor. */
@@ -527,6 +532,10 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     objetivoFijado = true
     objetivo = nuevoObjetivo
     conciliar([])
+    // Una salida sin animación se asienta en el acto: nadie más avisará.
+    if (!hayAnimacion()) {
+      opciones.alAsentar?.()
+    }
   }
 
   const agregar = (cargados: readonly ModeloCargado[]) => {
@@ -534,6 +543,9 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       return
     }
     conciliar(cargados)
+    if (!hayAnimacion()) {
+      opciones.alAsentar?.()
+    }
   }
 
   const actualizar = (dt: number) => {
@@ -577,7 +589,11 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       cables.visible = !activo && !hayAnimacion()
     }
     // El último cuadro de una animación también se redibuja: es el que deja la
-    // pieza asentada y los cables visibles.
+    // pieza asentada y los cables visibles. Aquí se revisa además la caja real,
+    // porque una salida cambia el tamaño de la escena.
+    if (cambio && tramos.size === 0) {
+      opciones.alAsentar?.()
+    }
     return activo || cambio
   }
 
@@ -596,6 +612,11 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     actualizarMecanismos()
     if (cablesPendientes) {
       reconstruirCables()
+    }
+    // Desactivar las animaciones asienta todo en el acto: misma revisión de
+    // caja que al terminar la última transición.
+    if (tramos.size === 0) {
+      opciones.alAsentar?.()
     }
   }
 

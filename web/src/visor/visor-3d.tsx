@@ -35,10 +35,12 @@ import {
   VISTAS_CAMARA,
   VISTA_INICIAL,
   ajustarEncuadre,
+  encuadreTrasCambio,
   esVistaConjunto,
   limitesOrbita,
   mantenerCamaraFuera,
   margenCamara,
+  mismaCaja,
   planosCamara,
   radioCaja,
   vistaCamara,
@@ -201,9 +203,11 @@ function AvisoUnidades({
 /**
  * Monta la escena persistente: renderizador, cámara, luces y controles.
  *
- * El grupo de montaje se crea vacío y el montaje animado lo va llenando. El
- * encuadre se calcula la primera vez que hay piezas; a partir de ahí el cambio
- * de configuración no mueve la cámara del usuario.
+ * El grupo de montaje se crea vacío y el montaje animado lo va llenando. La
+ * caja real se vuelve a medir cada vez que el montaje coloca piezas o asienta
+ * una salida: el gabinete puede llegar en un lote posterior y su tamaño es el
+ * que manda. Mientras el usuario no haya tocado la cámara se reencuadra la
+ * vista actual; si ya la manipuló, se conserva su encuadre.
  */
 function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
   const escena = new THREE.Scene()
@@ -359,14 +363,21 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
     renderizador.render(escena, camara)
   }
 
-  /** Encuadra la escena la primera vez que hay piezas y ajusta los límites. */
-  let encuadrado = false
-  const encuadrar = () => {
-    if (encuadrado) {
+  /**
+   * Reencuadra la escena cuando cambia su caja real.
+   *
+   * Se llama al colocar piezas y al asentar una salida. Sin manipulación del
+   * usuario se aplica la vista actual al tamaño nuevo; si ya orbitó o hizo
+   * zoom, la cámara solo se aleja cuando la caja nueva no entra en cuadro y su
+   * giro y objetivo se conservan. Planos de recorte, margen y límites de la
+   * órbita se recalculan siempre, aunque la cámara no se mueva.
+   */
+  const actualizarCaja = () => {
+    const nueva = centrarEnOrigen(grupo, !interactuado)
+    if (mismaCaja(caja, nueva)) {
       return
     }
-    encuadrado = true
-    caja = centrarEnOrigen(grupo)
+    caja = nueva
     const planos = planosCamara(caja)
     camara.near = planos.cercano
     camara.far = planos.lejano
@@ -377,14 +388,31 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
     controles.minPolarAngle = limites.anguloPolarMinimo
     controles.maxPolarAngle = limites.anguloPolarMaximo
     margen = margenCamara(caja)
-    aplicarVista(VISTA_INICIAL)
+    if (!interactuado) {
+      aplicarVista(vistaActual)
+      return
+    }
+    const encuadre = encuadreTrasCambio(
+      caja,
+      vistaActual,
+      camara.aspect,
+      [controles.target.x, controles.target.y, controles.target.z],
+      camara.position.toArray() as [number, number, number],
+      true,
+    )
+    camara.position.set(...encuadre.posicion)
+    controles.target.set(...encuadre.objetivo)
+    controles.update()
+    mantenerFueraDeLaCaja()
+    renderizador.render(escena, camara)
   }
 
   const montaje: MontajeAnimado = crearMontajeAnimado({
     grupo,
     liberar,
     construirCables: (cargados) => construirCablesMontaje(cargados),
-    alColocar: encuadrar,
+    alColocar: actualizarCaja,
+    alAsentar: actualizarCaja,
   })
 
   aplicarVista(VISTA_INICIAL)
@@ -448,15 +476,28 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
   }
 }
 
-/** Centra la escena en el origen y devuelve su caja ya centrada. */
-function centrarEnOrigen(modelo: THREE.Object3D): CajaEscena {
-  // Configuración vacía: sin geometría no hay caja que calcular. Se devuelve un
-  // volumen de encuadre neutro para que la escena vacía no rompa la cámara.
+/**
+ * Centra la escena en el origen y devuelve su caja real.
+ *
+ * Sin geometría devuelve un volumen neutro para que la escena vacía no rompa la
+ * cámara. Con `centrar` en `false` solo se mide: no se mueve el grupo, porque
+ * el usuario ya manipuló la cámara y no se quiere desplazar la escena bajo su
+ * encuadre.
+ */
+function centrarEnOrigen(modelo: THREE.Object3D, centrar = true): CajaEscena {
   if (modelo.children.length === 0) {
     return { centro: [0, 0, 0], tamano: [40, 40, 40] }
   }
   modelo.updateMatrixWorld(true)
   const inicial = new THREE.Box3().setFromObject(modelo)
+  if (!centrar) {
+    const medio = inicial.getCenter(new THREE.Vector3())
+    const tamano = inicial.getSize(new THREE.Vector3())
+    return {
+      centro: [medio.x, medio.y, medio.z],
+      tamano: [tamano.x, tamano.y, tamano.z],
+    }
+  }
   const centro = inicial.getCenter(new THREE.Vector3())
   modelo.position.sub(centro)
   modelo.updateMatrixWorld(true)
