@@ -1,5 +1,5 @@
 /**
- * Renderizador del visor 3D (specs 4.1, 4.2, 4.3 y 4.4).
+ * Renderizador del visor 3D (specs 4.1, 4.2, 4.3, 4.4 y 4.7).
  *
  * Este módulo importa `three` y el paquete de modelos: solo entra en el bundle
  * del cliente porque `visor.tsx` lo carga con `lazy` después del montaje.
@@ -12,7 +12,9 @@
  * se generan desde los conectores reales y se ocultan mientras hay movimiento.
  *
  * El visor no decide compatibilidad ni consume datos de piezas: solo dibuja lo
- * que el armador le entrega y lo que el modelo expone.
+ * que el armador le entrega y lo que el modelo expone. En 4.7 la escena elige
+ * un perfil de calidad al abrir y se pausa cuando la pestaña o el contenedor
+ * dejan de estar visibles.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -23,6 +25,7 @@ import {
   atributosVisor,
 } from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
+import { elegirCalidad, leerPerfil, type AjustesCalidad } from './calidad-visor'
 import type { ModeloCargado } from './carga'
 import { iniciarCicloVisor } from './ciclo-visor'
 import {
@@ -51,6 +54,7 @@ import {
   type PropuestaSeleccion,
 } from './seleccion-visor'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
+import { controlarVisibilidad } from './visibilidad-visor'
 import {
   ANGULO_VERTICAL,
   VISTAS_CAMARA,
@@ -100,12 +104,31 @@ interface EscenaMontada {
   desmontar: () => void
 }
 
-/** Si el sistema pide menos movimiento, las animaciones empiezan desactivadas. */
-function animacionesIniciales(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return true
+/** Perfil de calidad del equipo; sin navegador usa el perfil prudente. */
+function ajustesDelDispositivo(): AjustesCalidad {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return elegirCalidad({
+      movil: false,
+      nucleos: null,
+      memoriaGb: null,
+      movimientoReducido: false,
+      pixelRatio: 1,
+    })
   }
-  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const navegador = navigator as Navigator & { deviceMemory?: number }
+  const movimientoReducido =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return elegirCalidad(
+    leerPerfil({
+      userAgent: navegador.userAgent,
+      maxTouchPoints: navegador.maxTouchPoints,
+      hardwareConcurrency: navegador.hardwareConcurrency ?? null,
+      deviceMemory: navegador.deviceMemory ?? null,
+      movimientoReducido,
+      pixelRatio: window.devicePixelRatio,
+    }),
+  )
 }
 
 export default function Visor3D({
@@ -120,7 +143,10 @@ export default function Visor3D({
   const escena = useRef<EscenaMontada | null>(null)
   const sincronizacion = useRef<Sincronizacion | null>(null)
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
-  const [animaciones, setAnimaciones] = useState(animacionesIniciales)
+  // El perfil se decide una sola vez al abrir: cambiar de calidad en caliente
+  // recrearía el contexto WebGL y el usuario perdería su encuadre.
+  const [calidad] = useState(ajustesDelDispositivo)
+  const [animaciones, setAnimaciones] = useState(() => calidad.animaciones)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
   const [controles, setControles] = useState<EstadoControlesVista>(CONTROLES_INICIALES)
   const [mensajeCaptura, setMensajeCaptura] = useState<string | null>(null)
@@ -146,7 +172,7 @@ export default function Visor3D({
     setVistaActiva(VISTA_INICIAL)
     let montada: EscenaMontada
     try {
-      montada = montarEscena(nodo, alFallarWebgl, alSeleccionar)
+      montada = montarEscena(nodo, alFallarWebgl, alSeleccionar, calidad)
     } catch {
       // Fallo real de WebGL al crear el renderizador: se retira el lienzo a
       // medias y el contenedor muestra el aviso autorizado, sin reintento.
@@ -175,7 +201,7 @@ export default function Visor3D({
       montada.desmontar()
       escena.current = null
     }
-  }, [alFallarWebgl, alSeleccionar])
+  }, [alFallarWebgl, alSeleccionar, calidad])
 
   useEffect(() => {
     const sync = sincronizacion.current
@@ -345,6 +371,7 @@ function montarEscena(
   contenedor: HTMLDivElement,
   alFallarWebgl: () => void,
   alSeleccionar: (componenteId: number | null) => void,
+  calidad: AjustesCalidad,
 ): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
@@ -360,12 +387,20 @@ function montarEscena(
     planosCamara(caja).cercano,
     planosCamara(caja).lejano,
   )
-  const renderizador = new THREE.WebGLRenderer({ antialias: true })
-  renderizador.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  const renderizador = new THREE.WebGLRenderer({
+    antialias: calidad.antialias,
+    powerPreference: calidad.nivel === 'baja' ? 'low-power' : 'high-performance',
+  })
+  renderizador.setPixelRatio(Math.min(window.devicePixelRatio || 1, calidad.pixelRatio))
+  renderizador.shadowMap.enabled = calidad.sombras
   renderizador.toneMapping = THREE.ACESFilmicToneMapping
   renderizador.toneMappingExposure = 1.05
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
+  // Fuera de pantalla no se dibuja: las actualizaciones se guardan para un solo
+  // cuadro al volver. El ciclo además suelta su RAF mientras está pausado.
+  let pausado = false
+  let dibujoPendiente = false
 
   // Tocar una pieza muestra la explicación del validador. El arrastre de la
   // órbita no selecciona: se exige un desplazamiento corto entre pulsar y
@@ -440,12 +475,16 @@ function montarEscena(
   renderizador.domElement.addEventListener('webglcontextlost', alPerderContexto)
 
   // Entorno de estudio para los materiales metálicos: sin él, el acero y la
-  // malla del frente reflejan negro y la vista frontal queda apagada.
-  const generadorEntorno = new THREE.PMREMGenerator(renderizador)
-  const entorno = generadorEntorno.fromScene(new RoomEnvironment(), 0.04)
-  escena.environment = entorno.texture
-  escena.environmentIntensity = 0.1
-  generadorEntorno.dispose()
+  // malla del frente reflejan negro y la vista frontal queda apagada. En
+  // calidad baja se omite: el PMREM es caro de crear y en un móvil no compensa.
+  let entorno: THREE.Texture | null = null
+  if (calidad.entorno) {
+    const generadorEntorno = new THREE.PMREMGenerator(renderizador)
+    entorno = generadorEntorno.fromScene(new RoomEnvironment(), 0.04).texture
+    escena.environment = entorno
+    escena.environmentIntensity = 0.1
+    generadorEntorno.dispose()
+  }
 
   // Luz general + clave + relleno. El frente (+X) y el vidrio (+Z) llevan luz
   // propia para que la vista frontal no quede oscura como en el prototipo.
@@ -516,9 +555,17 @@ function montarEscena(
     camara.updateProjectionMatrix()
   }
 
-  const dibujar = () => {
+  const renderizar = () => {
     actualizarLienzo()
     renderizador.render(escena, camara)
+  }
+
+  const dibujar = () => {
+    if (pausado) {
+      dibujoPendiente = true
+      return
+    }
+    renderizar()
   }
 
   // Las vistas de conjunto se reajustan al cambiar el tamaño del lienzo: sin
@@ -542,7 +589,7 @@ function montarEscena(
     interactuado = false
     controles.update()
     mantenerFueraDeLaCaja()
-    renderizador.render(escena, camara)
+    dibujar()
   }
 
   const alRedimensionar = () => {
@@ -569,7 +616,7 @@ function montarEscena(
       controles.update()
       mantenerFueraDeLaCaja()
     }
-    renderizador.render(escena, camara)
+    dibujar()
   }
 
   /**
@@ -613,13 +660,15 @@ function montarEscena(
     controles.target.set(...encuadre.objetivo)
     controles.update()
     mantenerFueraDeLaCaja()
-    renderizador.render(escena, camara)
+    dibujar()
   }
 
   const montaje: MontajeAnimado = crearMontajeAnimado({
     grupo,
     liberar,
-    construirCables: (cargados) => construirCablesMontaje(cargados),
+    construirCables: calidad.cables
+      ? (cargados) => construirCablesMontaje(cargados)
+      : undefined,
     alColocar: actualizarCaja,
     alAsentar: actualizarCaja,
   })
@@ -637,7 +686,8 @@ function montarEscena(
   window.addEventListener('resize', alRedimensionar)
 
   // La amortiguación de la órbita y el montaje animado necesitan actualizaciones
-  // seguidas; solo se redibuja cuando algo cambió.
+  // seguidas; solo se redibuja cuando algo cambió. En calidad baja el tope de
+  // cuadros evita gastar el doble de CPU en el mismo movimiento.
   const ciclo = iniciarCicloVisor({
     pedirCuadro: (siguiente) => window.requestAnimationFrame(siguiente),
     cancelarCuadro: (identificador) => window.cancelAnimationFrame(identificador),
@@ -646,7 +696,44 @@ function montarEscena(
     actualizarControles: () => controles.update(),
     mantenerFuera: mantenerFueraDeLaCaja,
     dibujar,
+    limiteFps: calidad.limiteFps,
   })
+
+  // Pestaña oculta o visor fuera de pantalla: se suelta el RAF y no se dibuja.
+  // Cualquier cambio pendiente se resume en un cuadro al volver.
+  const dejarDeObservarVisibilidad = controlarVisibilidad(
+    {
+      oculto: () => document.visibilityState === 'hidden',
+      observarPantalla: (elemento, aviso) => {
+        if (typeof IntersectionObserver === 'undefined') {
+          return () => {}
+        }
+        const observadorPantalla = new IntersectionObserver((entradas) => {
+          const ultima = entradas[entradas.length - 1]
+          if (ultima !== undefined) aviso(ultima.isIntersecting)
+        })
+        observadorPantalla.observe(elemento)
+        return () => observadorPantalla.disconnect()
+      },
+      alCambiarDocumento: (aviso) => {
+        document.addEventListener('visibilitychange', aviso)
+        return () => document.removeEventListener('visibilitychange', aviso)
+      },
+    },
+    contenedor,
+    (nuevoPausado) => {
+      pausado = nuevoPausado
+      if (pausado) {
+        ciclo.pausar()
+        return
+      }
+      ciclo.reanudar()
+      if (dibujoPendiente) {
+        dibujoPendiente = false
+        dibujar()
+      }
+    },
+  )
 
   return {
     aplicarVista,
@@ -672,8 +759,7 @@ function montarEscena(
       if (ancho <= 0 || alto <= 0) {
         return null
       }
-      actualizarLienzo()
-      renderizador.render(escena, camara)
+      renderizar()
       try {
         return renderizador.domElement.toDataURL('image/png')
       } catch {
@@ -694,6 +780,7 @@ function montarEscena(
     seleccionables: () => montaje.seleccionables(),
     suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
+      dejarDeObservarVisibilidad()
       ciclo.cancelar()
       observador?.disconnect()
       window.removeEventListener('resize', alRedimensionar)
@@ -702,7 +789,7 @@ function montarEscena(
       controles.dispose()
       montaje.desmontar()
       escena.environment = null
-      entorno.dispose()
+      entorno?.dispose()
       renderizador.domElement.removeEventListener('webglcontextlost', alPerderContexto)
       renderizador.domElement.removeEventListener('pointerdown', alBajarPuntero)
       renderizador.domElement.removeEventListener('pointerup', alSoltarPuntero)
