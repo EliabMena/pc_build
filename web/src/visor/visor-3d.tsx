@@ -615,12 +615,15 @@ function montarEscena(
   // El `change` que nace de un `update()` pedido por el propio visor (ciclo,
   // vistas o sincronización de controles) no dibuja aquí: el llamador dibuja
   // una sola vez después. Los cambios del usuario (arrastre, rueda) siguen
-  // dibujando al instante.
+  // dibujando al instante. `update(dt)` recibe el delta en segundos del ciclo
+  // (three 0.187): el giro automático avanza por tiempo y no por cuadro. Las
+  // actualizaciones sueltas (vistas, sincronización) pasan 0 para no adelantar
+  // el giro fuera del ciclo.
   let actualizandoControles = false
-  const actualizarOrbita = (): boolean => {
+  const actualizarOrbita = (dt = 0): boolean => {
     actualizandoControles = true
     try {
-      return controles.update()
+      return controles.update(dt)
     } finally {
       actualizandoControles = false
     }

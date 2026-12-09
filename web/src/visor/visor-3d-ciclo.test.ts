@@ -149,6 +149,7 @@ interface EscenaProduccion {
 function escenaProduccion(
   giro: boolean,
   animar: (dt: number) => boolean = () => false,
+  limiteFps?: number,
 ): EscenaProduccion {
   const camara = new THREE.PerspectiveCamera(38, 1, 0.1, 1000)
   camara.position.set(12, 9, 12)
@@ -174,10 +175,10 @@ function escenaProduccion(
     if (actualizandoControles) return
     dibujar()
   })
-  const actualizarControles = () => {
+  const actualizarControles = (dt: number) => {
     actualizandoControles = true
     try {
-      return controles.update()
+      return controles.update(dt)
     } finally {
       actualizandoControles = false
     }
@@ -195,6 +196,7 @@ function escenaProduccion(
     actualizarControles,
     mantenerFuera,
     dibujar,
+    limiteFps,
   })
 
   return {
@@ -420,4 +422,107 @@ test('visibilidad: oculto pausa el ciclo real y visible lo reanuda', () => {
   expect(prueba.deltas()[prueba.deltas().length - 1]).toBeCloseTo(1 / 60, 3)
 
   baja()
+})
+
+/** Ángulo de la cámara alrededor del objetivo (eje Y), como `OrbitControls`. */
+function azimut(camara: THREE.PerspectiveCamera): number {
+  return Math.atan2(camara.position.x, camara.position.z)
+}
+
+/** Corre `cuadros` a 60 Hz de RAF y devuelve el ángulo recorrido (sin signo). */
+function girar(prueba: EscenaProduccion, cuadros: number): number {
+  const antes = azimut(prueba.camara)
+  prueba.avanzar(cuadros)
+  return Math.abs(azimut(prueba.camara) - antes)
+}
+
+test('el giro automático recorre el mismo ángulo a 30 y 60 FPS (reduced motion)', () => {
+  // Perfil bajo: tope de 30 FPS y animaciones apagadas. El perfil alto no
+  // limita. Sin delta en `update()`, 30 FPS giraría la mitad.
+  const baja = escenaProduccion(true, () => false, 30)
+  const alta = escenaProduccion(true, () => false, 60)
+
+  // 360 cuadros de RAF = 6 s de reloj en ambas escenas.
+  const anguloBaja = girar(baja, 360)
+  const anguloAlta = girar(alta, 360)
+
+  expect(baja.dibujos()).toBeGreaterThan(0)
+  expect(anguloAlta).toBeGreaterThan(0.4)
+  expect(Math.abs(anguloBaja - anguloAlta)).toBeLessThan(0.02)
+})
+
+test('a 30 y 60 FPS la velocidad angular coincide en régimen estable', () => {
+  const baja = escenaProduccion(true, () => false, 30)
+  const alta = escenaProduccion(true, () => false, 60)
+
+  // Deja que la amortiguación de la órbita llegue a su punto fijo y mide una
+  // ventana posterior: la suma de deltas debe dar el mismo ángulo.
+  girar(baja, 240)
+  girar(alta, 240)
+  const ventanaBaja = girar(baja, 120)
+  const ventanaAlta = girar(alta, 120)
+
+  expect(ventanaAlta).toBeGreaterThan(0.15)
+  expect(Math.abs(ventanaBaja - ventanaAlta)).toBeLessThan(1e-3)
+})
+
+test('pausa y reanudación descartan el tiempo oculto y conservan el ángulo', () => {
+  const pausada = escenaProduccion(true, () => false, 30)
+  const control = escenaProduccion(true, () => false, 30)
+
+  pausada.avanzar(120)
+  control.avanzar(120)
+  const antes = azimut(pausada.camara)
+  expect(azimut(control.camara)).toBeCloseTo(antes, 6)
+
+  pausada.ciclo.pausar()
+  pausada.reloj.avanzar(5000)
+  expect(pausada.reloj.hayCuadroPendiente()).toBe(false)
+  expect(azimut(pausada.camara)).toBe(antes)
+
+  pausada.ciclo.reanudar()
+  // Al reanudar no se aplica el tiempo oculto: el primer cuadro procesado
+  // lleva solo el intervalo acumulado, no 5 s.
+  pausada.avanzar(2)
+  const delta = pausada.deltas()[pausada.deltas().length - 1]
+  expect(delta).toBeCloseTo(1 / 30, 3)
+  expect(azimut(pausada.camara)).toBeLessThan(antes)
+
+  // Mismo número de cuadros procesados que la escena que nunca se pausó.
+  control.avanzar(2)
+  expect(azimut(pausada.camara)).toBeCloseTo(azimut(control.camara), 6)
+
+  pausada.avanzar(60)
+  control.avanzar(60)
+  expect(azimut(pausada.camara)).toBeCloseTo(azimut(control.camara), 6)
+})
+
+test('desmontar cancela el ciclo y congela el giro aunque pase el reloj', () => {
+  const prueba = escenaProduccion(true, () => false, 30)
+  prueba.avanzar(20)
+  const antes = azimut(prueba.camara)
+
+  prueba.ciclo.cancelar()
+  prueba.reloj.avanzar(5000)
+
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(false)
+  expect(azimut(prueba.camara)).toBe(antes)
+})
+
+test('un salto de reloj también se acota a 0.1 s en la órbita', () => {
+  // Tras un cuadro largo, el giro recibe el mismo delta acotado que el montaje:
+  // 1 s y 0.1 s producen el mismo avance, sin saltos de cámara.
+  const largo = escenaProduccion(true, () => false, 30)
+  const justo = escenaProduccion(true, () => false, 30)
+  const inicialLargo = azimut(largo.camara)
+  const inicialJusto = azimut(justo.camara)
+
+  largo.avanzar(1, 1000)
+  justo.avanzar(1, 100)
+
+  const viajeLargo = Math.abs(azimut(largo.camara) - inicialLargo)
+  const viajeJusto = Math.abs(azimut(justo.camara) - inicialJusto)
+  expect(viajeLargo).toBeGreaterThan(0)
+  expect(viajeLargo).toBeLessThan(0.002)
+  expect(viajeLargo).toBeCloseTo(viajeJusto, 9)
 })
