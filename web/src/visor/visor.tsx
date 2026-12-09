@@ -11,12 +11,23 @@
  */
 import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
+  type CompatibilityReport,
+  type Severity,
+  etiquetaSeveridad,
+} from '../lib/compatibilidad'
+import {
   MAX_MODULOS_RAM,
   resolverVisor,
   type AvisoVisor,
   type PiezaConfiguracion,
   type PiezaEnVisor,
 } from './configuracion'
+import {
+  aplicarCompatibilidad,
+  excesoGpuMm,
+  explicacionesPieza,
+  textoExcesoGpu,
+} from './compatibilidad-visor'
 import { puedeMostrar3d } from './soporte'
 
 const Visor3D = lazy(() => import('./visor-3d'))
@@ -24,6 +35,8 @@ const Visor3D = lazy(() => import('./visor-3d'))
 interface VisorProps {
   /** Piezas de la configuración en curso; cada una aporta su `model_key`. */
   piezas: readonly PiezaConfiguracion[]
+  /** Informe del validador; el visor solo lo muestra, nunca lo calcula. */
+  informe?: CompatibilityReport | null
 }
 
 /** Vista que corresponde mostrar según el soporte y el inicio del visor. */
@@ -40,7 +53,7 @@ export function elegirVista(soporte: boolean | null, falloWebgl: boolean): Vista
   return '3d'
 }
 
-export function Visor({ piezas }: VisorProps) {
+export function Visor({ piezas, informe = null }: VisorProps) {
   const [soporte, setSoporte] = useState<boolean | null>(null)
   // Fallo real del renderizador: WebGL no puede mostrarse y no hay reintento.
   const [falloWebgl, setFalloWebgl] = useState(false)
@@ -55,11 +68,13 @@ export function Visor({ piezas }: VisorProps) {
   const alFallarPieza = useCallback(() => setFalloPieza(true), [])
   const alRecuperarPieza = useCallback(() => setFalloPieza(false), [])
   const resolucion = resolverVisor(piezas)
+  const compatibles = aplicarCompatibilidad(resolucion.piezas, informe)
 
   return (
     <ContenidoVisor
-      piezas={resolucion.piezas}
+      piezas={compatibles}
       avisos={resolucion.avisos}
+      informe={informe}
       soporte={soporte}
       falloWebgl={falloWebgl}
       falloPieza={falloPieza}
@@ -74,6 +89,8 @@ interface ContenidoVisorProps {
   piezas: readonly PiezaEnVisor[]
   /** Avisos de representación de la RAM; no declaran compatibilidad. */
   avisos?: readonly AvisoVisor[]
+  /** Informe del validador que se muestra al tocar una pieza. */
+  informe?: CompatibilityReport | null
   soporte: boolean | null
   /** Fallo fatal del navegador: se muestra «Visor 3D no disponible». */
   falloWebgl: boolean
@@ -88,6 +105,7 @@ interface ContenidoVisorProps {
 export function ContenidoVisor({
   piezas,
   avisos = [],
+  informe = null,
   soporte,
   falloWebgl,
   falloPieza,
@@ -96,6 +114,16 @@ export function ContenidoVisor({
   alRecuperarPieza,
 }: ContenidoVisorProps) {
   const vista = elegirVista(soporte, falloWebgl)
+  const [seleccion, setSeleccion] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (
+      seleccion !== null &&
+      !piezas.some((pieza) => pieza.componenteId === seleccion)
+    ) {
+      setSeleccion(null)
+    }
+  }, [piezas, seleccion])
 
   if (vista === 'preparando') {
     return (
@@ -109,9 +137,16 @@ export function ContenidoVisor({
     return <AvisoSinVisor />
   }
 
+  const excesoGpu = excesoGpuMm(informe)
+  const piezaSeleccionada =
+    seleccion === null
+      ? undefined
+      : piezas.find((pieza) => pieza.componenteId === seleccion)
+
   return (
     <div>
       <AvisosRam avisos={avisos} />
+      <AvisoExcesoGpu excesoMm={excesoGpu} />
       {falloPieza ? <AvisoPiezaNoCargada /> : null}
       <LimiteVisor fallback={<AvisoSinVisor />}>
         <Suspense
@@ -126,10 +161,89 @@ export function ContenidoVisor({
             alFallarWebgl={alFallarWebgl}
             alFallarPieza={alFallarPieza}
             alRecuperarPieza={alRecuperarPieza}
+            alSeleccionar={setSeleccion}
           />
         </Suspense>
       </LimiteVisor>
+      <DetalleCompatibilidad pieza={piezaSeleccionada} informe={informe} />
     </div>
+  )
+}
+
+const TEXTO_SEVERIDAD: Record<Severity, string> = {
+  error: 'text-error',
+  advertencia: 'text-warning',
+  no_verificable: 'text-unverified',
+  informacion: 'text-on-surface-variant',
+}
+
+/** Aviso del exceso de GPU calculado por el validador. */
+export function AvisoExcesoGpu({ excesoMm }: { excesoMm: number | null }) {
+  const texto = textoExcesoGpu(excesoMm)
+  return texto === null ? null : (
+    <p
+      role="status"
+      className="mb-gutter-sm rounded-xl border border-error bg-surface-container-low p-gutter-md text-body-sm text-error"
+    >
+      {texto}
+    </p>
+  )
+}
+
+/**
+ * Explicación del validador para la pieza tocada.
+ *
+ * Solo muestra resultados de la API. Sin resultados no afirma compatibilidad:
+ * dice que el validador no reporta observaciones para esa pieza.
+ */
+export function DetalleCompatibilidad({
+  pieza,
+  informe,
+}: {
+  pieza?: PiezaEnVisor
+  informe?: CompatibilityReport | null
+}) {
+  if (pieza === undefined) {
+    return (
+      <p className="mt-gutter-sm text-body-sm text-on-surface-variant">
+        Toca una pieza del visor para ver la explicación del validador.
+      </p>
+    )
+  }
+
+  const titulo = pieza.nombre ?? 'Pieza seleccionada'
+  const resultados = explicacionesPieza(informe, pieza.componenteId)
+  const exceso =
+    pieza.categoria === 'gpu' ? textoExcesoGpu(excesoGpuMm(informe)) : null
+
+  return (
+    <section
+      aria-live="polite"
+      className="mt-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md"
+    >
+      <h3 className="text-title-sm text-on-surface">{titulo}</h3>
+      {exceso !== null ? <p className="mt-gutter-xs text-body-sm text-error">{exceso}</p> : null}
+      {informe === null || informe === undefined ? (
+        <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
+          Todavía no hay informe de compatibilidad. El visor no calcula compatibilidad.
+        </p>
+      ) : resultados.length === 0 ? (
+        <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
+          El validador no reporta observaciones para esta pieza.
+        </p>
+      ) : (
+        <ul className="mt-gutter-xs space-y-gutter-xs">
+          {resultados.map((resultado, indice) => (
+            <li key={`${resultado.rule}-${resultado.code}-${indice}`}>
+              <p className={`text-label-sm ${TEXTO_SEVERIDAD[resultado.severity]}`}>
+                {etiquetaSeveridad(resultado.severity)}
+              </p>
+              <p className="text-body-sm text-on-surface">{resultado.message}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

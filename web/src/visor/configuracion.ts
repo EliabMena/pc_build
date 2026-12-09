@@ -7,6 +7,7 @@
  * reglas de compatibilidad. El visor solo aplica estas colocaciones.
  */
 import type { Categoria } from '../lib/categories'
+import type { MedidasPieza } from './dimensiones'
 import { resolverClave, type ClaveModelo } from './registro'
 
 /** Pieza mínima que necesita el visor, tomada de la configuración en curso. */
@@ -17,11 +18,15 @@ export interface PiezaConfiguracion {
   /** Para memoria son kits; para almacenamiento, unidades. */
   quantity: number
   model_key?: string | null
+  /** Nombre comercial, solo para el detalle al tocar una pieza. */
+  nombre?: string
   /**
    * Módulos totales de RAM que publica la API (kits por módulos del kit).
    * `null` o ausente significa que la fuente no declara el dato.
    */
   modules?: number | null
+  /** Medidas reales del catálogo que escalan el modelo (spec 4.5). */
+  medidas?: MedidasPieza
 }
 
 /** Anclaje del paquete de modelos donde se monta una pieza. */
@@ -40,6 +45,16 @@ export interface PiezaEnVisor {
   clave: ClaveModelo
   categoria: Categoria
   anclaje: Anclaje
+  /** Identificador de catálogo; permite cruzar el informe del validador. */
+  componenteId?: number
+  /** Nombre comercial para el detalle de compatibilidad. */
+  nombre?: string
+  /** Medidas reales del catálogo que escalan el modelo (spec 4.5). */
+  dimensiones?: MedidasPieza
+  /** La API marcó un error de compatibilidad para esta pieza. */
+  resaltado?: boolean
+  /** Exceso de longitud de la GPU sobre el gabinete, en mm (API). */
+  excesoGpuMm?: number | null
 }
 
 /**
@@ -147,6 +162,9 @@ export function piezasEnVisor(
       clave: resolverClave(gabinete.model_key, 'case'),
       categoria: 'case',
       anclaje: { tipo: 'gabinete' },
+      componenteId: gabinete.id,
+      nombre: gabinete.nombre,
+      dimensiones: gabinete.medidas,
     })
   }
 
@@ -162,6 +180,9 @@ export function piezasEnVisor(
           clave,
           categoria: 'memory',
           anclaje: { tipo: 'ram', ranura: RANURAS_RAM[modulosRam] },
+          componenteId: pieza.id,
+          nombre: pieza.nombre,
+          dimensiones: pieza.medidas,
         })
         modulosRam += 1
       }
@@ -176,6 +197,9 @@ export function piezasEnVisor(
             clave,
             categoria: 'storage',
             anclaje: { tipo: 'm2', indice: tarjetas },
+            componenteId: pieza.id,
+            nombre: pieza.nombre,
+            dimensiones: pieza.medidas,
           })
           tarjetas += 1
         } else {
@@ -183,6 +207,9 @@ export function piezasEnVisor(
             clave,
             categoria: 'storage',
             anclaje: { tipo: 'sata', indice: bahias },
+            componenteId: pieza.id,
+            nombre: pieza.nombre,
+            dimensiones: pieza.medidas,
           })
           bahias += 1
         }
@@ -207,6 +234,9 @@ export function piezasEnVisor(
               : pieza.category === 'gpu'
                 ? { tipo: 'gpu' }
                 : { tipo: 'fuente' },
+        componenteId: pieza.id,
+        nombre: pieza.nombre,
+        dimensiones: pieza.medidas,
       })
     }
   }
@@ -319,9 +349,27 @@ export function identificadorPieza(pieza: PiezaEnVisor): string {
   return `${pieza.categoria}/${pieza.clave}/${firmaAnclaje(pieza.anclaje)}`
 }
 
-/** Firma estable de una lista resuelta; cambia cuando cambia lo dibujado. */
+/**
+ * Firma estable de una lista resuelta; cambia cuando cambia lo dibujado.
+ *
+ * Además de la identidad incluye lo que altera la geometría o el resaltado
+ * (medidas reales, error de compatibilidad y exceso de GPU). Así un informe
+ * nuevo se aplica sobre la escena ya montada sin remontar las piezas.
+ */
 export function firmaPiezas(piezas: readonly PiezaEnVisor[]): string {
-  return piezas.map(identificadorPieza).join('|')
+  return piezas
+    .map((pieza) => {
+      const medidas = pieza.dimensiones
+      return [
+        identificadorPieza(pieza),
+        pieza.resaltado === true ? 'error' : 'ok',
+        pieza.excesoGpuMm ?? '',
+        medidas?.gpuLengthMm ?? '',
+        medidas?.motherboardFormFactor ?? '',
+        medidas?.radiatorMm ?? '',
+      ].join('~')
+    })
+    .join('|')
 }
 
 /**

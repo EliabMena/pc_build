@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import { colocarEnAnclaje, puntoDeModeloEnEspacio } from './anclajes'
 import type { ModeloCargado } from './carga'
 import { identificadorPieza, nombreAnclaRam } from './configuracion'
+import { aplicarDimensiones } from './dimensiones'
 
 /**
  * Anclajes de respaldo, en coordenadas del gabinete. Se usan solo si falta la
@@ -155,6 +156,17 @@ export function montarPiezas(
 ): ResultadoMontaje {
   const admitidas = new Set<string>()
   const rechazadas = new Set<string>()
+  // Medidas reales del catálogo (spec 4.5): escalan el modelo antes de leer
+  // anclajes y superficies. Se aplican siempre de forma absoluta, así repetir
+  // el montaje no acumula escalas.
+  for (const cargado of cargados) {
+    aplicarDimensiones(cargado.modelo, cargado.pieza.categoria, cargado.pieza.dimensiones)
+    if (typeof cargado.pieza.componenteId === 'number') {
+      cargado.modelo.userData.visor_componente_id = cargado.pieza.componenteId
+    } else {
+      delete cargado.modelo.userData.visor_componente_id
+    }
+  }
   const gabinete = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'gabinete')
   const placa = cargados.find((cargado) => cargado.pieza.anclaje.tipo === 'placa')
   if (gabinete !== undefined) {
@@ -249,6 +261,12 @@ export function montarPiezas(
           const base = ANCLAJES_POR_DEFECTO.gpu
           modelo.position.set(base[0], base[1], base[2] - 0.55)
         }
+        // El exceso lo calcula el validador (holgura negativa). El visor solo
+        // desplaza la GPU hacia el frente (+X) para que se vea sobresalir.
+        const exceso = cargado.pieza.excesoGpuMm
+        if (typeof exceso === 'number' && Number.isFinite(exceso) && exceso > 0) {
+          modelo.position.x += exceso / 10
+        }
         break
       }
       case 'ram': {
@@ -301,6 +319,12 @@ export function montarPiezas(
     admitidas.add(identificadorPieza(cargado.pieza))
   }
 
+  for (const cargado of cargados) {
+    if (admitidas.has(identificadorPieza(cargado.pieza))) {
+      marcarResaltado(cargado.modelo, cargado.pieza.resaltado === true)
+    }
+  }
+
   return {
     bahias: {
       total: bahiasCargadas.length,
@@ -314,6 +338,63 @@ export function montarPiezas(
     },
     admitidas,
     rechazadas,
+  }
+}
+
+/**
+ * Añade o retira el contorno rojo de una pieza con error de compatibilidad.
+ *
+ * El contorno se construye en coordenadas locales del modelo, así sigue su
+ * escala y su pose. Se elimina antes de medir para no acumular ni medir el
+ * propio aviso. No decide compatibilidad: solo dibuja lo que el informe marcó.
+ */
+export function marcarResaltado(modelo: THREE.Object3D, resaltado: boolean): void {
+  const NOMBRE = 'resaltado_incompatible'
+  const anterior = modelo.getObjectByName(NOMBRE)
+  if (anterior !== undefined) {
+    modelo.remove(anterior)
+    liberarResaltado(anterior)
+  }
+  if (!resaltado) return
+
+  const caja = cajaLocal(modelo)
+  const tamano = caja.getSize(new THREE.Vector3())
+  const centro = caja.getCenter(new THREE.Vector3())
+  if (
+    !Number.isFinite(tamano.x) ||
+    !Number.isFinite(tamano.y) ||
+    !Number.isFinite(tamano.z) ||
+    tamano.x <= 0 ||
+    tamano.y <= 0 ||
+    tamano.z <= 0
+  ) {
+    return
+  }
+  const geometria = new THREE.BoxGeometry(tamano.x * 1.015, tamano.y * 1.015, tamano.z * 1.015)
+  const bordes = new THREE.EdgesGeometry(geometria)
+  geometria.dispose()
+  const material = new THREE.LineBasicMaterial({
+    color: 0xff453a,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.95,
+  })
+  const lineas = new THREE.LineSegments(bordes, material)
+  lineas.name = NOMBRE
+  lineas.position.copy(centro)
+  lineas.renderOrder = 10
+  modelo.add(lineas)
+}
+
+/** Libera la geometría y el material del contorno. */
+export function liberarResaltado(objeto: THREE.Object3D): void {
+  const malla = objeto as THREE.LineSegments
+  malla.geometry?.dispose()
+  const material = malla.material
+  if (Array.isArray(material)) {
+    for (const uno of material) uno.dispose()
+  } else {
+    material?.dispose()
   }
 }
 
