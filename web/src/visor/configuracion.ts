@@ -308,11 +308,20 @@ export function piezasConModulos(
   }))
 }
 
+/**
+ * Identidad estable de una pieza dibujada.
+ *
+ * El anclaje forma parte de la identidad: dos módulos del mismo modelo en
+ * ranuras distintas son piezas distintas para el montaje animado, y un módulo
+ * que cambia de ranura no se confunde con el anterior.
+ */
+export function identificadorPieza(pieza: PiezaEnVisor): string {
+  return `${pieza.categoria}/${pieza.clave}/${firmaAnclaje(pieza.anclaje)}`
+}
+
 /** Firma estable de una lista resuelta; cambia cuando cambia lo dibujado. */
 export function firmaPiezas(piezas: readonly PiezaEnVisor[]): string {
-  return piezas
-    .map((pieza) => `${pieza.categoria}/${pieza.clave}/${firmaAnclaje(pieza.anclaje)}`)
-    .join('|')
+  return piezas.map(identificadorPieza).join('|')
 }
 
 /**

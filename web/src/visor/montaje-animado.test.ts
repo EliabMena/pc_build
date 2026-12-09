@@ -1,0 +1,322 @@
+/**
+ * Regresión del montaje animado (spec 4.4).
+ *
+ * Usa grupos de three.js y modelos falsos, sin WebGL ni DOM: comprueba las
+ * transiciones, la conciliación de altas y bajas rápidas, los cables ocultos
+ * durante la animación y los seguros que se abren con el CPU y la RAM.
+ */
+import { describe, expect, test } from 'bun:test'
+import * as THREE from 'three'
+import type { Categoria } from '../lib/categories'
+import type { ModeloCargado } from './carga'
+import type { Anclaje, PiezaEnVisor } from './configuracion'
+import { identificadorPieza } from './configuracion'
+import {
+  DURACION_ENTRADA,
+  DURACION_SALIDA,
+  crearMontajeAnimado,
+  desplazamientoDeMontaje,
+  type MontajeAnimado,
+} from './montaje-animado'
+import type { ClaveModelo } from './registro'
+
+function pieza(
+  categoria: Categoria,
+  anclaje: Anclaje,
+  clave: ClaveModelo = 'cpu_amd',
+): PiezaEnVisor {
+  return { categoria, clave, anclaje }
+}
+
+/** Modelo falso con una caja real para que el montaje pueda medirlo. */
+function cargado(piezaEnVisor: PiezaEnVisor, nombre: string): ModeloCargado {
+  const modelo = new THREE.Group()
+  modelo.name = nombre
+  modelo.add(new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshBasicMaterial()))
+  return { pieza: piezaEnVisor, modelo }
+}
+
+interface CablesFalsos {
+  construir: (cargados: readonly ModeloCargado[]) => THREE.Object3D | null
+  /** Identidades de las piezas con las que se construyó cada grupo. */
+  construidos: string[][]
+}
+
+/** Cables falsos: un grupo con marca para observar visibilidad y contenido. */
+function cablesFalsos(): CablesFalsos {
+  const construidos: string[][] = []
+  const construir = (cargados: readonly ModeloCargado[]): THREE.Object3D | null => {
+    if (cargados.length === 0) {
+      return null
+    }
+    construidos.push(cargados.map((entrada) => identificadorPieza(entrada.pieza)))
+    const grupo = new THREE.Group()
+    grupo.name = 'cables_falsos'
+    grupo.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()))
+    return grupo
+  }
+  return { construir, construidos }
+}
+
+interface Banco {
+  grupo: THREE.Group
+  montaje: MontajeAnimado
+  liberados: THREE.Object3D[]
+  cables: CablesFalsos
+}
+
+function banco(opciones: { animaciones?: boolean } = {}): Banco {
+  const grupo = new THREE.Group()
+  const liberados: THREE.Object3D[] = []
+  const cables = cablesFalsos()
+  const montaje = crearMontajeAnimado({
+    grupo,
+    liberar: (objeto) => liberados.push(objeto),
+    construirCables: cables.construir,
+    animaciones: opciones.animaciones,
+  })
+  return { grupo, montaje, liberados, cables }
+}
+
+function cablesDe(grupo: THREE.Group): THREE.Object3D | undefined {
+  return grupo.getObjectByName('cables_falsos')
+}
+
+/** Avanza hasta que no quede ninguna transición. */
+function asentar(montaje: MontajeAnimado): void {
+  for (let paso = 0; paso < 20; paso += 1) {
+    if (!montaje.actualizar(0.1)) {
+      return
+    }
+  }
+  throw new Error('el montaje no terminó sus animaciones')
+}
+
+const CPU = pieza('cpu', { tipo: 'cpu' }, 'cpu_amd')
+const RAM = pieza('memory', { tipo: 'ram', ranura: 1 }, 'ram_rgb')
+const GPU = pieza('gpu', { tipo: 'gpu' }, 'gpu_nvidia')
+const FUENTE = pieza('psu', { tipo: 'fuente' }, 'psu_generic')
+const PLACA = pieza('motherboard', { tipo: 'placa' }, 'mobo_asus')
+
+describe('trayectorias del montaje (4.4)', () => {
+  test('cada tipo entra desde su lado y la salida usa la misma trayectoria', () => {
+    expect(desplazamientoDeMontaje(CPU).toArray()).toEqual([0, 0, 7])
+    expect(desplazamientoDeMontaje(RAM).toArray()).toEqual([0, 0, 9])
+    expect(desplazamientoDeMontaje(GPU).toArray()).toEqual([0, 0, 12])
+    expect(
+      desplazamientoDeMontaje(pieza('storage', { tipo: 'm2', indice: 0 }, 'ssd_m2_nvme')).toArray(),
+    ).toEqual([0, 0, 5])
+    expect(
+      desplazamientoDeMontaje(pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')).toArray(),
+    ).toEqual([0, 6, 0])
+    expect(desplazamientoDeMontaje(PLACA).lengthSq()).toBe(0)
+  })
+
+  test('una pieza entra desde fuera y termina exactamente en su anclaje', () => {
+    const { grupo, montaje } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+
+    expect(montaje.presentes().has(identificadorPieza(CPU))).toBe(true)
+    expect(cpu.modelo.position.z).toBeGreaterThan(7)
+
+    asentar(montaje)
+    expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
+    expect(cpu.modelo.position.x).toBeCloseTo(-1.5, 6)
+    expect(grupo.children).toContain(cpu.modelo)
+  })
+
+  test('al quitar una pieza sale con la animación inversa y recién después se libera', () => {
+    const { grupo, montaje, liberados } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+    asentar(montaje)
+    const destino = cpu.modelo.position.clone()
+
+    montaje.retirar([])
+    expect(montaje.presentes().size).toBe(0)
+    expect(grupo.children).toContain(cpu.modelo)
+    montaje.actualizar(DURACION_SALIDA / 2)
+    expect(cpu.modelo.position.z).toBeGreaterThan(destino.z + 1)
+    expect(liberados).not.toContain(cpu.modelo)
+
+    asentar(montaje)
+    expect(grupo.children).not.toContain(cpu.modelo)
+    expect(liberados).toContain(cpu.modelo)
+  })
+})
+
+describe('altas y bajas rápidas (4.4)', () => {
+  test('reagregar mientras sale no deja dos modelos de la misma pieza', () => {
+    const { grupo, montaje, liberados } = banco()
+    const primera = cargado(CPU, 'cpu')
+    montaje.agregar([primera])
+    montaje.actualizar(0.05)
+
+    montaje.retirar([])
+    const segunda = cargado(CPU, 'cpu')
+    montaje.agregar([segunda])
+    const cpuEnGrupo = () =>
+      grupo.children.filter((hijo) => hijo !== segunda.modelo && hijo.name === 'cpu')
+    expect(grupo.children).toContain(segunda.modelo)
+    expect(cpuEnGrupo().length).toBe(0)
+
+    // Varias vueltas sin dejar asentar: siempre queda un solo modelo.
+    for (let vuelta = 0; vuelta < 4; vuelta += 1) {
+      montaje.retirar([])
+      montaje.actualizar(0.02)
+      const siguiente = cargado(CPU, `cpu_${vuelta}`)
+      montaje.agregar([siguiente])
+      expect(montaje.presentes().size).toBe(1)
+      asentar(montaje)
+      expect(grupo.children.filter((hijo) => hijo.name.startsWith('cpu')).length).toBe(1)
+    }
+
+    const enEscena = grupo.children.find((hijo) => hijo.name.startsWith('cpu'))
+    expect(enEscena).toBeDefined()
+    expect(liberados).not.toContain(enEscena)
+  })
+
+  test('los cables no quedan flotando: se ocultan al moverse y se rehacen al asentar', () => {
+    const { grupo, montaje, cables } = banco()
+    const gpu = cargado(GPU, 'gpu')
+    const fuente = cargado(FUENTE, 'fuente')
+    montaje.agregar([gpu, fuente])
+
+    const cablesDurante = cablesDe(grupo)
+    expect(cablesDurante).toBeDefined()
+    expect(cablesDurante?.visible).toBe(false)
+    expect(cablesDurante?.parent).toBe(grupo)
+
+    asentar(montaje)
+    expect(cablesDe(grupo)?.visible).toBe(true)
+
+    montaje.retirar([FUENTE])
+    expect(cablesDe(grupo)?.visible).toBe(false)
+    asentar(montaje)
+    const despues = cablesDe(grupo)
+    expect(despues?.visible).toBe(true)
+    expect(cables.construidos.at(-1)).toEqual([identificadorPieza(FUENTE)])
+
+    // Sin piezas cableables no queda ningún grupo de cables.
+    montaje.retirar([])
+    asentar(montaje)
+    expect(cablesDe(grupo)).toBeUndefined()
+  })
+
+  test('alternar la GPU varias veces deja un único grupo de cables con el estado final', () => {
+    const { grupo, montaje, cables } = banco()
+    const fuente = cargado(FUENTE, 'fuente')
+    montaje.agregar([fuente])
+    asentar(montaje)
+
+    let gpu = cargado(GPU, 'gpu')
+    montaje.agregar([gpu])
+    montaje.actualizar(0.03)
+    montaje.retirar([FUENTE])
+    montaje.actualizar(0.02)
+    gpu = cargado(GPU, 'gpu_2')
+    montaje.agregar([gpu])
+    asentar(montaje)
+
+    const grupos = grupo.children.filter((hijo) => hijo.name === 'cables_falsos')
+    expect(grupos.length).toBe(1)
+    expect(cables.construidos.at(-1)).toEqual([
+      identificadorPieza(FUENTE),
+      identificadorPieza(GPU),
+    ])
+  })
+})
+
+describe('accesibilidad y mecanismos (4.4)', () => {
+  test('quitar el CPU reajusta el cooler que sigue montado', () => {
+    const { montaje } = banco()
+    const placa = cargado(PLACA, 'placa')
+    const cpu = cargado(CPU, 'cpu')
+    const cooler = cargado(
+      pieza('cooler', { tipo: 'cpu' }, 'cooler_air'),
+      'cooler',
+    )
+    montaje.agregar([placa, cpu, cooler])
+    asentar(montaje)
+    const alturaConCpu = cooler.modelo.position.z
+
+    montaje.retirar([placa.pieza, cooler.pieza])
+    expect(montaje.presentes().size).toBe(2)
+    asentar(montaje)
+    expect(cooler.modelo.position.z).toBeLessThan(alturaConCpu - 1)
+  })
+
+  test('desactivar animaciones coloca y retira en el acto', () => {
+    const { grupo, montaje, liberados } = banco({ animaciones: false })
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+    expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
+    expect(cablesDe(grupo)?.visible).toBe(true)
+
+    montaje.retirar([])
+    expect(grupo.children).not.toContain(cpu.modelo)
+    expect(liberados).toContain(cpu.modelo)
+  })
+
+  test('desactivar a mitad de una entrada la asienta sin dejar piezas a medias', () => {
+    const { grupo, montaje } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+    montaje.actualizar(DURACION_ENTRADA / 3)
+    expect(cpu.modelo.position.z).toBeGreaterThan(0.43)
+
+    montaje.configurarAnimaciones(false)
+    expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
+    expect(cablesDe(grupo)?.visible).toBe(true)
+    expect(montaje.actualizar(0.1)).toBe(false)
+  })
+
+  test('la palanca del socket y los seguros de RAM se abren y vuelven a cerrar', () => {
+    const { montaje } = banco()
+    const placa = cargado(PLACA, 'placa')
+    const palanca = new THREE.Group()
+    palanca.name = 'socket_lever'
+    const tapa = new THREE.Group()
+    tapa.name = 'socket_load_plate'
+    const seguro = new THREE.Group()
+    seguro.name = 'ram_latch_0'
+    const seguroB = new THREE.Group()
+    seguroB.name = 'ram_latch_b0'
+    placa.modelo.add(palanca, tapa, seguro, seguroB)
+    montaje.agregar([placa])
+    asentar(montaje)
+
+    montaje.agregar([cargado(CPU, 'cpu')])
+    montaje.actualizar(0.08)
+    expect(palanca.rotation.x).toBeLessThan(0)
+    expect(tapa.rotation.x).toBeLessThan(0)
+    asentar(montaje)
+    expect(palanca.rotation.x).toBe(0)
+    expect(tapa.rotation.x).toBe(0)
+
+    montaje.agregar([cargado(RAM, 'ram')])
+    montaje.actualizar(0.08)
+    expect(seguro.rotation.x).toBeLessThan(0)
+    expect(seguroB.rotation.x).toBeGreaterThan(0)
+    asentar(montaje)
+    expect(seguro.rotation.x).toBe(0)
+    expect(seguroB.rotation.x).toBe(0)
+
+    // El CPU sale con la palanca abierta.
+    montaje.retirar([PLACA, RAM])
+    montaje.actualizar(0.08)
+    expect(palanca.rotation.x).toBeLessThan(0)
+    asentar(montaje)
+    expect(palanca.rotation.x).toBe(0)
+
+    // La RAM sale con sus seguros abiertos.
+    montaje.retirar([PLACA])
+    montaje.actualizar(0.08)
+    expect(seguro.rotation.x).toBeLessThan(0)
+    expect(seguroB.rotation.x).toBeGreaterThan(0)
+    asentar(montaje)
+    expect(seguro.rotation.x).toBe(0)
+    expect(seguroB.rotation.x).toBe(0)
+  })
+})
