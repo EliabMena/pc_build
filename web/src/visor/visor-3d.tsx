@@ -63,6 +63,7 @@ interface EscenaMontada {
   presentes: () => ReadonlySet<string>
   enEscena: () => ReadonlySet<string>
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
+  suscribirAsentado: (oyente: () => void) => () => void
   desmontar: () => void
 }
 
@@ -104,6 +105,7 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
         presentes: montada.presentes,
         enEscena: montada.enEscena,
         resumen: montada.resumen,
+        suscribirAsentado: montada.suscribirAsentado,
       },
       cargar: cargarModelo,
       liberar,
@@ -460,6 +462,7 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
     presentes: () => montaje.presentes(),
     enEscena: () => montaje.enEscena(),
     resumen: (objetivo) => montaje.resumen(objetivo),
+    suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
       window.cancelAnimationFrame(animacion)
       observador?.disconnect()

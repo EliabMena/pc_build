@@ -106,6 +106,12 @@ export interface MontajeAnimado {
   configurarAnimaciones: (activas: boolean) => void
   /** Conteo de unidades dibujadas respecto de la configuración objetivo. */
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
+  /**
+   * Registra un oyente para cada asentamiento (sin transiciones) y devuelve la
+   * baja. El visor lo usa para republicar el resumen cuando una salida libera
+   * sitio y admite una pieza retenida.
+   */
+  suscribirAsentado: (oyente: () => void) => () => void
   /** Libera todas las piezas y cables montados. */
   desmontar: () => void
 }
@@ -167,6 +173,15 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   let objetivoFijado = false
   /** Una salida terminó y liberó sitio: hay que reconciliar el objetivo. */
   let reconciliarAlAsentar = false
+  /** Oyentes que el visor registra para republicar su resumen al asentarse. */
+  const oyentesAsentado = new Set<() => void>()
+
+  const avisarAsentado = () => {
+    opciones.alAsentar?.()
+    for (const oyente of [...oyentesAsentado]) {
+      oyente()
+    }
+  }
 
   const soltar = (objeto: THREE.Object3D) => {
     if (liberados.has(objeto)) {
@@ -534,7 +549,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     conciliar([])
     // Una salida sin animación se asienta en el acto: nadie más avisará.
     if (!hayAnimacion()) {
-      opciones.alAsentar?.()
+      avisarAsentado()
     }
   }
 
@@ -544,7 +559,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     }
     conciliar(cargados)
     if (!hayAnimacion()) {
-      opciones.alAsentar?.()
+      avisarAsentado()
     }
   }
 
@@ -592,7 +607,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     // pieza asentada y los cables visibles. Aquí se revisa además la caja real,
     // porque una salida cambia el tamaño de la escena.
     if (cambio && tramos.size === 0) {
-      opciones.alAsentar?.()
+      avisarAsentado()
     }
     return activo || cambio
   }
@@ -616,7 +631,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     // Desactivar las animaciones asienta todo en el acto: misma revisión de
     // caja que al terminar la última transición.
     if (tramos.size === 0) {
-      opciones.alAsentar?.()
+      avisarAsentado()
     }
   }
 
@@ -663,6 +678,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     reconciliarAlAsentar = false
     objetivoFijado = false
     objetivo = []
+    oyentesAsentado.clear()
   }
 
   return {
@@ -673,6 +689,12 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     actualizar,
     configurarAnimaciones,
     resumen,
+    suscribirAsentado: (oyente) => {
+      oyentesAsentado.add(oyente)
+      return () => {
+        oyentesAsentado.delete(oyente)
+      }
+    },
     desmontar,
   }
 }

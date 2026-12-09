@@ -18,6 +18,7 @@ import type { ClaveModelo } from './registro'
 import {
   crearSincronizacion,
   type AvisosSincronizacion,
+  type EscenaSincronizable,
   type Sincronizacion,
 } from './sincronizacion'
 
@@ -373,5 +374,143 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(enGrupo(b.grupo, chica)).toHaveLength(1)
     expect(enGrupo(b.grupo, grande)).toHaveLength(0)
     expect(b.unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
+  })
+
+  test('un fallo de un lote obsoleto no desactiva el visor y recupera las vigentes', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CASO])
+
+    // La CPU ya no está seleccionada cuando falla el lote que la pedía.
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+
+    expect(b.fallos()).toBe(0)
+    // El lote fallido también descartó el gabinete: se vuelve a pedir.
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+
+    expect(b.fallos()).toBe(0)
+    expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
+    expect(enGrupo(b.grupo, CASO)).toHaveLength(1)
+    // La respuesta vieja se libera una vez; el modelo montado es el nuevo.
+    expect(b.liberados.filter((objeto) => objeto.name === 'case_midtower')).toHaveLength(1)
+    expect(new Set(b.liberados).size).toBe(b.liberados.length)
+  })
+
+  test('un fallo de una pieza que sigue en el objetivo desactiva el visor una sola vez', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+
+    expect(b.fallos()).toBe(1)
+
+    // No reintenta la pieza fallida ni las demás del lote: evita bucles.
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+    expect(b.montaje.presentes().size).toBe(0)
+    expect(b.liberados.filter((objeto) => objeto.name === 'case_midtower')).toHaveLength(1)
+  })
+
+  test('quitar la pieza que falló recupera las cargas que quedaron pendientes', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+    expect(b.fallos()).toBe(1)
+
+    b.sincronizar([CASO])
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
+    expect(b.montaje.presentes().has(ID_CPU)).toBe(false)
+    expect(b.fallos()).toBe(1)
+  })
+
+  test('un cambio rápido de objetivo vuelve vigente el fallo de la pieza readmitida', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CASO])
+    b.sincronizar([CASO, CPU])
+
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+
+    expect(b.fallos()).toBe(1)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(1)
+  })
+
+  test('la recuperación no entra en bucle si la pieza vigente también falla', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CASO])
+
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+    expect(b.fallos()).toBe(0)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+
+    b.cargador.rechazar('case_midtower')
+    await asentarCargas()
+    expect(b.fallos()).toBe(1)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+    expect(b.montaje.presentes().size).toBe(0)
+  })
+})
+
+describe('resumen al asentarse (4.4)', () => {
+  test('republica el conteo cuando la escena se asienta con una retenida admitida', () => {
+    const idCaso = identificadorPieza(CASO)
+    let asentado: () => void = () => {}
+    let conteo: ResultadoMontaje = {
+      bahias: { total: 1, colocadas: 0, sinColocar: 1 },
+      tarjetas: { total: 0, colocadas: 0, sinColocar: 0 },
+      admitidas: new Set(),
+      rechazadas: new Set([idCaso]),
+    }
+    const escena: EscenaSincronizable = {
+      retirar: () => {},
+      agregar: () => {},
+      configurarAnimaciones: () => {},
+      presentes: () => new Set(),
+      enEscena: () => new Set([idCaso]),
+      resumen: () => conteo,
+      suscribirAsentado: (oyente) => {
+        asentado = oyente
+        return () => {
+          asentado = () => {}
+        }
+      },
+    }
+    const sincronizacion = crearSincronizacion({
+      escena,
+      cargar: () => new Promise(() => {}),
+      liberar: () => {},
+    })
+    const unidades: (ResultadoMontaje | null)[] = []
+    sincronizacion.sincronizar([CASO], true, {
+      alFallar: () => {},
+      alUnidades: (valor) => unidades.push(valor),
+    })
+    expect(unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 0, sinColocar: 1 })
+
+    // La conciliación interna del montaje admite la retenida al asentarse y
+    // avisa; el visor debe publicar el resumen nuevo, no el del último lote.
+    conteo = {
+      bahias: { total: 1, colocadas: 1, sinColocar: 0 },
+      tarjetas: { total: 0, colocadas: 0, sinColocar: 0 },
+      admitidas: new Set([idCaso]),
+      rechazadas: new Set(),
+    }
+    asentado()
+    expect(unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
   })
 })

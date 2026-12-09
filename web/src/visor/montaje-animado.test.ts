@@ -583,6 +583,24 @@ describe('encuadre con carga diferida (4.4)', () => {
     expect(eventos).toEqual(['asentar'])
   })
 
+  test('los oyentes de asentado avisan y se pueden dar de baja', () => {
+    const { montaje } = bancoConCaja()
+    let avisos = 0
+    const baja = montaje.suscribirAsentado(() => {
+      avisos += 1
+    })
+
+    montaje.agregar([cargado(GABINETE, 'gabinete')])
+    asentar(montaje)
+    expect(avisos).toBeGreaterThan(0)
+
+    baja()
+    const antes = avisos
+    montaje.agregar([cargado(CPU, 'cpu')])
+    asentar(montaje)
+    expect(avisos).toBe(antes)
+  })
+
   test('desmontar libera una vez, deja la escena vacía y no vuelve a avisar', () => {
     const { grupo, montaje, eventos, liberados } = bancoConCaja()
     const gabinete = cargado(GABINETE, 'gabinete')

@@ -29,6 +29,12 @@ export interface EscenaSincronizable {
   presentes: () => ReadonlySet<string>
   enEscena: () => ReadonlySet<string>
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
+  /**
+   * Registra un oyente para cada asentamiento de la escena (sin transiciones)
+   * y devuelve la baja. Sirve para republicar el resumen cuando la conciliación
+   * interna admite una pieza retenida al terminar una salida.
+   */
+  suscribirAsentado: (oyente: () => void) => () => void
 }
 
 /** Avisos que el visor atiende al cambiar la escena. */
@@ -63,6 +69,7 @@ export interface OpcionesSincronizacion {
 
 /** Lote de cargas lanzado para un conjunto de piezas que faltaban. */
 interface Lote {
+  piezas: readonly PiezaEnVisor[]
   ids: Set<string>
   control: CargaModelos | null
 }
@@ -83,6 +90,40 @@ export function crearSincronizacion({
   let objetivoActual: readonly PiezaEnVisor[] = []
   let avisosActuales: AvisosSincronizacion | null = null
   let fallado = false
+  /** Identidades cuyo modelo falló y que siguen en el objetivo. */
+  const fallosVigentes = new Set<string>()
+
+  const idsObjetivo = (): Set<string> =>
+    new Set(objetivoActual.map(identificadorPieza))
+
+  /** Identidades que ya tienen una petición en curso. */
+  const idsEnCamino = (): Set<string> => {
+    const ids = new Set<string>()
+    for (const lote of lotes) {
+      for (const id of lote.ids) {
+        ids.add(id)
+      }
+    }
+    return ids
+  }
+
+  /**
+   * Depura los fallos que dejaron de estar vigentes: la pieza salió del
+   * objetivo o ya tiene modelo en escena. Actualiza `fallado` y devuelve `true`
+   * solo en la transición a fallo, para avisar una vez por error vigente.
+   */
+  const depurarFallos = (): boolean => {
+    const ids = idsObjetivo()
+    const enEscena = escena.enEscena()
+    for (const id of [...fallosVigentes]) {
+      if (!ids.has(id) || enEscena.has(id)) {
+        fallosVigentes.delete(id)
+      }
+    }
+    const antes = fallado
+    fallado = fallosVigentes.size > 0
+    return !antes && fallado
+  }
 
   /**
    * Publica el conteo solo cuando ya tiene modelo toda la configuración.
@@ -106,8 +147,37 @@ export function crearSincronizacion({
     }
   }
 
+  /**
+   * Relanza las piezas vigentes que un lote descartado dejó sin cargar.
+   *
+   * No repite identidades que ya tienen petición en curso ni las que fallaron
+   * y siguen en el objetivo. Así un cambio rápido de configuración no duplica
+   * cargas y un fallo vigente no se reintenta indefinidamente.
+   */
+  const recuperar = (piezas: readonly PiezaEnVisor[]) => {
+    const ids = idsObjetivo()
+    const enEscena = escena.enEscena()
+    const enCamino = idsEnCamino()
+    const faltan = piezas.filter((pieza) => {
+      const id = identificadorPieza(pieza)
+      return (
+        ids.has(id) &&
+        !enEscena.has(id) &&
+        !enCamino.has(id) &&
+        !fallosVigentes.has(id)
+      )
+    })
+    if (faltan.length > 0) {
+      iniciarLote(faltan)
+    }
+  }
+
   const iniciarLote = (piezas: readonly PiezaEnVisor[]): void => {
-    const lote: Lote = { ids: new Set(piezas.map(identificadorPieza)), control: null }
+    const lote: Lote = {
+      piezas,
+      ids: new Set(piezas.map(identificadorPieza)),
+      control: null,
+    }
     lotes.add(lote)
     lote.control = cargarModelos({
       piezas,
@@ -117,12 +187,12 @@ export function crearSincronizacion({
         lotes.delete(lote)
         // Si ya falló otra carga o el visor se desmontó, no tocar la escena:
         // estos modelos ya no tienen dueño y se liberan en el acto.
-        const idsObjetivo = new Set(objetivoActual.map(identificadorPieza))
+        const ids = idsObjetivo()
         const enEscena = escena.enEscena()
         const vigentes: ModeloCargado[] = []
         for (const cargado of cargados) {
           const id = identificadorPieza(cargado.pieza)
-          if (fallado || !idsObjetivo.has(id) || enEscena.has(id)) {
+          if (fallado || !ids.has(id) || enEscena.has(id)) {
             liberar(cargado.modelo)
             continue
           }
@@ -133,16 +203,34 @@ export function crearSincronizacion({
         }
         avisarUnidades()
       },
-      alFallar: () => {
+      alFallar: (fallidas) => {
         lotes.delete(lote)
-        if (fallado) {
+        if (avisosActuales === null) {
           return
         }
-        fallado = true
-        avisosActuales?.alFallar()
+        for (const pieza of fallidas) {
+          fallosVigentes.add(identificadorPieza(pieza))
+        }
+        if (depurarFallos()) {
+          avisosActuales.alFallar()
+        }
+        if (fallado) {
+          // El error sigue vigente: la escena no puede mostrarse y no se
+          // reintenta la misma pieza, para no entrar en un bucle de cargas.
+          return
+        }
+        // El lote quedó obsoleto antes de fallar. Las piezas que siguen en la
+        // configuración se vuelven a pedir: la petición fallida las descartó
+        // junto con la que ya no estaba seleccionada.
+        recuperar(lote.piezas)
+        avisarUnidades()
       },
     })
   }
+
+  // La conciliación interna del montaje puede admitir una pieza retenida al
+  // asentarse una salida. Hay que publicar el resumen nuevo, no el anterior.
+  const desuscribirAsentado = escena.suscribirAsentado(avisarUnidades)
 
   const sincronizar = (
     objetivo: readonly PiezaEnVisor[],
@@ -159,18 +247,17 @@ export function crearSincronizacion({
     escena.retirar(objetivo)
     escena.configurarAnimaciones(animaciones)
 
+    // El fallo de una pieza que ya salió del objetivo deja de ser vigente y el
+    // visor puede recuperarse; si la pieza vuelve, se pedirá de nuevo.
+    depurarFallos()
+
     const enEscena = escena.enEscena()
-    const enCamino = new Set<string>()
-    for (const lote of lotes) {
-      for (const id of lote.ids) {
-        enCamino.add(id)
-      }
-    }
+    const enCamino = idsEnCamino()
     const faltantes = objetivo.filter((pieza) => {
       const id = identificadorPieza(pieza)
-      return !enEscena.has(id) && !enCamino.has(id)
+      return !enEscena.has(id) && !enCamino.has(id) && !fallosVigentes.has(id)
     })
-    if (faltantes.length > 0) {
+    if (!fallado && faltantes.length > 0) {
       iniciarLote(faltantes)
     }
     avisarUnidades()
@@ -183,6 +270,9 @@ export function crearSincronizacion({
         lote.control?.cancelar()
       }
       lotes.clear()
+      fallosVigentes.clear()
+      fallado = false
+      desuscribirAsentado()
       avisosActuales = null
     },
   }

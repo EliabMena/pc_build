@@ -29,8 +29,12 @@ export interface CargaModelosEntrada {
   liberar: (objeto: Object3D) => void
   /** Recibe los modelos ya completos; no se llama si falla o se cancela. */
   montar: (cargados: readonly ModeloCargado[]) => void
-  /** La carga falló: el visor no puede mostrar la escena. */
-  alFallar: () => void
+  /**
+   * La carga falló: recibe las piezas cuyo modelo falló o no se pudieron
+   * montar. Se avisa una sola vez por carga, para que el llamador decida si el
+   * fallo sigue siendo vigente.
+   */
+  alFallar: (fallidas: readonly PiezaEnVisor[]) => void
 }
 
 /** Control de una carga en curso. */
@@ -96,7 +100,7 @@ export function cargarModelos({
       if (!fallo && !cancelada) {
         fallo = true
         soltarRetenidos()
-        alFallar()
+        alFallar([pieza])
       }
       return { estado: 'fallida' }
     }
@@ -123,7 +127,7 @@ export function cargarModelos({
       for (const cargado of cargados) {
         soltar(cargado.modelo)
       }
-      alFallar()
+      alFallar(cargados.map((cargado) => cargado.pieza))
     }
   })
 
