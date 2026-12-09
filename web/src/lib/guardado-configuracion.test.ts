@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { aplicarErrorSiRevisionActual, aplicarSiRevisionActual, previsualizarSiVigente, revisionesAlGuardar } from './guardado-configuracion'
+import { aplicarErrorSiRevisionActual, aplicarSiRevisionActual, previsualizarSiVigente, revisionesTrasEdicion, revisionesTrasGuardar } from './guardado-configuracion'
+import { modulosDeVistaPrevia, piezasConModulos, piezasEnVisor } from '../visor/configuracion'
 
 test('edición durante guardado descarta la respuesta anterior', async () => {
   let revisionActual = 1
@@ -66,24 +67,30 @@ test('cambio previo al debounce evita enviar preview obsoleto', async () => {
   expect(pedida).toBe(false)
 })
 
-test('guardar sube la revisión y pide revalidar la compatibilidad', () => {
-  expect(revisionesAlGuardar({ revision: 3, revalidaciones: 1 })).toEqual({
-    revision: 4,
-    revalidaciones: 2,
+test('guardar invalida los guardados en vuelo y conserva la vista previa vigente', () => {
+  expect(revisionesTrasGuardar({ guardado: 3, vistaPrevia: 5 })).toEqual({
+    guardado: 4,
+    vistaPrevia: 5,
+  })
+})
+
+test('editar invalida las respuestas de guardado y de vista previa', () => {
+  expect(revisionesTrasEdicion({ guardado: 3, vistaPrevia: 5 })).toEqual({
+    guardado: 4,
+    vistaPrevia: 6,
   })
 })
 
 test('guardar durante una validación en vuelo revalida y no deja el panel colgado', async () => {
-  let revision = 1
-  let revalidaciones = 0
+  let revisiones = { guardado: 1, vistaPrevia: 1 }
   let informe: string | null = null
   let cargando = true
   let completarActual: ((valor: string) => void) | null = null
 
   const lanzarValidacion = () =>
     previsualizarSiVigente<string>(
-      revision,
-      () => revision,
+      revisiones.guardado,
+      () => revisiones.guardado,
       () =>
         new Promise<string>((resolve) => {
           completarActual = resolve
@@ -101,9 +108,7 @@ test('guardar durante una validación en vuelo revalida y no deja el panel colga
   await new Promise((resolve) => setTimeout(resolve, 200))
   const responderVieja = completarActual!
 
-  const siguientes = revisionesAlGuardar({ revision, revalidaciones })
-  revision = siguientes.revision
-  revalidaciones = siguientes.revalidaciones
+  revisiones = revisionesTrasGuardar(revisiones)
   cargando = true
   const cancelarNueva = lanzarValidacion()
   await new Promise((resolve) => setTimeout(resolve, 200))
@@ -121,4 +126,76 @@ test('guardar durante una validación en vuelo revalida y no deja el panel colga
 
   cancelarVieja()
   cancelarNueva()
+})
+
+test('guardar mientras carga la vista previa conserva sus módulos de RAM', async () => {
+  const memoria = { id: 7, category: 'memory' as const, quantity: 1, model_key: 'ram_ddr5' }
+  let revisiones = revisionesTrasEdicion({ guardado: 0, vistaPrevia: 0 })
+  let modulos = new Map<string, number | null>()
+  let completar!: (valor: {
+    components: { category: 'memory'; component: { id: number }; modules: number }[]
+  }) => void
+
+  const cancelar = previsualizarSiVigente(
+    revisiones.vistaPrevia,
+    () => revisiones.vistaPrevia,
+    () =>
+      new Promise<{
+        components: { category: 'memory'; component: { id: number }; modules: number }[]
+      }>((resolve) => {
+        completar = resolve
+      }),
+    (resultado) => {
+      modulos = modulosDeVistaPrevia(resultado.components)
+    },
+    () => {},
+  )
+  await new Promise((resolve) => setTimeout(resolve, 200))
+
+  revisiones = revisionesTrasGuardar(revisiones)
+  completar({ components: [{ category: 'memory', component: { id: 7 }, modules: 2 }] })
+  await Promise.resolve()
+  await Promise.resolve()
+
+  const ram = piezasEnVisor(piezasConModulos([memoria], modulos)).filter(
+    (pieza) => pieza.categoria === 'memory',
+  )
+  cancelar()
+  expect(ram.length).toBe(2)
+})
+
+test('una edición posterior sí descarta la vista previa en vuelo', async () => {
+  const memoria = { id: 7, category: 'memory' as const, quantity: 1, model_key: 'ram_ddr5' }
+  let revisiones = revisionesTrasEdicion({ guardado: 0, vistaPrevia: 0 })
+  let modulos = new Map<string, number | null>()
+  let completar!: (valor: {
+    components: { category: 'memory'; component: { id: number }; modules: number }[]
+  }) => void
+
+  const cancelar = previsualizarSiVigente(
+    revisiones.vistaPrevia,
+    () => revisiones.vistaPrevia,
+    () =>
+      new Promise<{
+        components: { category: 'memory'; component: { id: number }; modules: number }[]
+      }>((resolve) => {
+        completar = resolve
+      }),
+    (resultado) => {
+      modulos = modulosDeVistaPrevia(resultado.components)
+    },
+    () => {},
+  )
+  await new Promise((resolve) => setTimeout(resolve, 200))
+
+  revisiones = revisionesTrasEdicion(revisiones)
+  completar({ components: [{ category: 'memory', component: { id: 7 }, modules: 2 }] })
+  await Promise.resolve()
+  await Promise.resolve()
+
+  const ram = piezasEnVisor(piezasConModulos([memoria], modulos)).filter(
+    (pieza) => pieza.categoria === 'memory',
+  )
+  cancelar()
+  expect(ram.length).toBe(0)
 })

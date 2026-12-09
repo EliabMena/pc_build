@@ -31,7 +31,9 @@ import {
   aplicarErrorSiRevisionActual,
   aplicarSiRevisionActual,
   previsualizarSiVigente,
-  revisionesAlGuardar,
+  revisionesTrasEdicion,
+  revisionesTrasGuardar,
+  type RevisionesBorrador,
 } from '../lib/guardado-configuracion'
 import {
   actualizarCantidad,
@@ -43,6 +45,10 @@ import {
 import { claseDisposicionArmador, claseResumenArmador } from '../lib/armador-layout'
 import { copiarEnlaceSiVigente } from '../lib/share'
 import { Visor } from '../visor/visor'
+import {
+  modulosDeVistaPrevia,
+  piezasConModulos,
+} from '../visor/configuracion'
 
 export const Route = createFileRoute('/armador')({
   component: Armador,
@@ -58,6 +64,7 @@ const TEXTO_RESALTADO: Record<Severity, string> = {
 function Armador() {
   const [piezas, setPiezas] = useState<PiezaElegida[]>([])
   const [resumenApi, setResumenApi] = useState<components['schemas']['ConfigurationSummary'] | null>(null)
+  const [componentesPreview, setComponentesPreview] = useState<components['schemas']['ConfigurationComponent'][]>([])
   const [informeApi, setInformeApi] = useState<CompatibilityReport | null>(null)
   const [listo, setListo] = useState(false)
   const [enlace, setEnlace] = useState<string | null>(null)
@@ -69,7 +76,7 @@ function Armador() {
   const [errorCompat, setErrorCompat] = useState(false)
   const [revalidaciones, setRevalidaciones] = useState(0)
   const [visorAbierto, setVisorAbierto] = useState(false)
-  const revisionBorrador = useRef(0)
+  const revisiones = useRef<RevisionesBorrador>({ guardado: 0, vistaPrevia: 0 })
   const guardar = useMutation({
     mutationFn: async (solicitud: { revision: number; piezas: PiezaElegida[] }) =>
       guardarConfiguracion({
@@ -80,7 +87,7 @@ function Armador() {
         })),
       }),
     onSuccess: (resultado, solicitud) => {
-      aplicarSiRevisionActual(solicitud.revision, revisionBorrador.current, resultado, (actual) => {
+      aplicarSiRevisionActual(solicitud.revision, revisiones.current.guardado, resultado, (actual) => {
         if (actual.ok) {
           setEnlace(`${window.location.origin}/configuracion/${actual.data.public_id}`)
           setResumenApi(actual.data.summary)
@@ -91,7 +98,7 @@ function Armador() {
       })
     },
     onError: (_error, solicitud) => {
-      aplicarErrorSiRevisionActual(solicitud.revision, revisionBorrador.current, () => {
+      aplicarErrorSiRevisionActual(solicitud.revision, revisiones.current.guardado, () => {
         setErrorGuardar(true)
       })
     },
@@ -102,10 +109,11 @@ function Armador() {
     setListo(true)
     const sincronizar = (evento: StorageEvent) => {
       if (evento.key === CLAVE_MI_CONFIGURACION) {
-        revisionBorrador.current += 1
+        revisiones.current = revisionesTrasEdicion(revisiones.current)
         setPiezas(leerPiezas(window.localStorage))
         setEnlace(null)
         setResumenApi(null)
+        setComponentesPreview([])
         setInformeApi(null)
         setEstadoCopia(null)
         setErrorGuardar(false)
@@ -118,8 +126,9 @@ function Armador() {
 
   useEffect(() => {
     if (!listo) return
-    const revision = revisionBorrador.current
+    const revision = revisiones.current.vistaPrevia
     setResumenApi(null)
+    setComponentesPreview([])
     setErrorPreview(false)
     if (piezas.length === 0) {
       setCargandoPreview(false)
@@ -128,12 +137,13 @@ function Armador() {
     setCargandoPreview(true)
     const cancelarPreview = previsualizarSiVigente(
       revision,
-      () => revisionBorrador.current,
+      () => revisiones.current.vistaPrevia,
       () => obtenerVistaPreviaConfiguracion({ data: lineasConfiguracion(piezas) }),
       (resultado) => {
         setCargandoPreview(false)
         if (resultado.ok) {
           setResumenApi(resultado.data.summary)
+          setComponentesPreview(resultado.data.components)
         } else {
           setErrorPreview(true)
         }
@@ -148,7 +158,7 @@ function Armador() {
 
   useEffect(() => {
     if (!listo) return
-    const revision = revisionBorrador.current
+    const revision = revisiones.current.guardado
     setInformeApi(null)
     setErrorCompat(false)
     if (piezas.length === 0) {
@@ -158,7 +168,7 @@ function Armador() {
     setCargandoCompat(true)
     const cancelarCompat = previsualizarSiVigente(
       revision,
-      () => revisionBorrador.current,
+      () => revisiones.current.guardado,
       () => verificarCompatibilidad({ data: lineasConfiguracion(piezas) }),
       (resultado) => {
         setCargandoCompat(false)
@@ -177,20 +187,35 @@ function Armador() {
   }, [piezas, listo, revalidaciones])
 
   function actualizar(accion: (almacen: Storage) => PiezaElegida[]) {
-    revisionBorrador.current += 1
+    revisiones.current = revisionesTrasEdicion(revisiones.current)
     setPiezas(accion(window.localStorage))
     setEnlace(null)
     setResumenApi(null)
+    setComponentesPreview([])
     setInformeApi(null)
     setEstadoCopia(null)
     setErrorGuardar(false)
     guardar.reset()
   }
 
+  function guardarBorrador() {
+    const siguientes = revisionesTrasGuardar(revisiones.current)
+    revisiones.current = siguientes
+    setRevalidaciones((cantidad) => cantidad + 1)
+    setEnlace(null)
+    setEstadoCopia(null)
+    setErrorGuardar(false)
+    guardar.mutate({
+      revision: siguientes.guardado,
+      piezas: piezas.map((pieza) => ({ ...pieza })),
+    })
+  }
+
   if (!listo) return <p role="status" className="text-body-md text-on-surface-variant">Cargando configuración…</p>
 
   const porCategoria = new Map(piezas.filter((pieza) => pieza.category !== 'storage').map((pieza) => [pieza.category, pieza]))
   const severidadPiezas = informeApi === null ? new Map<number, Severity>() : severidadPorPieza(informeApi.results)
+  const piezasVisor = piezasConModulos(piezas, modulosDeVistaPrevia(componentesPreview))
 
   return (
     <div>
@@ -255,8 +280,8 @@ function Armador() {
               <div>
                 <h2 id="visor" className="text-headline-md text-on-surface">Vista 3D</h2>
                 <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-                  La escena se carga solo en tu navegador cuando la abres. En esta entrega muestra el
-                  gabinete; la conexión con tu configuración llega en la siguiente.
+                  La escena se carga solo en tu navegador cuando la abres. Muestra las piezas de
+                  tu configuración actual; si quitas una, desaparece del visor.
                 </p>
               </div>
               <button
@@ -272,7 +297,7 @@ function Armador() {
             </div>
             <div id="visor-3d">
               {visorAbierto ? (
-                <Visor clave="case_midtower" categoria="case" />
+                <Visor piezas={piezasVisor} />
               ) : (
                 <EstadoVacio
                   titulo="Vista 3D cerrada"
@@ -292,9 +317,9 @@ function Armador() {
             columnas={1}
           />
           <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
-            <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={() => { const siguientes = revisionesAlGuardar({ revision: revisionBorrador.current, revalidaciones }); revisionBorrador.current = siguientes.revision; setRevalidaciones(siguientes.revalidaciones); setCargandoPreview(false); setEnlace(null); setEstadoCopia(null); setErrorGuardar(false); guardar.mutate({ revision: siguientes.revision, piezas: piezas.map((pieza) => ({ ...pieza })) }) }} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
+            <button type="button" disabled={piezas.length === 0 || guardar.isPending} onClick={guardarBorrador} className={claseBotonPrimario}>{guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}</button>
             {enlace ? <a href={enlace} className={claseBotonSecundario}>Abrir configuración compartida</a> : null}
-            {enlace ? <button type="button" className={claseBotonSecundario} onClick={() => { const revision = revisionBorrador.current; void copiarEnlaceSiVigente(enlace, (texto) => navigator.clipboard.writeText(texto), revision, () => revisionBorrador.current, (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error')) }}>Copiar enlace</button> : null}
+            {enlace ? <button type="button" className={claseBotonSecundario} onClick={() => { const revision = revisiones.current.guardado; void copiarEnlaceSiVigente(enlace, (texto) => navigator.clipboard.writeText(texto), revision, () => revisiones.current.guardado, (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error')) }}>Copiar enlace</button> : null}
             {estadoCopia === 'copiado' ? <p role="status" className="text-body-sm text-success">Enlace copiado.</p> : null}
             {estadoCopia === 'error' ? <p role="alert" className="text-body-sm text-error">No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.</p> : null}
             {errorGuardar ? <p role="alert" className="text-body-sm text-error">No se pudo guardar la configuración. Inténtalo de nuevo.</p> : null}

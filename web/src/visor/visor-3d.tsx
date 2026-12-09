@@ -1,18 +1,32 @@
 /**
- * Renderizador del visor 3D (specs 4.1 y 4.2).
+ * Renderizador del visor 3D (specs 4.1, 4.2 y 4.3).
  *
  * Este módulo importa `three` y el paquete de modelos: solo entra en el bundle
  * del cliente porque `visor.tsx` lo carga con `lazy` después del montaje.
  *
- * La escena base (4.2) muestra el gabinete vacío centrado, con iluminación que
- * deja ver el interior y el frente, cámara orbital con límites y cámaras
- * predefinidas. Las piezas de la configuración llegan en el spec 4.3.
+ * La escena base (4.2) muestra el gabinete centrado, con iluminación que deja
+ * ver el interior y el frente, cámara orbital con límites y cámaras
+ * predefinidas. En 4.3 cada pieza de la configuración se monta sobre los
+ * anclajes del paquete: placa, CPU, GPU, ranuras de RAM, fuente, cooler y
+ * almacenamiento. Los anclajes se resuelven en coordenadas del grupo de montaje
+ * (no en las locales del modelo), así una placa trasladada, girada o escalada
+ * mantiene sus piezas en su sitio. El visor no decide compatibilidad ni consume
+ * datos de piezas: solo dibuja lo que el armador le entrega y lo que el modelo
+ * expone.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { cargarModelo, type ClaveModelo } from './registro'
+import { cargarModelos, type ModeloCargado } from './carga'
+import {
+  avisoRepresentacion,
+  firmaPiezas,
+  type ConteoRepresentacion,
+  type PiezaEnVisor,
+} from './configuracion'
+import { montarPiezas, type ResultadoMontaje } from './montaje'
+import { cargarModelo } from './registro'
 import {
   ANGULO_VERTICAL,
   VISTAS_CAMARA,
@@ -30,7 +44,7 @@ import {
 } from './escena'
 
 interface Visor3DProps {
-  clave: ClaveModelo
+  piezas: readonly PiezaEnVisor[]
   /** Avisa al contenedor que el visor 3D no está disponible. */
   alFallar: () => void
 }
@@ -41,39 +55,42 @@ interface EscenaMontada {
   desmontar: () => void
 }
 
-export default function Visor3D({ clave, alFallar }: Visor3DProps) {
+export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
+  const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
+  const firma = firmaPiezas(piezas)
+  // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
+  // mismo estado que disparó el efecto, aunque el padre entregue una lista
+  // nueva con la misma representación (por ejemplo, al llegar la vista previa
+  // con los módulos de RAM).
+  const piezasDelMontaje = useMemo(() => piezas, [firma])
 
   useEffect(() => {
     const nodo = contenedor.current
     if (nodo === null) {
       return
     }
-    let activo = true
     setVistaActiva(VISTA_INICIAL)
+    setUnidades(null)
 
-    void cargarModelo(clave)
-      .then((modelo) => {
-        if (!activo) {
-          liberar(modelo)
-          return
-        }
-        escena.current = montarEscena(nodo, modelo)
-      })
-      .catch(() => {
-        if (activo) {
-          alFallar()
-        }
-      })
+    const carga = cargarModelos({
+      piezas: piezasDelMontaje,
+      cargar: cargarModelo,
+      liberar,
+      montar: (cargados) => {
+        escena.current = montarEscena(nodo, cargados, setUnidades)
+      },
+      alFallar,
+    })
 
     return () => {
-      activo = false
+      carga.cancelar()
       escena.current?.desmontar()
       escena.current = null
     }
-  }, [clave, alFallar])
+  }, [firma, piezasDelMontaje, alFallar])
 
   const irA = (id: VistaCamaraId) => {
     setVistaActiva(id)
@@ -82,10 +99,16 @@ export default function Visor3D({ clave, alFallar }: Visor3DProps) {
 
   return (
     <div>
+      {unidades !== null ? (
+        <>
+          <AvisoUnidades etiqueta="unidades SATA" conteo={unidades.bahias} />
+          <AvisoUnidades etiqueta="tarjetas M.2/mSATA" conteo={unidades.tarjetas} />
+        </>
+      ) : null}
       <div
         ref={contenedor}
         role="img"
-        aria-label={`Vista 3D del modelo ${clave}`}
+        aria-label="Vista 3D de la configuración"
         className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low sm:h-96"
       />
       <div
@@ -116,11 +139,40 @@ export default function Visor3D({ clave, alFallar }: Visor3DProps) {
   )
 }
 
-function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): EscenaMontada {
+/** Aviso de unidades que no caben en la escena; no declara compatibilidad. */
+function AvisoUnidades({
+  etiqueta,
+  conteo,
+}: {
+  etiqueta: string
+  conteo: ConteoRepresentacion
+}) {
+  const texto = avisoRepresentacion(etiqueta, conteo)
+  return texto === null ? null : (
+    <p
+      role="status"
+      className="mb-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-sm text-body-sm text-on-surface-variant"
+    >
+      {texto}
+    </p>
+  )
+}
+
+/** Monta gabinete y piezas en una sola escena y devuelve sus controles. */
+function montarEscena(
+  contenedor: HTMLDivElement,
+  cargados: readonly ModeloCargado[],
+  alRepartir: (unidades: ResultadoMontaje) => void,
+): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
-  const caja = centrarEnOrigen(modelo)
-  escena.add(modelo)
+
+  const grupo = new THREE.Group()
+  const resultado = montarPiezas(cargados, grupo)
+  alRepartir(resultado)
+
+  const caja = centrarEnOrigen(grupo)
+  escena.add(grupo)
 
   const radio = radioCaja(caja)
   const planos = planosCamara(caja)
@@ -301,13 +353,18 @@ function montarEscena(contenedor: HTMLDivElement, modelo: THREE.Object3D): Escen
       entorno.dispose()
       renderizador.dispose()
       renderizador.domElement.remove()
-      liberar(modelo)
+      liberar(grupo)
     },
   }
 }
 
-/** Centra el modelo en el origen y devuelve su caja ya centrada. */
+/** Centra la escena en el origen y devuelve su caja ya centrada. */
 function centrarEnOrigen(modelo: THREE.Object3D): CajaEscena {
+  // Configuración vacía: sin geometría no hay caja que calcular. Se devuelve un
+  // volumen de encuadre neutro para que la escena vacía no rompa la cámara.
+  if (modelo.children.length === 0) {
+    return { centro: [0, 0, 0], tamano: [40, 40, 40] }
+  }
   modelo.updateMatrixWorld(true)
   const inicial = new THREE.Box3().setFromObject(modelo)
   const centro = inicial.getCenter(new THREE.Vector3())
@@ -321,7 +378,11 @@ function centrarEnOrigen(modelo: THREE.Object3D): CajaEscena {
   }
 }
 
-/** Libera geometrías, materiales y texturas del modelo al desmontar. */
+/**
+ * Libera geometrías y materiales del modelo al desmontar. Las texturas se
+ * conservan a propósito: el paquete de modelos las comparte en caché entre
+ * cargas y liberarlas dejaría invisible la siguiente apertura del visor.
+ */
 function liberar(objeto: THREE.Object3D) {
   objeto.traverse((nodo) => {
     const malla = nodo as THREE.Mesh
@@ -331,8 +392,6 @@ function liberar(objeto: THREE.Object3D) {
     malla.geometry.dispose()
     const materiales = Array.isArray(malla.material) ? malla.material : [malla.material]
     for (const material of materiales) {
-      const textura = (material as THREE.Material & { map?: THREE.Texture | null }).map
-      textura?.dispose()
       material.dispose()
     }
   })
