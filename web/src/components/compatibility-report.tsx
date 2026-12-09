@@ -37,10 +37,10 @@ const CLASE_GRUPO: Record<Severity, string> = {
   informacion: 'text-success',
 }
 
-const ICONO_GRUPO: Record<Severity, 'error' | 'info' | 'check'> = {
+const ICONO_GRUPO: Record<Severity, 'error' | 'warning' | 'help' | 'check'> = {
   error: 'error',
-  advertencia: 'info',
-  no_verificable: 'info',
+  advertencia: 'warning',
+  no_verificable: 'help',
   informacion: 'check',
 }
 

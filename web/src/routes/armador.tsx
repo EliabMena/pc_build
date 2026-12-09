@@ -8,6 +8,7 @@ import {
 } from '../api/server'
 import { useMutation } from '@tanstack/react-query'
 import { EstadoVacio } from '../components/data-state'
+import { CampoEnlace } from '../components/campo-enlace'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
 import { ResumenConfiguracion } from '../components/config-summary'
@@ -22,6 +23,7 @@ import { CATEGORIAS } from '../lib/categories'
 import {
   claseResaltado,
   etiquetaSeveridad,
+  iconoSeveridad,
   lineasConfiguracion,
   severidadPorPieza,
   type CompatibilityReport,
@@ -292,7 +294,7 @@ function Armador() {
                     {pieza ? <>
                       <h3 className="text-title-md text-on-surface">{pieza.name}</h3>
                       <p className="text-body-sm text-on-surface-variant">{pieza.brand} · {formatearPrecio(pieza.reference_price)}</p>
-                      {severidad !== undefined ? <p className={`text-label-sm ${TEXTO_RESALTADO[severidad]}`}>{etiquetaSeveridad(severidad)}</p> : null}
+                      {severidad !== undefined ? <p className={`flex items-center gap-gutter-xs text-label-sm ${TEXTO_RESALTADO[severidad]}`}><Icono nombre={iconoSeveridad(severidad)} className="size-4" />{etiquetaSeveridad(severidad)}</p> : null}
                       {pieza.category === 'memory' ? <label className="text-body-sm text-on-surface">Kits de memoria
                         <input aria-label="Cantidad de kits de memoria" type="number" min="1" max="32767" value={pieza.quantity} onChange={(evento) => actualizar((almacen) => actualizarCantidad(almacen, pieza.id, Number(evento.target.value)))} className="mt-gutter-xs min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm" />
                       </label> : null}
@@ -314,7 +316,7 @@ function Armador() {
             </div>
             {piezas.filter((pieza) => pieza.category === 'storage').length === 0 ? <EstadoVacio titulo="Sin unidades elegidas" detalle="Agrega una o varias unidades desde el catálogo." /> : <ul className="grid gap-gutter-sm sm:grid-cols-2">{piezas.filter((pieza) => pieza.category === 'storage').map((pieza) => {
               const severidad = severidadPiezas.get(pieza.id)
-              return <li key={pieza.id} className={`${claseTarjeta} flex items-center justify-between gap-gutter-sm ${severidad === undefined ? '' : claseResaltado(severidad)}`}><div><p className="text-title-md text-on-surface">{pieza.name}</p><p className="text-body-sm text-on-surface-variant">{pieza.brand} · {formatearPrecio(pieza.reference_price)}</p>{severidad !== undefined ? <p className={`text-label-sm ${TEXTO_RESALTADO[severidad]}`}>{etiquetaSeveridad(severidad)}</p> : null}<label className="mt-gutter-sm block text-body-sm text-on-surface">Unidades<input aria-label={`Cantidad de ${pieza.name}`} type="number" min="1" max="32767" value={pieza.quantity} onChange={(evento) => actualizar((almacen) => actualizarCantidad(almacen, pieza.id, Number(evento.target.value)))} className="mt-gutter-xs min-h-11 w-28 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm" /></label></div><button type="button" className={claseBotonSecundario} onClick={() => actualizar((almacen) => quitarPieza(almacen, pieza.id))}>Quitar</button></li>
+              return <li key={pieza.id} className={`${claseTarjeta} flex items-center justify-between gap-gutter-sm ${severidad === undefined ? '' : claseResaltado(severidad)}`}><div><p className="text-title-md text-on-surface">{pieza.name}</p><p className="text-body-sm text-on-surface-variant">{pieza.brand} · {formatearPrecio(pieza.reference_price)}</p>{severidad !== undefined ? <p className={`flex items-center gap-gutter-xs text-label-sm ${TEXTO_RESALTADO[severidad]}`}><Icono nombre={iconoSeveridad(severidad)} className="size-4" />{etiquetaSeveridad(severidad)}</p> : null}<label className="mt-gutter-sm block text-body-sm text-on-surface">Unidades<input aria-label={`Cantidad de ${pieza.name}`} type="number" min="1" max="32767" value={pieza.quantity} onChange={(evento) => actualizar((almacen) => actualizarCantidad(almacen, pieza.id, Number(evento.target.value)))} className="mt-gutter-xs min-h-11 w-28 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm" /></label></div><button type="button" className={claseBotonSecundario} onClick={() => actualizar((almacen) => quitarPieza(almacen, pieza.id))}>Quitar</button></li>
             })}</ul>}
           </section>
 
@@ -374,6 +376,7 @@ function Armador() {
             {enlace ? <button type="button" className={claseBotonSecundario} onClick={() => { const revision = revisiones.current.guardado; void copiarEnlaceSiVigente(enlace, (texto) => navigator.clipboard.writeText(texto), revision, () => revisiones.current.guardado, (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error')) }}>Copiar enlace</button> : null}
             {estadoCopia === 'copiado' ? <p role="status" className="text-body-sm text-success">Enlace copiado.</p> : null}
             {estadoCopia === 'error' ? <p role="alert" className="text-body-sm text-error">No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.</p> : null}
+            {estadoCopia === 'error' && enlace ? <CampoEnlace enlace={enlace} /> : null}
             {errorGuardar ? <p role="alert" className="text-body-sm text-error">No se pudo guardar la configuración. Inténtalo de nuevo.</p> : null}
           </div>
         </aside>

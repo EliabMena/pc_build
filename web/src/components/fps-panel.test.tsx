@@ -113,3 +113,23 @@ test('si la estimación falla lo informa sin detalle técnico', () => {
   expect(html).toContain('No se pudieron estimar los FPS')
   expect(html).toContain('role="alert"')
 })
+
+test('si la estimación falla ofrece reintentar cuando hay acción disponible', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, { informe: null, estado: 'error', onReintentar: () => {} }),
+  )
+
+  expect(html).toContain('Reintentar')
+  expect(html).toContain('type="button"')
+  expect(html).toContain('role="alert"')
+})
+
+test('un rango sin confianza lo dice en lugar de omitirla', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, { informe: informe([estimacion({ confidence: null })]) }),
+  )
+
+  expect(html).toContain('61–85 FPS')
+  expect(html).toContain('Confianza no informada')
+  expect(html).not.toContain('Confianza alta')
+})
