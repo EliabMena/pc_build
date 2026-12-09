@@ -1033,6 +1033,11 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     factorObjetivo = factorDespiece(estado.vista)
     if (!animaciones) {
       factor = factorObjetivo
+      // Sin transición no habrá cuadro que refresque los mecanismos: la palanca
+      // y los seguros deben abrirse o cerrarse con el factor ya asentado, tanto
+      // al entrar como al salir del despiece. Con animaciones lo hace
+      // `actualizar`; aquí no se repite el efecto.
+      actualizarMecanismos()
     }
     if (
       anterior.vidrio !== estado.vidrio ||

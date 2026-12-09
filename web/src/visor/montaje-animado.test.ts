@@ -491,6 +491,39 @@ describe('accesibilidad y mecanismos (4.4)', () => {
     expect(tapa.rotation.x).toBeLessThan(0)
   })
 
+  test('sin animaciones el despiece abre y cierra los mecanismos en ambos sentidos', () => {
+    const { montaje } = banco({ animaciones: false })
+    const placa = cargado(PLACA, 'placa')
+    const palanca = new THREE.Group()
+    palanca.name = 'socket_lever'
+    const tapa = new THREE.Group()
+    tapa.name = 'socket_load_plate'
+    const seguro = new THREE.Group()
+    seguro.name = 'ram_latch_0'
+    const seguroB = new THREE.Group()
+    seguroB.name = 'ram_latch_b0'
+    placa.modelo.add(palanca, tapa, seguro, seguroB)
+    montaje.agregar([placa])
+
+    const despiece = elegirVistaMontaje(CONTROLES_INICIALES, 'despiece')
+    montaje.aplicarControles(despiece, null)
+    expect(palanca.rotation.x).toBeLessThan(0)
+    expect(tapa.rotation.x).toBeLessThan(0)
+    expect(seguro.rotation.x).toBeLessThan(0)
+    expect(seguroB.rotation.x).toBeGreaterThan(0)
+
+    // Repetir el mismo estado no suma otro giro: los mecanismos son absolutos.
+    const abierta = palanca.rotation.x
+    montaje.aplicarControles(despiece, null)
+    expect(palanca.rotation.x).toBe(abierta)
+
+    montaje.aplicarControles(CONTROLES_INICIALES, null)
+    expect(palanca.rotation.x).toBe(0)
+    expect(tapa.rotation.x).toBe(0)
+    expect(seguro.rotation.x).toBe(0)
+    expect(seguroB.rotation.x).toBe(0)
+  })
+
   test('alternar controles durante el despiece no acumula separación', () => {
     const { montaje } = banco()
     const gpu = cargado({ ...GPU, componenteId: 7 }, 'gpu')

@@ -45,7 +45,7 @@ import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
 import {
   accionTeclado,
-  siguienteComponente,
+  avanzarSeleccion,
 } from './seleccion-teclado'
 import { esImpactoSeleccionable } from './seleccion-puntero'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
@@ -432,9 +432,11 @@ function montarEscena(
     const accion = accionTeclado(evento.key)
     if (accion === null) return
     evento.preventDefault()
-    alSeleccionarComponente(
-      siguienteComponente(montaje.seleccionables(), seleccionActual, accion),
-    )
+    const paso = avanzarSeleccion(montaje.seleccionables(), seleccionActual, accion)
+    // Repetir la misma pieza no informa al contenedor: evita ciclos de estado
+    // sin cambio visual (una sola pieza, Escape ya limpio o lista vacía).
+    if (!paso.cambio) return
+    alSeleccionarComponente(paso.seleccion)
   }
   contenedor.addEventListener('keydown', alTeclear)
 
@@ -667,6 +669,11 @@ function montarEscena(
     },
     configurarControles: (estado, seleccion) => {
       montaje.aplicarControles(estado, seleccion)
+      // La selección externa (inicial o cambiada en el contenedor) es también
+      // la base del teclado. Se sincroniza sin avisar de vuelta, así aplicar
+      // controles no dispara un ciclo. Al teclear se valida contra las piezas
+      // vigentes: una pieza retirada no queda como punto de partida.
+      seleccionActual = seleccion
       controles.autoRotate = estado.giroAutomatico
       controles.update()
       dibujar()

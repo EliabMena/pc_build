@@ -5,7 +5,7 @@
  * resto de las teclas (Tab incluido) no consume el foco.
  */
 import { describe, expect, test } from 'bun:test'
-import { accionTeclado, siguienteComponente } from './seleccion-teclado'
+import { accionTeclado, avanzarSeleccion, seleccionVigente, siguienteComponente } from './seleccion-teclado'
 
 describe('accionTeclado', () => {
   test('las flechas recorren y Escape quita la selección', () => {
@@ -52,5 +52,29 @@ describe('siguienteComponente', () => {
     expect(siguienteComponente([], 7, 'siguiente')).toBeNull()
     expect(siguienteComponente([], null, 'primera')).toBeNull()
     expect(siguienteComponente(PIEZAS, 9, 'limpiar')).toBeNull()
+  })
+})
+
+describe('selección vigente del teclado (4.6)', () => {
+  const PIEZAS = [7, 9, 12]
+
+  test('cambiar la selección externa mueve el punto de partida del teclado', () => {
+    expect(seleccionVigente(9, PIEZAS)).toBe(9)
+    expect(avanzarSeleccion(PIEZAS, 9, 'siguiente')).toEqual({ seleccion: 12, cambio: true })
+    expect(avanzarSeleccion(PIEZAS, 9, 'anterior')).toEqual({ seleccion: 7, cambio: true })
+  })
+
+  test('una pieza retirada no queda como base: el recorrido se recoloca', () => {
+    expect(seleccionVigente(99, PIEZAS)).toBeNull()
+    expect(avanzarSeleccion(PIEZAS, 99, 'siguiente')).toEqual({ seleccion: 7, cambio: true })
+    expect(avanzarSeleccion(PIEZAS, 99, 'anterior')).toEqual({ seleccion: 12, cambio: true })
+    expect(avanzarSeleccion([], 99, 'siguiente')).toEqual({ seleccion: null, cambio: true })
+  })
+
+  test('no repite el aviso cuando la selección no cambia', () => {
+    expect(avanzarSeleccion([7], 7, 'siguiente')).toEqual({ seleccion: 7, cambio: false })
+    expect(avanzarSeleccion([7], 7, 'limpiar')).toEqual({ seleccion: null, cambio: true })
+    expect(avanzarSeleccion([7], null, 'limpiar')).toEqual({ seleccion: null, cambio: false })
+    expect(avanzarSeleccion([], null, 'siguiente')).toEqual({ seleccion: null, cambio: false })
   })
 })
