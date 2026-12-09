@@ -24,7 +24,7 @@ import {
 } from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
 import type { ModeloCargado } from './carga'
-import { cuadroNecesitaDibujo } from './ciclo-visor'
+import { iniciarCicloVisor } from './ciclo-visor'
 import {
   avisoRepresentacion,
   firmaPiezas,
@@ -638,19 +638,15 @@ function montarEscena(
 
   // La amortiguación de la órbita y el montaje animado necesitan actualizaciones
   // seguidas; solo se redibuja cuando algo cambió.
-  let animacion = 0
-  let ultimo = performance.now()
-  const ciclo = (ahora: number) => {
-    animacion = window.requestAnimationFrame(ciclo)
-    const dt = Math.min(Math.max((ahora - ultimo) / 1000, 0), 0.1)
-    ultimo = ahora
-    const animando = montaje.actualizar(dt)
-    const movido = controles.update()
-    if (cuadroNecesitaDibujo(animando, movido, mantenerFueraDeLaCaja)) {
-      dibujar()
-    }
-  }
-  animacion = window.requestAnimationFrame(ciclo)
+  const ciclo = iniciarCicloVisor({
+    pedirCuadro: (siguiente) => window.requestAnimationFrame(siguiente),
+    cancelarCuadro: (identificador) => window.cancelAnimationFrame(identificador),
+    ahora: () => performance.now(),
+    animarMontaje: (dt) => montaje.actualizar(dt),
+    actualizarControles: () => controles.update(),
+    mantenerFuera: mantenerFueraDeLaCaja,
+    dibujar,
+  })
 
   return {
     aplicarVista,
@@ -698,7 +694,7 @@ function montarEscena(
     seleccionables: () => montaje.seleccionables(),
     suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
-      window.cancelAnimationFrame(animacion)
+      ciclo.cancelar()
       observador?.disconnect()
       window.removeEventListener('resize', alRedimensionar)
       controles.removeEventListener('change', alCambiar)

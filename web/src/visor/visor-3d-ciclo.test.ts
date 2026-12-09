@@ -14,7 +14,11 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { cuadroNecesitaDibujo } from './ciclo-visor'
+import {
+  cuadroNecesitaDibujo,
+  iniciarCicloVisor,
+  type CicloVisor,
+} from './ciclo-visor'
 
 /**
  * Elemento mínimo que `OrbitControls` necesita para conectarse.
@@ -73,6 +77,207 @@ function escena(giro: boolean): EscenaDePrueba {
   }
   return { camara, controles, cuadro, dibujos: () => dibujos, cambios: () => cambios }
 }
+
+interface RelojControlado {
+  pedirCuadro: (siguiente: (ahora: number) => void) => number
+  cancelarCuadro: (identificador: number) => void
+  ahora: () => number
+  /** Ejecuta el cuadro pendiente con el reloj avanzado. */
+  avanzar: (ms: number) => void
+  hayCuadroPendiente: () => boolean
+  cancelaciones: () => number
+}
+
+/**
+ * `requestAnimationFrame` y `performance.now` bajo control.
+ *
+ * Guarda un solo cuadro pendiente, como el navegador, y devuelve el tiempo
+ * avanzado al ejecutarlo. Así la prueba dispara cada cuadro a mano y mide el
+ * delta que recibe el montaje sin esperar al reloj real.
+ */
+function relojControlado(): RelojControlado {
+  let tiempo = 0
+  let pendiente: ((ahora: number) => void) | null = null
+  let identificador = 0
+  let cancelaciones = 0
+  return {
+    pedirCuadro: (siguiente) => {
+      pendiente = siguiente
+      identificador += 1
+      return identificador
+    },
+    cancelarCuadro: () => {
+      cancelaciones += 1
+      pendiente = null
+    },
+    ahora: () => tiempo,
+    avanzar: (ms) => {
+      tiempo += ms
+      const cuadro = pendiente
+      pendiente = null
+      cuadro?.(tiempo)
+    },
+    hayCuadroPendiente: () => pendiente !== null,
+    cancelaciones: () => cancelaciones,
+  }
+}
+
+interface EscenaProduccion {
+  camara: THREE.PerspectiveCamera
+  controles: OrbitControls
+  reloj: RelojControlado
+  ciclo: CicloVisor
+  /** Dibujos pedidos por el oyente `change` y por la condición del ciclo. */
+  dibujos: () => number
+  /** Deltas que recibió el montaje animado, en segundos. */
+  deltas: () => readonly number[]
+  avanzar: (cuadros?: number, ms?: number) => void
+}
+
+/**
+ * Escena con el ciclo real extraído de `montarEscena`, `OrbitControls` real y
+ * un espía de dibujo en lugar del renderizador WebGL.
+ *
+ * `animar` representa al montaje animado: por defecto devuelve `false`, como
+ * con las animaciones apagadas por `prefers-reduced-motion` o ya asentadas.
+ * El oyente `change` dibuja igual que en el visor; el ciclo vuelve a comprobar
+ * sus tres fuentes. Sin DOM ni WebGL.
+ */
+function escenaProduccion(
+  giro: boolean,
+  animar: (dt: number) => boolean = () => false,
+): EscenaProduccion {
+  const camara = new THREE.PerspectiveCamera(38, 1, 0.1, 1000)
+  camara.position.set(12, 9, 12)
+  const controles = new OrbitControls(camara, lienzoFalso())
+  controles.enableDamping = true
+  controles.dampingFactor = 0.09
+  controles.autoRotateSpeed = 0.8
+  controles.autoRotate = giro
+
+  let dibujos = 0
+  const deltas: number[] = []
+  const dibujar = () => {
+    dibujos += 1
+  }
+  const mantenerFuera = () => false
+  controles.addEventListener('change', () => {
+    // Mismo orden que `alCambiar` en el visor.
+    mantenerFuera()
+    dibujar()
+  })
+
+  const reloj = relojControlado()
+  const ciclo = iniciarCicloVisor({
+    pedirCuadro: reloj.pedirCuadro,
+    cancelarCuadro: reloj.cancelarCuadro,
+    ahora: reloj.ahora,
+    animarMontaje: (dt) => {
+      deltas.push(dt)
+      return animar(dt)
+    },
+    actualizarControles: () => controles.update(),
+    mantenerFuera,
+    dibujar,
+  })
+
+  return {
+    camara,
+    controles,
+    reloj,
+    ciclo,
+    dibujos: () => dibujos,
+    deltas: () => deltas,
+    avanzar: (cuadros = 1, ms = 1000 / 60) => {
+      for (let cuadro = 0; cuadro < cuadros; cuadro += 1) {
+        reloj.avanzar(ms)
+      }
+    },
+  }
+}
+
+test('el ciclo real con RAF controlado mueve la cámara y dibuja varios cuadros', () => {
+  const prueba = escenaProduccion(true)
+  const inicial = prueba.camara.position.clone()
+
+  prueba.avanzar(5)
+
+  expect(prueba.camara.position.distanceTo(inicial)).toBeGreaterThan(0)
+  expect(prueba.dibujos()).toBeGreaterThanOrEqual(5)
+  // El ciclo sigue vivo: dejó agendado el cuadro siguiente.
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(true)
+})
+
+test('el ciclo entrega al montaje un delta en segundos acotado a 0.1', () => {
+  const prueba = escenaProduccion(false)
+
+  prueba.avanzar(1, 16)
+  prueba.avanzar(1, 1000)
+
+  expect(prueba.deltas()[0]).toBeCloseTo(0.016, 6)
+  expect(prueba.deltas()[1]).toBe(0.1)
+})
+
+test('el ciclo en reposo no dibuja ni mueve la cámara aunque siga agendado', () => {
+  const prueba = escenaProduccion(false)
+  const inicial = prueba.camara.position.clone()
+
+  prueba.avanzar(10)
+
+  expect(prueba.dibujos()).toBe(0)
+  expect(prueba.camara.position.distanceTo(inicial)).toBe(0)
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(true)
+})
+
+test('al apagar el giro la amortiguación se asienta y el ciclo deja de dibujar', () => {
+  const prueba = escenaProduccion(true)
+  prueba.avanzar(5)
+  expect(prueba.dibujos()).toBeGreaterThan(0)
+
+  prueba.controles.autoRotate = false
+  let quietos = 0
+  let cuadros = 0
+  while (quietos < 60 && cuadros < 600) {
+    const antes = prueba.dibujos()
+    prueba.avanzar(1)
+    quietos = prueba.dibujos() === antes ? quietos + 1 : 0
+    cuadros += 1
+  }
+  expect(cuadros).toBeLessThan(600)
+
+  const dibujos = prueba.dibujos()
+  const posicion = prueba.camara.position.clone()
+  prueba.avanzar(120)
+  expect(prueba.dibujos()).toBe(dibujos)
+  expect(prueba.camara.position.distanceTo(posicion)).toBeLessThan(1e-4)
+})
+
+test('cancelar el ciclo suelta el RAF pendiente y no vuelve a dibujar', () => {
+  const prueba = escenaProduccion(true)
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(true)
+
+  prueba.ciclo.cancelar()
+  expect(prueba.reloj.cancelaciones()).toBe(1)
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(false)
+
+  prueba.avanzar(5)
+  expect(prueba.dibujos()).toBe(0)
+  expect(prueba.reloj.hayCuadroPendiente()).toBe(false)
+})
+
+test('sin animaciones (reduced motion) el giro apagado no dibuja y encenderlo redibuja', () => {
+  const prueba = escenaProduccion(false)
+  const inicial = prueba.camara.position.clone()
+
+  prueba.avanzar(5)
+  expect(prueba.dibujos()).toBe(0)
+
+  // Cambio de controles: el giro se enciende cuando el montaje sigue quieto.
+  prueba.controles.autoRotate = true
+  prueba.avanzar(5)
+  expect(prueba.dibujos()).toBeGreaterThan(0)
+  expect(prueba.camara.position.distanceTo(inicial)).toBeGreaterThan(0)
+})
 
 test('el giro automático mueve la cámara y redibuja aunque el montaje esté quieto', () => {
   const prueba = escena(true)
