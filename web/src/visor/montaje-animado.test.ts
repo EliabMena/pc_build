@@ -18,6 +18,10 @@ import {
   desplazamientoDeMontaje,
   type MontajeAnimado,
 } from './montaje-animado'
+import {
+  CONTROLES_INICIALES,
+  elegirVistaMontaje,
+} from './controles-vista'
 import type { ClaveModelo } from './registro'
 
 function pieza(
@@ -451,6 +455,108 @@ describe('accesibilidad y mecanismos (4.4)', () => {
     expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
     expect(cablesDe(grupo)?.visible).toBe(true)
     expect(montaje.actualizar(0.1)).toBe(false)
+  })
+
+  test('despiece durante salida no acumula desplazamiento al alternar controles', () => {
+    const { montaje } = banco()
+    const gpu = cargado({ ...GPU, componenteId: 7 }, 'gpu')
+    montaje.agregar([gpu])
+    asentar(montaje)
+    montaje.aplicarControles({ vidrio: true, cables: true, ventiladores: true, rgb: true, giroAutomatico: false, vista: 'despiece' }, 7)
+    montaje.actualizar(0.08)
+    montaje.retirar([])
+    montaje.aplicarControles({ vidrio: false, cables: false, ventiladores: true, rgb: true, giroAutomatico: false, vista: 'despiece' }, 7)
+    const z = gpu.modelo.position.z
+    montaje.aplicarControles({ vidrio: true, cables: true, ventiladores: true, rgb: true, giroAutomatico: false, vista: 'despiece' }, 7)
+    expect(gpu.modelo.position.z).toBeCloseTo(z, 6)
+  })
+
+  test('seleccionables incluye piezas ocultas por pieza sola', () => {
+    const { montaje } = banco({ animaciones: false })
+    montaje.agregar([cargado({ ...GPU, componenteId: 7 }, 'gpu'), cargado({ ...CPU, componenteId: 8 }, 'cpu')])
+    montaje.aplicarControles({ vidrio: true, cables: true, ventiladores: true, rgb: true, giroAutomatico: false, vista: 'pieza' }, 7)
+    expect(montaje.seleccionables()).toEqual([7, 8])
+  })
+
+  test('desactivar animaciones durante despiece asienta mecanismos al factor final', () => {
+    const { montaje } = banco()
+    const placa = cargado(PLACA, 'placa')
+    const tapa = new THREE.Group()
+    tapa.name = 'socket_load_plate'
+    placa.modelo.add(tapa)
+    montaje.agregar([placa])
+    asentar(montaje)
+    montaje.aplicarControles({ vidrio: true, cables: true, ventiladores: true, rgb: true, giroAutomatico: false, vista: 'despiece' }, null)
+    montaje.configurarAnimaciones(false)
+    expect(tapa.rotation.x).toBeLessThan(0)
+  })
+
+  test('alternar controles durante el despiece no acumula separación', () => {
+    const { montaje } = banco()
+    const gpu = cargado({ ...GPU, componenteId: 7 }, 'gpu')
+    montaje.agregar([gpu])
+    asentar(montaje)
+    montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      7,
+    )
+    montaje.actualizar(0.12)
+    const z = gpu.modelo.position.z
+    for (let vuelta = 0; vuelta < 4; vuelta += 1) {
+      montaje.aplicarControles(
+        { ...elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'), cables: false, vidrio: false },
+        7,
+      )
+      montaje.aplicarControles(
+        elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+        7,
+      )
+    }
+    expect(gpu.modelo.position.z).toBeCloseTo(z, 6)
+  })
+
+  test('quitar una pieza en despiece arranca desde su pose separada sin salto', () => {
+    const { montaje } = banco()
+    const gpu = cargado({ ...GPU, componenteId: 7 }, 'gpu')
+    montaje.agregar([gpu])
+    asentar(montaje)
+    montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    asentar(montaje)
+    const separada = gpu.modelo.position.clone()
+    montaje.retirar([])
+    // El primer cuadro de la salida parte de lo que ya estaba dibujado.
+    expect(gpu.modelo.position.toArray()).toEqual(separada.toArray())
+    montaje.actualizar(0.1)
+    const durante = gpu.modelo.position.z
+    expect(durante).toBeGreaterThan(separada.z)
+    expect(durante).toBeLessThan(separada.z + 12)
+  })
+
+  test('desactivar animaciones volviendo del despiece devuelve la pose base', () => {
+    const { montaje } = banco()
+    const gpu = cargado({ ...GPU, componenteId: 7 }, 'gpu')
+    const placa = cargado(PLACA, 'placa')
+    const tapa = new THREE.Group()
+    tapa.name = 'socket_load_plate'
+    placa.modelo.add(tapa)
+    montaje.agregar([gpu, placa])
+    asentar(montaje)
+    const base = gpu.modelo.position.clone()
+    montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    asentar(montaje)
+    expect(gpu.modelo.position.z).toBeCloseTo(base.z + 12, 6)
+    expect(tapa.rotation.x).toBeLessThan(0)
+
+    montaje.aplicarControles(CONTROLES_INICIALES, null)
+    montaje.configurarAnimaciones(false)
+    expect(gpu.modelo.position.toArray()).toEqual(base.toArray())
+    expect(tapa.rotation.x).toBe(0)
   })
 
   test('la palanca del socket y los seguros de RAM se abren y vuelven a cerrar', () => {

@@ -477,7 +477,7 @@ describe('controles aplicados al montaje (4.6)', () => {
     expect(posicionesGpu.at(-1)).toEqual(base)
   })
 
-  test('la pieza sola oculta el resto y deja de ofrecer piezas ocultas al teclado', () => {
+  test('la pieza sola oculta el resto y el teclado sigue recorriendo todas las piezas', () => {
     const { banco: montado, caso, gpu, cpu } = montar()
 
     montado.montaje.aplicarControles(
@@ -488,7 +488,7 @@ describe('controles aplicados al montaje (4.6)', () => {
     expect(gpu.visible).toBe(false)
     expect(caso.visible).toBe(false)
     expect(montado.cables()?.visible).toBe(false)
-    expect(montado.montaje.seleccionables()).toEqual([3])
+    expect(montado.montaje.seleccionables()).toEqual([1, 2, 3])
 
     montado.montaje.aplicarControles(
       elegirVistaMontaje(CONTROLES_INICIALES, 'pieza'),
@@ -496,6 +496,6 @@ describe('controles aplicados al montaje (4.6)', () => {
     )
     expect(cpu.visible).toBe(false)
     expect(gpu.visible).toBe(true)
-    expect(montado.montaje.seleccionables()).toEqual([2])
+    expect(montado.montaje.seleccionables()).toEqual([1, 2, 3])
   })
 })

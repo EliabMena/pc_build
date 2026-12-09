@@ -122,8 +122,9 @@ export interface MontajeAnimado {
   /** Conteo de unidades dibujadas respecto de la configuración objetivo. */
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
   /**
-   * Identificadores de catálogo de las piezas colocadas y visibles, en orden de
-   * montaje y sin repetir. El visor los usa para recorrerlas con el teclado.
+   * Identificadores de catálogo de las piezas colocadas, en orden de montaje y
+   * sin repetir. Incluye las ocultas por la vista de pieza sola: el teclado las
+   * recorre para poder cambiar la pieza aislada. El puntero no las alcanza.
    */
   seleccionables: () => number[]
   /**
@@ -233,22 +234,6 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     factor === 0 &&
     factorObjetivo === 0
 
-  /**
-   * Pose actual sin el desplazamiento de despiece.
-   *
-   * Las transiciones se leen de la pose de montaje, no de lo que se está
-   * dibujando: si la vista de despiece está activa, el objeto tiene un
-   * desplazamiento extra que no debe acumularse en la siguiente transición.
-   */
-  const leerPosePure = (cargado: ModeloCargado): Pose => {
-    const pose = leerPose(cargado.modelo)
-    const desplazamiento = desplazamientoDespiece(cargado.pieza)
-    pose.posicion.x -= desplazamiento[0] * factor
-    pose.posicion.y -= desplazamiento[1] * factor
-    pose.posicion.z -= desplazamiento[2] * factor
-    return pose
-  }
-
   /** Aplica vidrio y cables al gabinete montado. */
   const aplicarGabinete = (cargado: ModeloCargado) => {
     if (cargado.pieza.categoria !== 'case') {
@@ -346,30 +331,31 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   /**
    * Suma el desplazamiento de despiece a las piezas colocadas.
    *
-   * Las piezas asentadas se devuelven primero a su pose de montaje; las que
-   * tienen una transición en curso ya la escribieron en este cuadro y solo
-   * reciben el desplazamiento. La pose base nunca guarda el despiece.
+   * La pose pura es siempre la fuente de verdad: la interpolación del tramo
+   * activo o la pose base asentada. Se dibuja pura + desplazamiento * factor,
+   * nunca sumando sobre lo que ya estaba dibujado, para que alternar controles
+   * sin avanzar tiempo no acumule separación.
    */
   const aplicarDespiece = () => {
-    for (const [id, cargado] of colocadas) {
-      if (!tramos.has(id)) {
-        const base = posesBase.get(id)
-        if (base !== undefined) {
-          escribirPose(cargado.modelo, base)
-        }
-      }
+    const dibujar = (id: string, cargado: ModeloCargado) => {
+      const pura = posePuraActual(id, cargado)
       const desplazamiento = desplazamientoDespiece(cargado.pieza)
-      cargado.modelo.position.x += desplazamiento[0] * factor
-      cargado.modelo.position.y += desplazamiento[1] * factor
-      cargado.modelo.position.z += desplazamiento[2] * factor
+      const posicion = pura.posicion.clone()
+      posicion.x += desplazamiento[0] * factor
+      posicion.y += desplazamiento[1] * factor
+      posicion.z += desplazamiento[2] * factor
+      escribirPose(cargado.modelo, {
+        posicion,
+        quaternion: pura.quaternion,
+        escala: pura.escala,
+      })
       cargado.modelo.updateMatrixWorld(false)
     }
-    for (const cargado of saliendo.values()) {
-      const desplazamiento = desplazamientoDespiece(cargado.pieza)
-      cargado.modelo.position.x += desplazamiento[0] * factor
-      cargado.modelo.position.y += desplazamiento[1] * factor
-      cargado.modelo.position.z += desplazamiento[2] * factor
-      cargado.modelo.updateMatrixWorld(false)
+    for (const [id, cargado] of colocadas) {
+      dibujar(id, cargado)
+    }
+    for (const [id, cargado] of saliendo) {
+      dibujar(id, cargado)
     }
   }
 
@@ -429,6 +415,44 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     a.quaternion.angleTo(b.quaternion) < 1e-6 &&
     a.escala.distanceToSquared(b.escala) < 1e-12
 
+  /**
+   * Pose de un tramo en su avance actual, sin el desplazamiento de despiece.
+   * `desde` y `hasta` ya son poses puras de montaje.
+   */
+  const poseInterpolada = (tramo: Tramo): Pose => {
+    const avance =
+      tramo.duracion > 0 ? Math.min(1, tramo.transcurrido / tramo.duracion) : 1
+    const t = suavizar(avance)
+    return {
+      posicion: tramo.desde.posicion.clone().lerp(tramo.hasta.posicion, t),
+      quaternion: new THREE.Quaternion().slerpQuaternions(
+        tramo.desde.quaternion,
+        tramo.hasta.quaternion,
+        t,
+      ),
+      escala: tramo.desde.escala.clone().lerp(tramo.hasta.escala, t),
+    }
+  }
+
+  /**
+   * Pose de montaje pura actual, sin el desplazamiento de despiece.
+   *
+   * Con una transición en curso manda la interpolación del tramo; asentada,
+   * manda la pose base. Nunca se deduce restando a la pose dibujada: el factor
+   * de despiece puede haber cambiado y la resta acumularía el desplazamiento.
+   */
+  const posePuraActual = (id: string, cargado: ModeloCargado): Pose => {
+    const tramo = tramos.get(id)
+    if (tramo !== undefined) {
+      return poseInterpolada(tramo)
+    }
+    const base = posesBase.get(id)
+    if (base !== undefined) {
+      return base
+    }
+    return leerPose(cargado.modelo)
+  }
+
   const interpolar = (tramo: Tramo, avance: number) => {
     const t = suavizar(avance)
     tramo.objeto.position.lerpVectors(tramo.desde.posicion, tramo.hasta.posicion, t)
@@ -477,7 +501,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   /** Programa una salida; si ya había un tramo, lo reemplaza sin duplicar. */
   const programarSalida = (cargado: ModeloCargado) => {
     const id = identificadorPieza(cargado.pieza)
-    const actual = leerPosePure(cargado)
+    const actual = posePuraActual(id, cargado)
     const desplazamiento = desplazamientoDeMontaje(cargado.pieza)
     const hasta: Pose = {
       posicion: actual.posicion.clone().add(desplazamiento),
@@ -533,10 +557,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     const dibujadas = new Map<string, Pose>()
     for (const [id, cargado] of colocadas) {
       dibujadas.set(id, leerPose(cargado.modelo))
-      const base = posesBase.get(id)
-      if (base !== undefined) {
-        escribirPose(cargado.modelo, base)
-      }
+      escribirPose(cargado.modelo, posePuraActual(id, cargado))
     }
     grupo.position.set(0, 0, 0)
     grupo.quaternion.identity()
@@ -707,7 +728,8 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
           (origen === 'colocada' && cargado.modelo.parent === grupo) ||
           origen === 'saliendo'
         ) {
-          previas.set(identificadorPieza(cargado.pieza), leerPosePure(cargado))
+          const id = identificadorPieza(cargado.pieza)
+          previas.set(id, posePuraActual(id, cargado))
         }
       }
 
@@ -921,6 +943,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     if (activas) {
       return
     }
+    const factorAntes = factor
     for (const tramo of [...tramos.values()]) {
       finalizar(tramo)
     }
@@ -928,13 +951,14 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       reconciliarAlAsentar = false
       conciliar([])
     }
+    factor = factorObjetivo
     actualizarMecanismos()
     if (cablesPendientes) {
       reconstruirCables()
     }
-    // Sin animaciones, el despiece también se asienta en el acto.
-    factor = factorObjetivo
-    if (factor > 0) {
+    // Sin animaciones, el despiece también se asienta en el acto, tanto al
+    // entrar como al volver de la vista separada.
+    if (factor > 0 || factorAntes > 0) {
       aplicarDespiece()
     }
     aplicarVisibilidad()
@@ -1069,9 +1093,6 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     seleccionables: () => {
       const ids: number[] = []
       for (const cargado of colocadas.values()) {
-        if (!visibleEnVista(cargado.pieza)) {
-          continue
-        }
         const id = cargado.pieza.componenteId
         if (typeof id === 'number' && !ids.includes(id)) {
           ids.push(id)

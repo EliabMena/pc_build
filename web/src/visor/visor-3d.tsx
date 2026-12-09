@@ -47,6 +47,7 @@ import {
   accionTeclado,
   siguienteComponente,
 } from './seleccion-teclado'
+import { esImpactoSeleccionable } from './seleccion-puntero'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
@@ -325,20 +326,6 @@ function AvisoUnidades({
       {texto}
     </p>
   )
-}
-
-/**
- * `true` si el impacto sirve para seleccionar una pieza.
- *
- * Se descartan líneas (contornos y cables) y mallas transparentes como el
- * vidrio del gabinete: así tocar una pieza a través del vidrio no selecciona el
- * gabinete. Las piezas se siguen viendo; solo cambia qué recibe el toque.
- */
-function esImpactoSeleccionable(objeto: THREE.Object3D): boolean {
-  const malla = objeto as THREE.Mesh
-  if (malla.isMesh !== true) return false
-  const materiales = Array.isArray(malla.material) ? malla.material : [malla.material]
-  return materiales.every((material) => material.transparent !== true)
 }
 
 /**
