@@ -655,6 +655,94 @@ describe('fallo con peticiones pendientes (4.4)', () => {
     await asentarCargas()
     expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
   })
+
+  test('una identidad repetida en el lote no se suelta hasta terminar su última petición', async () => {
+    const b = banco()
+    // Objetivo con la CPU repetida: el lote lleva tres peticiones, dos de la
+    // misma identidad. Cada una es un recurso distinto en camino.
+    b.sincronizar([GPU, CPU, CPU])
+    expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(1)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+
+    // La GPU sale del objetivo y su petición falla: el fallo queda obsoleto.
+    b.sincronizar([CPU, CPU])
+    b.cargador.rechazar('gpu_nvidia')
+    await asentarCargas()
+    expect(b.fallos()).toBe(0)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+
+    const [primera, segunda] = b.cargador.porClave('cpu_amd')
+    primera.diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    // La segunda CPU sigue en camino: no se lanza ninguna petición nueva.
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+    expect(b.montaje.presentes().size).toBe(0)
+
+    segunda.diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    // Recién al terminar la última se recupera la pieza vigente, una sola vez.
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(3)
+    b.cargador.porClave('cpu_amd')[2].diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+
+    expect(b.montaje.presentes().has(ID_CPU)).toBe(true)
+    expect(enGrupo(b.grupo, CPU)).toHaveLength(1)
+    // Los dos modelos descartados se liberan una sola vez cada uno.
+    const liberadosCpu = b.liberados.filter((objeto) => objeto.name === 'cpu_amd')
+    expect(liberadosCpu).toHaveLength(2)
+    expect(new Set(b.liberados).size).toBe(b.liberados.length)
+  })
+
+  test('un fallo vigente con identidad repetida no reintenta antes de recuperar', async () => {
+    const b = banco()
+    b.sincronizar([GPU, CPU, CPU])
+    b.cargador.rechazar('gpu_nvidia')
+    await asentarCargas()
+    expect(b.fallos()).toBe(1)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+
+    const [primera, segunda] = b.cargador.porClave('cpu_amd')
+    primera.diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+
+    segunda.diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    // El fallo sigue vigente: descarta ambas respuestas sin reintentar.
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+    expect(b.montaje.presentes().size).toBe(0)
+    expect(b.liberados.filter((objeto) => objeto.name === 'cpu_amd')).toHaveLength(2)
+
+    // Al quitar la GPU el fallo deja de estar vigente y la CPU se recupera.
+    b.sincronizar([CPU])
+    expect(b.recuperaciones()).toBe(1)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(3)
+    b.cargador.porClave('cpu_amd')[2].diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    expect(b.montaje.presentes().has(ID_CPU)).toBe(true)
+    expect(enGrupo(b.grupo, CPU)).toHaveLength(1)
+    expect(new Set(b.liberados).size).toBe(b.liberados.length)
+  })
+
+  test('desmontar con una identidad repetida pendiente libera todo sin relanzar', async () => {
+    const b = banco()
+    b.sincronizar([GPU, CPU, CPU])
+    b.sincronizar([CPU, CPU])
+    b.cargador.rechazar('gpu_nvidia')
+    await asentarCargas()
+    expect(b.fallos()).toBe(0)
+
+    b.cargador.porClave('cpu_amd')[0].diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    b.sincronizacion.desmontar()
+
+    b.cargador.porClave('cpu_amd')[1].diferida.resolver(modeloDe('cpu_amd'))
+    await asentarCargas()
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+    expect(b.cargador.porClave('gpu_nvidia')).toHaveLength(1)
+    expect(b.liberados.filter((objeto) => objeto.name === 'cpu_amd')).toHaveLength(2)
+    expect(b.montaje.presentes().size).toBe(0)
+  })
 })
 
 describe('resumen al asentarse (4.4)', () => {

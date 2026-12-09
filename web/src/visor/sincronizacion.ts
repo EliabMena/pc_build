@@ -76,7 +76,14 @@ export interface OpcionesSincronizacion {
 /** Lote de cargas lanzado para un conjunto de piezas que faltaban. */
 interface Lote {
   piezas: readonly PiezaEnVisor[]
-  ids: Set<string>
+  /**
+   * Peticiones en curso por identidad, no identidades pendientes.
+   *
+   * Una identidad puede llevar más de una petición en el mismo lote si el
+   * objetivo llegó repetido. Contar evita soltarla al terminar la primera:
+   * mientras quede una respuesta en camino, recuperar no debe volver a pedirla.
+   */
+  pendientes: Map<string, number>
   control: CargaModelos | null
   /** El lote ya avisó un fallo; sus pendientes descartados se recuperan. */
   fallo: boolean
@@ -109,7 +116,7 @@ export function crearSincronizacion({
   const idsEnCamino = (): Set<string> => {
     const ids = new Set<string>()
     for (const lote of lotes) {
-      for (const id of lote.ids) {
+      for (const id of lote.pendientes.keys()) {
         ids.add(id)
       }
     }
@@ -165,20 +172,28 @@ export function crearSincronizacion({
    *
    * No repite identidades que ya tienen petición en curso ni las que fallaron
    * y siguen en el objetivo. Así un cambio rápido de configuración no duplica
-   * cargas y un fallo vigente no se reintenta indefinidamente.
+   * cargas y un fallo vigente no se reintenta indefinidamente. Tampoco pide dos
+   * veces la misma identidad: repetirla en el objetivo es la misma pieza en el
+   * mismo anclaje, un solo modelo; las unidades que sí son distintas se
+   * diferencian por su anclaje y conservan su propia petición.
    */
   const recuperar = (piezas: readonly PiezaEnVisor[]) => {
     const ids = idsObjetivo()
     const enEscena = escena.enEscena()
     const enCamino = idsEnCamino()
+    const pedidas = new Set<string>()
     const faltan = piezas.filter((pieza) => {
       const id = identificadorPieza(pieza)
-      return (
+      const falta =
         ids.has(id) &&
         !enEscena.has(id) &&
         !enCamino.has(id) &&
         !fallosVigentes.has(id)
-      )
+      if (!falta || pedidas.has(id)) {
+        return false
+      }
+      pedidas.add(id)
+      return true
     })
     if (faltan.length > 0) {
       iniciarLote(faltan)
@@ -186,16 +201,24 @@ export function crearSincronizacion({
   }
 
   /**
-   * Suelta una identidad cuando termina su petición.
+   * Suelta una petición cuando termina su carga.
    *
-   * El lote sigue registrado mientras quede alguna petición en curso: así la
-   * recuperación no vuelve a pedir una pieza que todavía está en camino. Al
-   * terminar la última, un lote fallido recupera sus piezas vigentes; los
-   * modelos tardíos ya los libera la carga.
+   * Una identidad se suelta recién cuando termina su última petición: si el
+   * mismo lote lleva dos respuestas de la misma identidad, la primera no la
+   * libera ni dispara la recuperación. El lote sigue registrado mientras quede
+   * alguna petición en curso, así la recuperación no vuelve a pedir una pieza
+   * que todavía está en camino. Al terminar la última, un lote fallido recupera
+   * sus piezas vigentes; los modelos tardíos ya los libera la carga.
    */
   const terminarPeticion = (lote: Lote, pieza: PiezaEnVisor): void => {
-    lote.ids.delete(identificadorPieza(pieza))
-    if (lote.ids.size > 0) {
+    const id = identificadorPieza(pieza)
+    const restantes = (lote.pendientes.get(id) ?? 0) - 1
+    if (restantes > 0) {
+      lote.pendientes.set(id, restantes)
+      return
+    }
+    lote.pendientes.delete(id)
+    if (lote.pendientes.size > 0) {
       return
     }
     lotes.delete(lote)
@@ -207,9 +230,14 @@ export function crearSincronizacion({
   }
 
   const iniciarLote = (piezas: readonly PiezaEnVisor[]): void => {
+    const pendientes = new Map<string, number>()
+    for (const pieza of piezas) {
+      const id = identificadorPieza(pieza)
+      pendientes.set(id, (pendientes.get(id) ?? 0) + 1)
+    }
     const lote: Lote = {
       piezas,
-      ids: new Set(piezas.map(identificadorPieza)),
+      pendientes,
       control: null,
       fallo: false,
     }
@@ -225,13 +253,23 @@ export function crearSincronizacion({
         // estos modelos ya no tienen dueño y se liberan en el acto.
         const ids = idsObjetivo()
         const enEscena = escena.enEscena()
+        // Una identidad representa una sola pieza física en su anclaje: si el
+        // lote trajo dos respuestas para ella, solo la primera se monta y la
+        // otra se libera, sin perder las identidades distintas del lote.
+        const agregadas = new Set<string>()
         const vigentes: ModeloCargado[] = []
         for (const cargado of cargados) {
           const id = identificadorPieza(cargado.pieza)
-          if (fallado || !ids.has(id) || enEscena.has(id)) {
+          if (
+            fallado ||
+            !ids.has(id) ||
+            enEscena.has(id) ||
+            agregadas.has(id)
+          ) {
             liberar(cargado.modelo)
             continue
           }
+          agregadas.add(id)
           vigentes.push(cargado)
         }
         if (vigentes.length > 0) {
