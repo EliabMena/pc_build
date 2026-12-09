@@ -617,6 +617,74 @@ describe('encuadre con carga diferida (4.4)', () => {
   })
 })
 
+describe('datos actualizados sin recargar (4.5)', () => {
+  const GPU_ID: PiezaEnVisor = {
+    categoria: 'gpu',
+    clave: 'gpu_nvidia',
+    anclaje: { tipo: 'gpu' },
+    componenteId: 7,
+  }
+
+  test('el informe y las medidas nuevos se aplican al modelo ya montado', () => {
+    const { grupo, montaje, liberados } = banco({ animaciones: false })
+    const gpu = cargado(GPU_ID, 'gpu')
+    gpu.modelo.userData.length_mm = 320
+    montaje.retirar([GPU_ID])
+    montaje.agregar([gpu])
+    expect(gpu.modelo.scale.x).toBeCloseTo(1, 6)
+
+    // Llegan las medidas del catálogo: se escalan sin volver a cargar.
+    const conMedidas: PiezaEnVisor = {
+      ...GPU_ID,
+      dimensiones: { gpuLengthMm: 400 },
+      resaltado: true,
+    }
+    montaje.retirar([conMedidas])
+    expect(montaje.presentes().has(identificadorPieza(GPU_ID))).toBe(true)
+    expect(grupo.children).toContain(gpu.modelo)
+    expect(gpu.modelo.scale.x).toBeCloseTo(400 / 320, 6)
+    expect(gpu.modelo.getObjectByName('resaltado_incompatible')).toBeDefined()
+    expect(liberados).not.toContain(gpu.modelo)
+
+    // Llega el informe del validador: quita el resaltado y desplaza la GPU.
+    const conExceso: PiezaEnVisor = { ...conMedidas, resaltado: false, excesoGpuMm: 25 }
+    montaje.retirar([conExceso])
+    expect(gpu.modelo.getObjectByName('resaltado_incompatible')).toBeUndefined()
+    expect(gpu.modelo.position.x).toBeCloseTo(-2.6 + 2.5, 6)
+    expect(liberados).not.toContain(gpu.modelo)
+  })
+
+  test('cambiar de producto en el mismo anclaje reemplaza la instancia', () => {
+    const { grupo, montaje, liberados } = banco({ animaciones: false })
+    const primera = GPU_ID
+    const segunda: PiezaEnVisor = { ...GPU_ID, componenteId: 8 }
+    const modeloPrimera = cargado(primera, 'gpu_7')
+    montaje.retirar([primera])
+    montaje.agregar([modeloPrimera])
+
+    montaje.retirar([segunda])
+    expect(montaje.presentes().has(identificadorPieza(primera))).toBe(false)
+    expect(grupo.children).not.toContain(modeloPrimera.modelo)
+    expect(liberados).toContain(modeloPrimera.modelo)
+
+    montaje.agregar([cargado(segunda, 'gpu_8')])
+    expect(montaje.presentes().has(identificadorPieza(segunda))).toBe(true)
+  })
+
+  test('seleccionables no repite el componente de varias unidades iguales', () => {
+    const { montaje } = banco({ animaciones: false })
+    const modulo = (ranura: number): PiezaEnVisor => ({
+      categoria: 'memory',
+      clave: 'ram_rgb',
+      anclaje: { tipo: 'ram', ranura },
+      componenteId: 3,
+    })
+    montaje.agregar([cargado(GPU_ID, 'gpu'), cargado(modulo(1), 'ram_1'), cargado(modulo(3), 'ram_3')])
+
+    expect(montaje.seleccionables()).toEqual([7, 3])
+  })
+})
+
 describe('resumen por identidad (4.4)', () => {
   const tarjeta = (indice: number): PiezaEnVisor =>
     pieza('storage', { tipo: 'm2', indice }, 'ssd_m2_nvme')

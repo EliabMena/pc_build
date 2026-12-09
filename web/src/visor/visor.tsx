@@ -239,6 +239,11 @@ export function DetalleCompatibilidad({
                 {etiquetaSeveridad(resultado.severity)}
               </p>
               <p className="text-body-sm text-on-surface">{resultado.message}</p>
+              {resultado.missing_data.length > 0 ? (
+                <p className="text-body-sm text-unverified">
+                  Para verificar esta regla falta {resultado.missing_data.join(', ')}.
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>

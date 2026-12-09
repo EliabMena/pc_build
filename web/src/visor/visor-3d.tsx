@@ -14,10 +14,14 @@
  * El visor no decide compatibilidad ni consume datos de piezas: solo dibuja lo
  * que el armador le entrega y lo que el modelo expone.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import {
+  INSTRUCCIONES_VISOR,
+  atributosVisor,
+} from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
 import type { ModeloCargado } from './carga'
 import {
@@ -29,6 +33,10 @@ import {
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
 import { cargarModelo } from './registro'
+import {
+  accionTeclado,
+  siguienteComponente,
+} from './seleccion-teclado'
 import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import {
   ANGULO_VERTICAL,
@@ -69,6 +77,7 @@ interface EscenaMontada {
   presentes: () => ReadonlySet<string>
   enEscena: () => ReadonlySet<string>
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
+  seleccionables: () => number[]
   suscribirAsentado: (oyente: () => void) => () => void
   desmontar: () => void
 }
@@ -94,6 +103,7 @@ export default function Visor3D({
   const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
   const [animaciones, setAnimaciones] = useState(animacionesIniciales)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
+  const instruccionesId = useId()
   const firma = firmaPiezas(piezas)
   // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
   // mismo estado que disparó el efecto, aunque el padre entregue una lista
@@ -164,11 +174,13 @@ export default function Visor3D({
           <AvisoUnidades etiqueta="tarjetas M.2/mSATA" conteo={unidades.tarjetas} />
         </>
       ) : null}
+      <p id={instruccionesId} className="sr-only">
+        {INSTRUCCIONES_VISOR}
+      </p>
       <div
         ref={contenedor}
-        role="img"
-        aria-label="Vista 3D de la configuración"
-        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low sm:h-96"
+        {...atributosVisor(instruccionesId)}
+        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-96"
       />
       <div className="flex flex-wrap items-center justify-between gap-gutter-xs rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm">
         <label className="inline-flex min-h-9 items-center gap-gutter-xs text-label-sm text-on-surface-variant">
@@ -296,7 +308,17 @@ function montarEscena(
   const raycaster = new THREE.Raycaster()
   const puntero = new THREE.Vector2()
   let inicioPuntero: { x: number; y: number } | null = null
+  // Última pieza informada al contenedor; el teclado la usa como punto de
+  // partida para recorrer las colocadas.
+  let seleccionActual: number | null = null
+  const alSeleccionarComponente = (componenteId: number | null) => {
+    seleccionActual = componenteId
+    alSeleccionar(componenteId)
+  }
   const alBajarPuntero = (evento: PointerEvent) => {
+    // Tocar el lienzo mueve el foco al contenedor para que las flechas
+    // funcionen sin pedir al usuario que tabule de nuevo.
+    contenedor.focus({ preventScroll: true })
     inicioPuntero = { x: evento.clientX, y: evento.clientY }
   }
   const alSoltarPuntero = (evento: PointerEvent) => {
@@ -320,10 +342,23 @@ function montarEscena(
       componenteId = componenteDeObjeto(impacto.object)
       if (componenteId !== null) break
     }
-    alSeleccionar(componenteId)
+    alSeleccionarComponente(componenteId)
   }
   renderizador.domElement.addEventListener('pointerdown', alBajarPuntero)
   renderizador.domElement.addEventListener('pointerup', alSoltarPuntero)
+
+  // Selección por teclado: las flechas recorren las piezas colocadas, Inicio y
+  // Fin saltan a los extremos y Escape quita la selección. Tab y las demás
+  // teclas no se consumen. Solo informa el componente; no evalúa nada.
+  const alTeclear = (evento: KeyboardEvent) => {
+    const accion = accionTeclado(evento.key)
+    if (accion === null) return
+    evento.preventDefault()
+    alSeleccionarComponente(
+      siguienteComponente(montaje.seleccionables(), seleccionActual, accion),
+    )
+  }
+  contenedor.addEventListener('keydown', alTeclear)
 
   // La pérdida del contexto es un fallo real de WebGL, no de una pieza: no se
   // intenta reconstruir la escena y se informa «Visor 3D no disponible».
@@ -562,6 +597,7 @@ function montarEscena(
     presentes: () => montaje.presentes(),
     enEscena: () => montaje.enEscena(),
     resumen: (objetivo) => montaje.resumen(objetivo),
+    seleccionables: () => montaje.seleccionables(),
     suscribirAsentado: (oyente) => montaje.suscribirAsentado(oyente),
     desmontar: () => {
       window.cancelAnimationFrame(animacion)
@@ -576,6 +612,7 @@ function montarEscena(
       renderizador.domElement.removeEventListener('webglcontextlost', alPerderContexto)
       renderizador.domElement.removeEventListener('pointerdown', alBajarPuntero)
       renderizador.domElement.removeEventListener('pointerup', alSoltarPuntero)
+      contenedor.removeEventListener('keydown', alTeclear)
       renderizador.dispose()
       renderizador.domElement.remove()
     },

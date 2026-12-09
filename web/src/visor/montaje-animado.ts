@@ -107,6 +107,11 @@ export interface MontajeAnimado {
   /** Conteo de unidades dibujadas respecto de la configuración objetivo. */
   resumen: (objetivo: readonly PiezaEnVisor[]) => ResultadoMontaje
   /**
+   * Identificadores de catálogo de las piezas colocadas y visibles, en orden de
+   * montaje y sin repetir. El visor los usa para recorrerlas con el teclado.
+   */
+  seleccionables: () => number[]
+  /**
    * Registra un oyente para cada asentamiento (sin transiciones) y devuelve la
    * baja. El visor lo usa para republicar el resumen cuando una salida libera
    * sitio y admite una pieza retenida.
@@ -175,6 +180,32 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   let reconciliarAlAsentar = false
   /** Oyentes que el visor registra para republicar su resumen al asentarse. */
   const oyentesAsentado = new Set<() => void>()
+  /** Última versión de cada pieza del objetivo, por identidad. */
+  const piezasVigentes = new Map<string, PiezaEnVisor>()
+
+  /**
+   * Aplica el último objetivo sobre las piezas que ya tienen modelo.
+   *
+   * La identidad es la instancia (categoría, clave, anclaje y componente); los
+   * datos de presentación y geometría pueden llegar después, con el informe del
+   * validador o las medidas del catálogo. Se actualizan en el sitio para no
+   * pedir y recargar un modelo que ya está en escena. La siguiente
+   * conciliación vuelve a medir y a resaltar con estos datos.
+   */
+  const actualizarDatos = (piezas: readonly PiezaEnVisor[]) => {
+    piezasVigentes.clear()
+    for (const pieza of piezas) {
+      piezasVigentes.set(identificadorPieza(pieza), pieza)
+    }
+    for (const mapa of [colocadas, retenidas, saliendo]) {
+      for (const [id, cargado] of mapa) {
+        const vigente = piezasVigentes.get(id)
+        if (vigente !== undefined) {
+          cargado.pieza = vigente
+        }
+      }
+    }
+  }
 
   const avisarAsentado = () => {
     opciones.alAsentar?.()
@@ -441,6 +472,12 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       }
     }
     for (const cargado of aceptados) {
+      // La carga puede haber empezado antes de que llegara el último informe o
+      // las medidas: se monta con la versión vigente, no con la capturada.
+      const vigente = piezasVigentes.get(identificadorPieza(cargado.pieza))
+      if (vigente !== undefined) {
+        cargado.pieza = vigente
+      }
       candidatos.push({ cargado, origen: 'nueva' })
     }
 
@@ -546,6 +583,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   const retirar = (nuevoObjetivo: readonly PiezaEnVisor[]) => {
     objetivoFijado = true
     objetivo = nuevoObjetivo
+    actualizarDatos(nuevoObjetivo)
     conciliar([])
     // Una salida sin animación se asienta en el acto: nadie más avisará.
     if (!hayAnimacion()) {
@@ -697,6 +735,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     objetivoFijado = false
     objetivo = []
     oyentesAsentado.clear()
+    piezasVigentes.clear()
   }
 
   return {
@@ -707,6 +746,16 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     actualizar,
     configurarAnimaciones,
     resumen,
+    seleccionables: () => {
+      const ids: number[] = []
+      for (const cargado of colocadas.values()) {
+        const id = cargado.pieza.componenteId
+        if (typeof id === 'number' && !ids.includes(id)) {
+          ids.push(id)
+        }
+      }
+      return ids
+    },
     suscribirAsentado: (oyente) => {
       oyentesAsentado.add(oyente)
       return () => {

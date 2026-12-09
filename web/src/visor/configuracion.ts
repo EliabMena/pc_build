@@ -344,9 +344,15 @@ export function piezasConModulos(
  * El anclaje forma parte de la identidad: dos módulos del mismo modelo en
  * ranuras distintas son piezas distintas para el montaje animado, y un módulo
  * que cambia de ranura no se confunde con el anterior.
+ *
+ * El identificador de catálogo también la forma: dos productos distintos pueden
+ * resolver al mismo `model_key` y anclaje. Sin él, cambiar de producto dejaba
+ * el modelo anterior colgado del anclaje y la selección apuntaba a la pieza
+ * vieja; con él, la instancia se reemplaza. Los datos que no cambian la
+ * identidad (medidas, resaltado, exceso) se actualizan en el sitio.
  */
 export function identificadorPieza(pieza: PiezaEnVisor): string {
-  return `${pieza.categoria}/${pieza.clave}/${firmaAnclaje(pieza.anclaje)}`
+  return `${pieza.categoria}/${pieza.clave}/${firmaAnclaje(pieza.anclaje)}#${pieza.componenteId ?? 'sin-id'}`
 }
 
 /**

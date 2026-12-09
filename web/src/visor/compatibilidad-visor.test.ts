@@ -143,6 +143,47 @@ describe('aplicarCompatibilidad', () => {
   })
 })
 
+describe('estados sintéticos del informe (4.5)', () => {
+  test('error: solo resalta y explica lo que la API marcó como error', () => {
+    const aplicadas = aplicarCompatibilidad([pieza('gpu', 7)], informe([ERROR_GPU]))
+    expect(aplicadas[0]!.resaltado).toBe(true)
+    expect(explicacionesPieza(informe([ERROR_GPU]), 7).map((uno) => uno.severity)).toEqual([
+      'error',
+    ])
+  })
+
+  test('advertencia: se explica sin tratarla como error', () => {
+    const aplicadas = aplicarCompatibilidad([pieza('case', 9)], informe([AVISO]))
+    expect(aplicadas[0]!.resaltado).toBe(false)
+    expect(explicacionesPieza(informe([AVISO]), 9).map((uno) => uno.severity)).toEqual([
+      'advertencia',
+    ])
+  })
+
+  test('no verificable: no se resalta, no se afirma compatible y conserva el dato faltante', () => {
+    const faltante: CompatibilityResult = {
+      ...resultado(5, 'no_verificable', [7], 'No se puede medir la holgura.'),
+      missing_data: ['longitud máxima de la GPU'],
+    }
+    const reporte = informe([faltante])
+    const aplicadas = aplicarCompatibilidad([pieza('gpu', 7)], reporte)
+
+    expect(aplicadas[0]!.resaltado).toBe(false)
+    const explicaciones = explicacionesPieza(reporte, 7)
+    expect(explicaciones.map((uno) => uno.severity)).toEqual(['no_verificable'])
+    expect(explicaciones[0]!.missing_data).toEqual(['longitud máxima de la GPU'])
+  })
+
+  test('obsoleto: un informe de otra configuración no toca las piezas actuales', () => {
+    const viejo = resultado(5, 'error', [99], 'La GPU vieja no cabe.')
+    const reporte = informe([viejo], -25)
+
+    const aplicadas = aplicarCompatibilidad([pieza('gpu', 7)], reporte)
+    expect(aplicadas[0]!.resaltado).toBe(false)
+    expect(explicacionesPieza(reporte, 7)).toEqual([])
+  })
+})
+
 describe('explicacionesPieza', () => {
   test('devuelve los mensajes de la API de más grave a menos', () => {
     const aviso = resultado(8, 'advertencia', [7], 'Aviso del validador.')
