@@ -181,7 +181,7 @@ function PanelFpsRuta() {
             </p>
           </section>
 
-          <Link to="/catalogo" search={{ categoria: 'cpu' }} className={claseBotonPrimario}>
+          <Link to="/catalogo" search={{ categoria: 'cpu' }} className={`${claseBotonPrimario} self-start`}>
             Elegir piezas
             <Icono nombre="arrowRight" className="size-4" />
           </Link>

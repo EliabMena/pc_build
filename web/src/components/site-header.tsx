@@ -2,7 +2,7 @@
 import { Link } from '@tanstack/react-router'
 import { APP_NAME } from '../config'
 import { ThemeToggle } from './theme-toggle'
-import { claseContenedor } from './ui'
+import { claseContenedor, claseEnlaceNav } from './ui'
 
 const ENLACES = [
   { to: '/', etiqueta: 'Inicio' },
@@ -44,7 +44,7 @@ export function SiteHeader() {
               <li key={enlace.to}>
                 <Link
                   to={enlace.to}
-                  className="inline-flex min-h-11 items-center rounded-full px-gutter-md text-label-lg transition-colors duration-150"
+                  className={claseEnlaceNav}
                   activeOptions={{ exact: enlace.to === '/' }}
                   activeProps={{ className: 'bg-primary text-on-primary' }}
                   inactiveProps={{
