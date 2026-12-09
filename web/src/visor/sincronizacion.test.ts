@@ -114,6 +114,7 @@ interface Banco {
   liberados: THREE.Object3D[]
   unidades: (ResultadoMontaje | null)[]
   fallos: () => number
+  recuperaciones: () => number
   sincronizar: (objetivo: readonly PiezaEnVisor[], animaciones?: boolean) => void
 }
 
@@ -135,9 +136,13 @@ function banco(
   })
   const unidades: (ResultadoMontaje | null)[] = []
   let fallos = 0
+  let recuperaciones = 0
   const avisos: AvisosSincronizacion = {
     alFallar: () => {
       fallos += 1
+    },
+    alRecuperar: () => {
+      recuperaciones += 1
     },
     alUnidades: (conteo) => unidades.push(conteo),
   }
@@ -152,6 +157,7 @@ function banco(
     liberados,
     unidades,
     fallos: () => fallos,
+    recuperaciones: () => recuperaciones,
     sincronizar,
   }
 }
@@ -386,6 +392,8 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     await asentarCargas()
 
     expect(b.fallos()).toBe(0)
+    // Un error obsoleto tampoco anuncia una recuperación: nunca hubo fallo.
+    expect(b.recuperaciones()).toBe(0)
     // El lote fallido también descartó el gabinete: se vuelve a pedir.
     expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
 
@@ -400,13 +408,14 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(new Set(b.liberados).size).toBe(b.liberados.length)
   })
 
-  test('un fallo de una pieza que sigue en el objetivo desactiva el visor una sola vez', async () => {
+  test('un fallo de una pieza que sigue en el objetivo se avisa una sola vez', async () => {
     const b = banco()
     b.sincronizar([CASO, CPU])
     b.cargador.rechazar('cpu_amd')
     await asentarCargas()
 
     expect(b.fallos()).toBe(1)
+    expect(b.recuperaciones()).toBe(0)
 
     // No reintenta la pieza fallida ni las demás del lote: evita bucles.
     b.cargador.resolver('case_midtower')
@@ -432,6 +441,8 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
     expect(b.montaje.presentes().has(ID_CPU)).toBe(false)
     expect(b.fallos()).toBe(1)
+    // Quitar la pieza fallida convierte el fallo en recuperación una sola vez.
+    expect(b.recuperaciones()).toBe(1)
   })
 
   test('un cambio rápido de objetivo vuelve vigente el fallo de la pieza readmitida', async () => {
@@ -463,6 +474,63 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(b.fallos()).toBe(1)
     expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
     expect(b.montaje.presentes().size).toBe(0)
+  })
+
+  test('un fallo real de carga no desmonta la escena y se recupera al quitar la pieza', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.cargador.resolver('case_midtower')
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+
+    expect(b.fallos()).toBe(1)
+    expect(b.recuperaciones()).toBe(0)
+
+    // Cambios que mantienen la pieza fallida: el fallo sigue vigente y no se
+    // reintenta la carga ni se repite el aviso.
+    b.sincronizar([CASO, CPU])
+    b.sincronizar([CASO, CPU], false)
+    await asentarCargas()
+    expect(b.fallos()).toBe(1)
+    expect(b.recuperaciones()).toBe(0)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(1)
+
+    // Quitar la pieza fallida recupera el visor y vuelve a pedir lo pendiente.
+    b.sincronizar([CASO])
+    expect(b.recuperaciones()).toBe(1)
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+    asentarMontaje(b.montaje)
+    expect(b.montaje.presentes().has(ID_CASO)).toBe(true)
+    expect(b.cargador.porClave('case_midtower')).toHaveLength(2)
+
+    // La recuperación se avisa una sola vez, no en cada sincronización.
+    b.sincronizar([CASO])
+    expect(b.recuperaciones()).toBe(1)
+  })
+
+  test('volver a agregar la pieza fallida hace un solo intento nuevo', async () => {
+    const b = banco()
+    b.sincronizar([CASO, CPU])
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+    expect(b.fallos()).toBe(1)
+
+    b.sincronizar([CASO])
+    expect(b.recuperaciones()).toBe(1)
+    b.cargador.resolver('case_midtower')
+    await asentarCargas()
+
+    // Al volver la pieza se permite un intento nuevo, no un bucle.
+    b.sincronizar([CASO, CPU])
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+    b.cargador.rechazar('cpu_amd')
+    await asentarCargas()
+    expect(b.fallos()).toBe(2)
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
+
+    b.sincronizar([CASO, CPU])
+    expect(b.cargador.porClave('cpu_amd')).toHaveLength(2)
   })
 })
 
@@ -498,6 +566,7 @@ describe('resumen al asentarse (4.4)', () => {
     const unidades: (ResultadoMontaje | null)[] = []
     sincronizacion.sincronizar([CASO], true, {
       alFallar: () => {},
+      alRecuperar: () => {},
       alUnidades: (valor) => unidades.push(valor),
     })
     expect(unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 0, sinColocar: 1 })

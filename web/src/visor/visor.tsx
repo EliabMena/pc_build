@@ -30,11 +30,11 @@ interface VisorProps {
 export type VistaVisor = 'preparando' | 'no-disponible' | '3d'
 
 /** Sin WebGL o con fallo del renderizador, el visor no se muestra. */
-export function elegirVista(soporte: boolean | null, fallo3d: boolean): VistaVisor {
+export function elegirVista(soporte: boolean | null, falloWebgl: boolean): VistaVisor {
   if (soporte === null) {
     return 'preparando'
   }
-  if (!soporte || fallo3d) {
+  if (!soporte || falloWebgl) {
     return 'no-disponible'
   }
   return '3d'
@@ -42,13 +42,18 @@ export function elegirVista(soporte: boolean | null, fallo3d: boolean): VistaVis
 
 export function Visor({ piezas }: VisorProps) {
   const [soporte, setSoporte] = useState<boolean | null>(null)
-  const [fallo3d, setFallo3d] = useState(false)
+  // Fallo real del renderizador: WebGL no puede mostrarse y no hay reintento.
+  const [falloWebgl, setFalloWebgl] = useState(false)
+  // Fallo de carga de una pieza: es recuperable y no desmonta la escena.
+  const [falloPieza, setFalloPieza] = useState(false)
 
   useEffect(() => {
     setSoporte(puedeMostrar3d())
   }, [])
 
-  const alFallar3d = useCallback(() => setFallo3d(true), [])
+  const alFallarWebgl = useCallback(() => setFalloWebgl(true), [])
+  const alFallarPieza = useCallback(() => setFalloPieza(true), [])
+  const alRecuperarPieza = useCallback(() => setFalloPieza(false), [])
   const resolucion = resolverVisor(piezas)
 
   return (
@@ -56,8 +61,11 @@ export function Visor({ piezas }: VisorProps) {
       piezas={resolucion.piezas}
       avisos={resolucion.avisos}
       soporte={soporte}
-      fallo3d={fallo3d}
-      alFallar3d={alFallar3d}
+      falloWebgl={falloWebgl}
+      falloPieza={falloPieza}
+      alFallarWebgl={alFallarWebgl}
+      alFallarPieza={alFallarPieza}
+      alRecuperarPieza={alRecuperarPieza}
     />
   )
 }
@@ -67,13 +75,27 @@ interface ContenidoVisorProps {
   /** Avisos de representación de la RAM; no declaran compatibilidad. */
   avisos?: readonly AvisoVisor[]
   soporte: boolean | null
-  fallo3d: boolean
-  alFallar3d: () => void
+  /** Fallo fatal del navegador: se muestra «Visor 3D no disponible». */
+  falloWebgl: boolean
+  /** Falla la carga de una pieza: la escena sigue y se recupera al quitarla. */
+  falloPieza: boolean
+  alFallarWebgl: () => void
+  alFallarPieza: () => void
+  alRecuperarPieza: () => void
 }
 
 /** Renderiza el estado elegido; separado para probar cada caso sin navegador. */
-export function ContenidoVisor({ piezas, avisos = [], soporte, fallo3d, alFallar3d }: ContenidoVisorProps) {
-  const vista = elegirVista(soporte, fallo3d)
+export function ContenidoVisor({
+  piezas,
+  avisos = [],
+  soporte,
+  falloWebgl,
+  falloPieza,
+  alFallarWebgl,
+  alFallarPieza,
+  alRecuperarPieza,
+}: ContenidoVisorProps) {
+  const vista = elegirVista(soporte, falloWebgl)
 
   if (vista === 'preparando') {
     return (
@@ -90,6 +112,7 @@ export function ContenidoVisor({ piezas, avisos = [], soporte, fallo3d, alFallar
   return (
     <div>
       <AvisosRam avisos={avisos} />
+      {falloPieza ? <AvisoPiezaNoCargada /> : null}
       <LimiteVisor fallback={<AvisoSinVisor />}>
         <Suspense
           fallback={
@@ -98,9 +121,31 @@ export function ContenidoVisor({ piezas, avisos = [], soporte, fallo3d, alFallar
             </p>
           }
         >
-          <Visor3D piezas={piezas} alFallar={alFallar3d} />
+          <Visor3D
+            piezas={piezas}
+            alFallarWebgl={alFallarWebgl}
+            alFallarPieza={alFallarPieza}
+            alRecuperarPieza={alRecuperarPieza}
+          />
         </Suspense>
       </LimiteVisor>
+    </div>
+  )
+}
+
+/**
+ * Aviso de una carga fallida. No es el aviso de WebGL: la escena sigue
+ * montada con el resto de piezas y se recupera al quitar la que falló.
+ */
+export function AvisoPiezaNoCargada() {
+  return (
+    <div
+      role="alert"
+      className="mb-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md"
+    >
+      <p className="text-body-sm text-on-surface">
+        No se pudo cargar una pieza en el visor 3D. Quita esa pieza para recuperar la escena.
+      </p>
     </div>
   )
 }

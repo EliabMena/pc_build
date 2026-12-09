@@ -50,8 +50,12 @@ import {
 
 interface Visor3DProps {
   piezas: readonly PiezaEnVisor[]
-  /** Avisa al contenedor que el visor 3D no está disponible. */
-  alFallar: () => void
+  /** Fallo fatal de WebGL: el contenedor muestra «Visor 3D no disponible». */
+  alFallarWebgl: () => void
+  /** Falla la carga de una pieza: aviso recuperable, sin desmontar la escena. */
+  alFallarPieza: () => void
+  /** La pieza fallida salió del objetivo: el aviso recuperable se retira. */
+  alRecuperarPieza: () => void
 }
 
 /** Controles que el componente expone a los botones de cámara. */
@@ -75,7 +79,12 @@ function animacionesIniciales(): boolean {
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
+export default function Visor3D({
+  piezas,
+  alFallarWebgl,
+  alFallarPieza,
+  alRecuperarPieza,
+}: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
   const sincronizacion = useRef<Sincronizacion | null>(null)
@@ -95,7 +104,16 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
       return
     }
     setVistaActiva(VISTA_INICIAL)
-    const montada = montarEscena(nodo)
+    let montada: EscenaMontada
+    try {
+      montada = montarEscena(nodo, alFallarWebgl)
+    } catch {
+      // Fallo real de WebGL al crear el renderizador: se retira el lienzo a
+      // medias y el contenedor muestra el aviso autorizado, sin reintento.
+      nodo.replaceChildren()
+      alFallarWebgl()
+      return
+    }
     escena.current = montada
     sincronizacion.current = crearSincronizacion({
       escena: {
@@ -116,7 +134,7 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
       montada.desmontar()
       escena.current = null
     }
-  }, [])
+  }, [alFallarWebgl])
 
   useEffect(() => {
     const sync = sincronizacion.current
@@ -124,10 +142,11 @@ export default function Visor3D({ piezas, alFallar }: Visor3DProps) {
       return
     }
     sync.sincronizar(piezasDelMontaje, animaciones, {
-      alFallar,
+      alFallar: alFallarPieza,
+      alRecuperar: alRecuperarPieza,
       alUnidades: setUnidades,
     })
-  }, [firma, piezasDelMontaje, animaciones, alFallar])
+  }, [firma, piezasDelMontaje, animaciones, alFallarPieza, alRecuperarPieza])
 
   const irA = (id: VistaCamaraId) => {
     setVistaActiva(id)
@@ -211,7 +230,10 @@ function AvisoUnidades({
  * que manda. Mientras el usuario no haya tocado la cámara se reencuadra la
  * vista actual; si ya la manipuló, se conserva su encuadre.
  */
-function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
+function montarEscena(
+  contenedor: HTMLDivElement,
+  alFallarWebgl: () => void,
+): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
 
@@ -232,6 +254,14 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
   renderizador.toneMappingExposure = 1.05
   renderizador.domElement.className = 'block size-full'
   contenedor.appendChild(renderizador.domElement)
+
+  // La pérdida del contexto es un fallo real de WebGL, no de una pieza: no se
+  // intenta reconstruir la escena y se informa «Visor 3D no disponible».
+  const alPerderContexto = (evento: Event) => {
+    evento.preventDefault()
+    alFallarWebgl()
+  }
+  renderizador.domElement.addEventListener('webglcontextlost', alPerderContexto)
 
   // Entorno de estudio para los materiales metálicos: sin él, el acero y la
   // malla del frente reflejan negro y la vista frontal queda apagada.
@@ -473,6 +503,7 @@ function montarEscena(contenedor: HTMLDivElement): EscenaMontada {
       montaje.desmontar()
       escena.environment = null
       entorno.dispose()
+      renderizador.domElement.removeEventListener('webglcontextlost', alPerderContexto)
       renderizador.dispose()
       renderizador.domElement.remove()
     },

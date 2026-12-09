@@ -39,8 +39,14 @@ export interface EscenaSincronizable {
 
 /** Avisos que el visor atiende al cambiar la escena. */
 export interface AvisosSincronizacion {
-  /** La carga falló: el visor no puede mostrar la escena. */
+  /**
+   * Una pieza vigente no se pudo cargar. No es un fallo WebGL: la escena que
+   * ya estaba dibujada sigue en pie y se recupera cuando la pieza sale del
+   * objetivo. Se avisa una sola vez por fallo vigente.
+   */
   alFallar: () => void
+  /** El fallo dejó de estar vigente: la escena vuelve a cargar lo que falta. */
+  alRecuperar: () => void
   /**
    * Conteo de unidades a mostrar; `null` mientras no haya modelos y falten
    * piezas, para no informar un conteo parcial como si faltaran unidades.
@@ -109,10 +115,11 @@ export function crearSincronizacion({
 
   /**
    * Depura los fallos que dejaron de estar vigentes: la pieza salió del
-   * objetivo o ya tiene modelo en escena. Actualiza `fallado` y devuelve `true`
-   * solo en la transición a fallo, para avisar una vez por error vigente.
+   * objetivo o ya tiene modelo en escena. Actualiza `fallado` y devuelve solo
+   * las transiciones, para avisar una vez por error vigente y una vez por
+   * recuperación.
    */
-  const depurarFallos = (): boolean => {
+  const depurarFallos = (): 'fallo' | 'recuperado' | null => {
     const ids = idsObjetivo()
     const enEscena = escena.enEscena()
     for (const id of [...fallosVigentes]) {
@@ -122,7 +129,10 @@ export function crearSincronizacion({
     }
     const antes = fallado
     fallado = fallosVigentes.size > 0
-    return !antes && fallado
+    if (antes === fallado) {
+      return null
+    }
+    return fallado ? 'fallo' : 'recuperado'
   }
 
   /**
@@ -211,12 +221,13 @@ export function crearSincronizacion({
         for (const pieza of fallidas) {
           fallosVigentes.add(identificadorPieza(pieza))
         }
-        if (depurarFallos()) {
-          avisosActuales.alFallar()
+        const transicion = depurarFallos()
+        if (transicion !== null) {
+          avisosActuales[transicion === 'fallo' ? 'alFallar' : 'alRecuperar']()
         }
         if (fallado) {
-          // El error sigue vigente: la escena no puede mostrarse y no se
-          // reintenta la misma pieza, para no entrar en un bucle de cargas.
+          // El error sigue vigente: no se reintenta la misma pieza, para no
+          // entrar en un bucle de cargas. La escena ya dibujada se conserva.
           return
         }
         // El lote quedó obsoleto antes de fallar. Las piezas que siguen en la
@@ -249,7 +260,9 @@ export function crearSincronizacion({
 
     // El fallo de una pieza que ya salió del objetivo deja de ser vigente y el
     // visor puede recuperarse; si la pieza vuelve, se pedirá de nuevo.
-    depurarFallos()
+    if (depurarFallos() === 'recuperado') {
+      avisos.alRecuperar()
+    }
 
     const enEscena = escena.enEscena()
     const enCamino = idsEnCamino()

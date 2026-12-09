@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AvisoSinVisor, AvisosRam, ContenidoVisor, Visor, elegirVista } from './visor'
+import {
+  AvisoPiezaNoCargada,
+  AvisoSinVisor,
+  AvisosRam,
+  ContenidoVisor,
+  Visor,
+  elegirVista,
+} from './visor'
 import { piezasEnVisor } from './configuracion'
 
 const PIEZAS = piezasEnVisor([
@@ -27,8 +34,11 @@ test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa',
     createElement(ContenidoVisor, {
       piezas: PIEZAS,
       soporte: false,
-      fallo3d: false,
-      alFallar3d: () => {},
+      falloWebgl: false,
+      falloPieza: false,
+      alFallarWebgl: () => {},
+      alFallarPieza: () => {},
+      alRecuperarPieza: () => {},
     }),
   )
 
@@ -43,8 +53,11 @@ test('si el renderizador 3D falla, muestra el mismo aviso sin listar piezas', ()
     createElement(ContenidoVisor, {
       piezas: PIEZAS,
       soporte: true,
-      fallo3d: true,
-      alFallar3d: () => {},
+      falloWebgl: true,
+      falloPieza: false,
+      alFallarWebgl: () => {},
+      alFallarPieza: () => {},
+      alRecuperarPieza: () => {},
     }),
   )
 
@@ -53,13 +66,43 @@ test('si el renderizador 3D falla, muestra el mismo aviso sin listar piezas', ()
   expect(html).not.toContain('<canvas')
 })
 
+test('un fallo de carga de pieza avisa sin desmontar el visor', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoVisor, {
+      piezas: PIEZAS,
+      soporte: true,
+      falloWebgl: false,
+      falloPieza: true,
+      alFallarWebgl: () => {},
+      alFallarPieza: () => {},
+      alRecuperarPieza: () => {},
+    }),
+  )
+
+  expect(html).toContain('Cargando visor 3D')
+  expect(html).not.toContain('Visor 3D no disponible')
+  expect(html).toContain('No se pudo cargar una pieza')
+  expect(html).toContain('Quita esa pieza para recuperar la escena')
+})
+
+test('el aviso de pieza fallida no promete compatibilidad ni vista alternativa', () => {
+  const html = renderToStaticMarkup(createElement(AvisoPiezaNoCargada))
+
+  expect(html).toContain('role="alert"')
+  expect(html).not.toContain('compatible')
+  expect(html).not.toContain('vista 2D')
+})
+
 test('con soporte el visor carga la escena 3D', () => {
   const html = renderToStaticMarkup(
     createElement(ContenidoVisor, {
       piezas: PIEZAS,
       soporte: true,
-      fallo3d: false,
-      alFallar3d: () => {},
+      falloWebgl: false,
+      falloPieza: false,
+      alFallarWebgl: () => {},
+      alFallarPieza: () => {},
+      alRecuperarPieza: () => {},
     }),
   )
 
@@ -81,8 +124,11 @@ test('más de cuatro módulos avisa representación incompleta sin hablar de com
       piezas: PIEZAS,
       avisos: [{ tipo: 'ram-representacion-incompleta', modulos: 6 }],
       soporte: true,
-      fallo3d: false,
-      alFallar3d: () => {},
+      falloWebgl: false,
+      falloPieza: false,
+      alFallarWebgl: () => {},
+      alFallarPieza: () => {},
+      alRecuperarPieza: () => {},
     }),
   )
 
