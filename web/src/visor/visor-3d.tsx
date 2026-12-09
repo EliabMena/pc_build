@@ -24,6 +24,7 @@ import {
 } from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
 import type { ModeloCargado } from './carga'
+import { cuadroNecesitaDibujo } from './ciclo-visor'
 import {
   avisoRepresentacion,
   firmaPiezas,
@@ -645,7 +646,7 @@ function montarEscena(
     ultimo = ahora
     const animando = montaje.actualizar(dt)
     const movido = controles.update()
-    if (animando || movido || mantenerFueraDeLaCaja()) {
+    if (cuadroNecesitaDibujo(animando, movido, mantenerFueraDeLaCaja)) {
       dibujar()
     }
   }
