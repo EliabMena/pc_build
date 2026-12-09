@@ -36,6 +36,21 @@ function cargado(piezaEnVisor: PiezaEnVisor, nombre: string): ModeloCargado {
   return { pieza: piezaEnVisor, modelo }
 }
 
+/** Unidad SATA sintética con una huella concreta sobre la cubierta. */
+function cargadoConMedidas(
+  piezaEnVisor: PiezaEnVisor,
+  nombre: string,
+  ancho: number,
+  fondo: number,
+): ModeloCargado {
+  const modelo = new THREE.Group()
+  modelo.name = nombre
+  modelo.add(
+    new THREE.Mesh(new THREE.BoxGeometry(ancho, 1, fondo), new THREE.MeshBasicMaterial()),
+  )
+  return { pieza: piezaEnVisor, modelo }
+}
+
 interface CablesFalsos {
   construir: (cargados: readonly ModeloCargado[]) => THREE.Object3D | null
   /** Identidades de las piezas con las que se construyó cada grupo. */
@@ -210,37 +225,137 @@ describe('altas y bajas rápidas (4.4)', () => {
     expect(liberados).not.toContain(cpu.modelo)
   })
 
-  test('al perder espacio oculta y libera unidad desplazada, y la recupera al liberar sitio', () => {
+  test('la unidad que no cabe no se dibuja ni se cuenta, y reaparece al liberar sitio', () => {
+    const { grupo, montaje, liberados, cables } = banco()
+    const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+    const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'ssd_sata_25')
+    const unidadChica = cargadoConMedidas(chica, 'unidad_25', 8, 8)
+    const unidadGrande = cargadoConMedidas(grande, 'unidad_grande', 36, 18)
+
+    montaje.agregar([unidadChica])
+    asentar(montaje)
+    expect(grupo.children).toContain(unidadChica.modelo)
+
+    // Las dos huellas no caben juntas: el reparto solo admite la grande.
+    montaje.agregar([unidadGrande])
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(false)
+    expect(montaje.presentes().has(identificadorPieza(grande))).toBe(true)
+    expect(grupo.children).not.toContain(unidadChica.modelo)
+    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(true)
+    expect(liberados).not.toContain(unidadChica.modelo)
+    expect(montaje.resumen([chica, grande]).bahias).toEqual({
+      total: 2,
+      colocadas: 1,
+      sinColocar: 1,
+    })
+    expect(cablesDe(grupo)?.visible).toBe(false)
+
+    asentar(montaje)
+    expect(cables.construidos.at(-1)).toEqual([identificadorPieza(grande)])
+    expect(
+      avisoRepresentacion('unidades', montaje.resumen([chica, grande]).bahias),
+    ).toBe('Se dibujan 1 de 2 unidades. La representación está incompleta.')
+
+    // Al retirar la grande, el sitio libre reincorpora la chica sin recargarla.
+    montaje.retirar([chica])
+    asentar(montaje)
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(true)
+    expect(montaje.presentes().has(identificadorPieza(grande))).toBe(false)
+    expect(grupo.children.filter((hijo) => hijo === unidadChica.modelo)).toHaveLength(1)
+    expect(liberados).not.toContain(unidadChica.modelo)
+    expect(liberados.filter((objeto) => objeto === unidadGrande.modelo)).toHaveLength(1)
+    expect(montaje.resumen([chica]).bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
+  })
+
+  test('sin animaciones el reparto también excluye la que no cabe y la recupera al liberar sitio', () => {
+    const { grupo, montaje, liberados } = banco({ animaciones: false })
+    const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+    const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'ssd_sata_25')
+    const unidadChica = cargadoConMedidas(chica, 'unidad_25', 8, 8)
+    const unidadGrande = cargadoConMedidas(grande, 'unidad_grande', 36, 18)
+
+    montaje.agregar([unidadChica, unidadGrande])
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(false)
+    expect(montaje.presentes().has(identificadorPieza(grande))).toBe(true)
+    expect(grupo.children).not.toContain(unidadChica.modelo)
+    expect(montaje.resumen([chica, grande]).bahias).toEqual({
+      total: 2,
+      colocadas: 1,
+      sinColocar: 1,
+    })
+
+    montaje.retirar([chica])
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(true)
+    expect(montaje.presentes().has(identificadorPieza(grande))).toBe(false)
+    expect(grupo.children).toContain(unidadChica.modelo)
+    expect(liberados).not.toContain(unidadChica.modelo)
+    expect(montaje.resumen([chica]).bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
+  })
+
+  test('una pieza que vuelve mientras sale solo se reincorpora si el reparto le da sitio', () => {
     const { grupo, montaje, liberados } = banco()
     const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
     const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'ssd_sata_25')
-    const anterior = cargado(chica, 'unidad_25')
-    const unidadGrande = cargado(grande, 'unidad_grande')
-    anterior.modelo.clear()
-    anterior.modelo.add(new THREE.Mesh(new THREE.BoxGeometry(8, 1, 8), new THREE.MeshBasicMaterial()))
-    unidadGrande.modelo.clear()
-    unidadGrande.modelo.add(new THREE.Mesh(new THREE.BoxGeometry(36, 1, 18), new THREE.MeshBasicMaterial()))
+    const unidadChica = cargadoConMedidas(chica, 'unidad_25', 8, 8)
+    const unidadGrande = cargadoConMedidas(grande, 'unidad_grande', 36, 18)
 
-    montaje.agregar([anterior])
+    montaje.agregar([unidadChica])
+    montaje.retirar([chica])
     asentar(montaje)
+
+    // La chica empieza a salir y, mientras sigue en escena, llega la grande.
+    montaje.retirar([])
+    montaje.actualizar(DURACION_SALIDA / 3)
+    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(true)
+    montaje.retirar([grande])
     montaje.agregar([unidadGrande])
 
-    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(true)
-    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(true)
-    expect(anterior.modelo.position.toArray()).not.toEqual(unidadGrande.modelo.position.toArray())
-    expect(cablesDe(grupo)?.visible).toBe(false)
+    // Vuelve al objetivo antes de terminar la salida, pero no hay sitio: no se
+    // declara colocada ni se duplica; queda retenida para cuando lo haya.
+    montaje.retirar([chica, grande])
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(false)
+    expect(montaje.presentes().has(identificadorPieza(grande))).toBe(true)
+    expect(grupo.children.filter((hijo) => hijo === unidadChica.modelo)).toHaveLength(0)
+    expect(montaje.resumen([chica, grande]).bahias).toEqual({
+      total: 2,
+      colocadas: 1,
+      sinColocar: 1,
+    })
     asentar(montaje)
-    expect(grupo.children).toContain(anterior.modelo)
-    expect(liberados).not.toContain(anterior.modelo)
-    expect(montaje.resumen([chica, grande]).bahias).toEqual({ total: 2, colocadas: 2, sinColocar: 0 })
-    expect(avisoRepresentacion('unidades', { total: 2, colocadas: 1 })).toBe(
-      'Se dibujan 1 de 2 unidades. La representación está incompleta.',
-    )
+    expect(liberados).not.toContain(unidadChica.modelo)
 
-    montaje.retirar([])
+    // Al retirar la grande, la chica retenida ocupa el sitio libre.
+    montaje.retirar([chica])
     asentar(montaje)
-    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(false)
-    expect(liberados).toContain(anterior.modelo)
+    expect(montaje.presentes().has(identificadorPieza(chica))).toBe(true)
+    expect(grupo.children.filter((hijo) => hijo === unidadChica.modelo)).toHaveLength(1)
+    expect(liberados).not.toContain(unidadChica.modelo)
+  })
+
+  test('altas y bajas rápidas de unidades con y sin sitio no duplican ni dejan cables de rechazadas', () => {
+    const { grupo, montaje, liberados, cables } = banco()
+    const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+    const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'ssd_sata_25')
+    const unidadChica = cargadoConMedidas(chica, 'unidad_25', 8, 8)
+
+    montaje.agregar([unidadChica])
+    asentar(montaje)
+
+    for (let vuelta = 0; vuelta < 3; vuelta += 1) {
+      const unidadGrande = cargadoConMedidas(grande, `unidad_grande_${vuelta}`, 36, 18)
+      montaje.agregar([unidadGrande])
+      expect(grupo.children.filter((hijo) => hijo.name.startsWith('unidad_grande'))).toHaveLength(1)
+      expect(montaje.presentes().has(identificadorPieza(chica))).toBe(false)
+      expect(montaje.presentes().has(identificadorPieza(grande))).toBe(true)
+
+      montaje.retirar([chica])
+      expect(montaje.presentes().has(identificadorPieza(chica))).toBe(true)
+      asentar(montaje)
+      expect(montaje.presentes().has(identificadorPieza(grande))).toBe(false)
+      expect(grupo.children.filter((hijo) => hijo.name === 'unidad_25')).toHaveLength(1)
+      expect(cables.construidos.at(-1)).toEqual([identificadorPieza(chica)])
+      expect(liberados.filter((objeto) => objeto === unidadGrande.modelo)).toHaveLength(1)
+    }
   })
 
   test('los cables no quedan flotando: se ocultan al moverse y se rehacen al asentar', () => {

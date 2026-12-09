@@ -84,16 +84,22 @@ export function crearSincronizacion({
   let avisosActuales: AvisosSincronizacion | null = null
   let fallado = false
 
-  /** Publica el conteo parcial solo cuando la escena ya tiene modelos. */
+  /**
+   * Publica el conteo solo cuando ya tiene modelo toda la configuración.
+   *
+   * Mientras una pieza sigue cargando no se puede saber si cabrá: se informa
+   * `null` en vez de un parcial. Una pieza ya cargada que el reparto rechazó sí
+   * cuenta como conocida, para avisar que la representación está incompleta.
+   */
   const avisarUnidades = () => {
     if (avisosActuales === null) {
       return
     }
     const enEscena = escena.enEscena()
-    const faltan = objetivoActual.some(
+    const faltaCargar = objetivoActual.some(
       (pieza) => !enEscena.has(identificadorPieza(pieza)),
     )
-    if (faltan && escena.presentes().size === 0) {
+    if (faltaCargar) {
       avisosActuales.alUnidades(null)
     } else {
       avisosActuales.alUnidades(escena.resumen(objetivoActual))

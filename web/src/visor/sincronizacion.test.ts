@@ -64,7 +64,7 @@ interface Llamada {
 }
 
 /** Cargador asíncrono que solo resuelve cuando la prueba lo pide. */
-function cargadorControlado() {
+function cargadorControlado(crear: (clave: ClaveModelo) => THREE.Object3D = modeloDe) {
   const llamadas: Llamada[] = []
   const cargar = (clave: ClaveModelo): Promise<THREE.Object3D> => {
     const pendiente = diferida<THREE.Object3D>()
@@ -75,7 +75,7 @@ function cargadorControlado() {
     llamadas.filter((llamada) => llamada.clave === clave)
   const resolver = (clave: ClaveModelo) => {
     for (const llamada of porClave(clave)) {
-      llamada.diferida.resolver(modeloDe(clave))
+      llamada.diferida.resolver(crear(clave))
     }
   }
   const rechazar = (clave: ClaveModelo) => {
@@ -84,6 +84,20 @@ function cargadorControlado() {
     }
   }
   return { cargar, llamadas, porClave, resolver, rechazar }
+}
+
+/** Unidad SATA sintética con una huella concreta sobre la cubierta. */
+function unidadDe(
+  nombre: string,
+  ancho: number,
+  fondo: number,
+): THREE.Group {
+  const modelo = new THREE.Group()
+  modelo.name = nombre
+  modelo.add(
+    new THREE.Mesh(new THREE.BoxGeometry(ancho, 1, fondo), new THREE.MeshBasicMaterial()),
+  )
+  return modelo
 }
 
 /** Deja correr las respuestas pendientes de las cargas. */
@@ -102,10 +116,12 @@ interface Banco {
   sincronizar: (objetivo: readonly PiezaEnVisor[], animaciones?: boolean) => void
 }
 
-function banco(opciones: { animaciones?: boolean } = {}): Banco {
+function banco(
+  opciones: { animaciones?: boolean; modelo?: (clave: ClaveModelo) => THREE.Object3D } = {},
+): Banco {
   const grupo = new THREE.Group()
   const liberados: THREE.Object3D[] = []
-  const cargador = cargadorControlado()
+  const cargador = cargadorControlado(opciones.modelo)
   const montaje = crearMontajeAnimado({
     grupo,
     liberar: (objeto) => liberados.push(objeto),
@@ -315,5 +331,47 @@ describe('ciclo real del visor: altas, bajas y carga asíncrona (4.4)', () => {
     expect(b.fallos()).toBe(1)
     expect(b.montaje.presentes().size).toBe(0)
     expect(b.liberados.filter((objeto) => objeto.name === 'case_midtower')).toHaveLength(1)
+  })
+
+  test('no anuncia un conteo parcial mientras falta cargar y distingue la rechazada', async () => {
+    const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+    const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'hdd_35')
+    const b = banco({
+      modelo: (clave) =>
+        clave === 'hdd_35' ? unidadDe('hdd_35', 36, 18) : unidadDe('ssd_sata_25', 8, 8),
+    })
+    const idChica = identificadorPieza(chica)
+    const idGrande = identificadorPieza(grande)
+
+    // La grande ya está montada y la chica todavía no llegó.
+    b.sincronizar([grande])
+    b.cargador.resolver('hdd_35')
+    await asentarCargas()
+    asentarMontaje(b.montaje)
+    expect(b.unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
+
+    b.sincronizar([chica, grande])
+    // Mientras la chica carga no se anuncia «1 de 2»: todavía no se sabe.
+    expect(b.unidades.at(-1)).toBeNull()
+
+    b.cargador.resolver('ssd_sata_25')
+    await asentarCargas()
+    expect(b.cargador.porClave('ssd_sata_25')).toHaveLength(1)
+    // Ya cargada pero sin sitio: se informa como rechazada, no como pendiente.
+    expect(b.unidades.at(-1)?.bahias).toEqual({ total: 2, colocadas: 1, sinColocar: 1 })
+    expect(b.montaje.presentes().has(idChica)).toBe(false)
+    expect(b.montaje.presentes().has(idGrande)).toBe(true)
+
+    // Al quitar la grande, la chica retenida ocupa el sitio sin pedirse de nuevo
+    // y el aviso pasa a estar completo, también al terminar la salida.
+    b.sincronizar([chica])
+    expect(b.unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
+    asentarMontaje(b.montaje)
+    expect(b.cargador.porClave('ssd_sata_25')).toHaveLength(1)
+    expect(b.montaje.presentes().has(idChica)).toBe(true)
+    expect(b.montaje.presentes().has(idGrande)).toBe(false)
+    expect(enGrupo(b.grupo, chica)).toHaveLength(1)
+    expect(enGrupo(b.grupo, grande)).toHaveLength(0)
+    expect(b.unidades.at(-1)?.bahias).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
   })
 })

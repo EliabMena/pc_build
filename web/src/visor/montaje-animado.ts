@@ -7,8 +7,14 @@
  * estaban conservan su sitio. También mueve la palanca del socket y los seguros
  * de la RAM mientras el CPU o los módulos entran o salen.
  *
- * Los cables se construyen con las posiciones reales de los conectores ya
- * montados y permanecen ocultos mientras hay una animación en curso. Se
+ * La admisión la decide siempre el reparto geométrico: cada conciliación
+ * devuelve qué identidades caben y cuáles no. Una pieza rechazada conserva su
+ * modelo retenido fuera del grupo —no se dibuja ni cuenta— y vuelve sola cuando
+ * otra salida libera sitio, sin recargarla. Así una unidad que no entra no se
+ * confunde con una colocada solo porque su modelo siga colgando del grupo.
+ *
+ * Los cables se construyen con las posiciones reales de los conectores de las
+ * piezas colocadas y permanecen ocultos mientras hay una animación en curso. Se
  * reconstruyen al terminar, así una secuencia rápida de altas y bajas no deja
  * cables flotando ni piezas duplicadas: cada identidad tiene un solo modelo y
  * una sola transición.
@@ -57,6 +63,12 @@ interface Tramo {
   alTerminar?: () => void
 }
 
+/** Origen de una pieza dentro de una conciliación. */
+interface Candidato {
+  cargado: ModeloCargado
+  origen: 'colocada' | 'retenida' | 'saliendo' | 'nueva'
+}
+
 /** Opciones del montaje animado. */
 export interface OpcionesMontajeAnimado {
   grupo: THREE.Group
@@ -75,10 +87,8 @@ export interface MontajeAnimado {
   /** Identidades de las piezas colocadas y fuera de animación de salida. */
   presentes: () => ReadonlySet<string>
   /**
-   * Identidades con un modelo en el grupo: colocadas y en salida.
-   *
-   * Una pieza que está saliendo todavía ocupa la escena, así que no se debe
-   * volver a cargar mientras su modelo exista.
+   * Identidades con un modelo propio: colocadas, retenidas por falta de sitio y
+   * en salida. Una pieza retenida o que está saliendo no se debe volver a pedir.
    */
   enEscena: () => ReadonlySet<string>
   /** Retira las piezas que no estén en la configuración objetivo. */
@@ -135,15 +145,23 @@ export function desplazamientoDeMontaje(pieza: PiezaEnVisor): THREE.Vector3 {
 export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAnimado {
   const { grupo, liberar, construirCables } = opciones
   let animaciones = opciones.animaciones ?? true
-  /** Piezas colocadas que no están saliendo. */
+  /** Piezas admitidas por el reparto y dibujadas en el grupo. */
   const colocadas = new Map<string, ModeloCargado>()
-  /** Piezas en animación de salida, todavía en el grupo. */
+  /** Piezas del objetivo sin sitio: conservan su modelo, pero no se dibujan. */
+  const retenidas = new Map<string, ModeloCargado>()
+  /** Piezas fuera del objetivo que todavía están saliendo. */
   const saliendo = new Map<string, ModeloCargado>()
   /** Una transición por identidad: nunca hay dos piezas del mismo id. */
   const tramos = new Map<string, Tramo>()
   const liberados = new WeakSet<THREE.Object3D>()
   let cables: THREE.Object3D | null = null
   let cablesPendientes = false
+  /** Último objetivo entregado por el armador. */
+  let objetivo: readonly PiezaEnVisor[] = []
+  /** Solo se retiran piezas después de que el armador fijó un objetivo. */
+  let objetivoFijado = false
+  /** Una salida terminó y liberó sitio: hay que reconciliar el objetivo. */
+  let reconciliarAlAsentar = false
 
   const soltar = (objeto: THREE.Object3D) => {
     if (liberados.has(objeto)) {
@@ -164,6 +182,11 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     objeto.quaternion.copy(pose.quaternion)
     objeto.scale.copy(pose.escala)
   }
+
+  const mismaPose = (a: Pose, b: Pose): boolean =>
+    a.posicion.distanceToSquared(b.posicion) < 1e-12 &&
+    a.quaternion.angleTo(b.quaternion) < 1e-6 &&
+    a.escala.distanceToSquared(b.escala) < 1e-12
 
   const interpolar = (tramo: Tramo, avance: number) => {
     const t = suavizar(avance)
@@ -225,6 +248,7 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
         grupo.remove(cargado.modelo)
         saliendo.delete(id)
         soltar(cargado.modelo)
+        reconciliarAlAsentar = true
       },
     })
   }
@@ -235,13 +259,6 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       soltar(cables)
       cables = null
     }
-  }
-
-  const ocultarCables = () => {
-    if (cables !== null) {
-      cables.visible = false
-    }
-    cablesPendientes = true
   }
 
   /**
@@ -279,8 +296,8 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     if (construirCables === undefined) {
       return
     }
-    // Una pieza que está saliendo no aporta cables: su última posición ya no
-    // representa la configuración y dejaría un cable colgando de la nada.
+    // Una pieza que está saliendo o retenida no aporta cables: su posición ya
+    // no representa la configuración y dejaría un cable colgando de la nada.
     const nuevo = construirEnOrigen()
     if (nuevo === null) {
       return
@@ -291,6 +308,9 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   }
 
   const hayAnimacion = () => tramos.size > 0
+
+  const haySalidas = () =>
+    [...tramos.values()].some((tramo) => tramo.tipo === 'salida')
 
   const actualizarMecanismos = () => {
     let abrirCpu = 0
@@ -334,202 +354,190 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     }
   }
 
-  const retirar = (objetivo: readonly PiezaEnVisor[]) => {
-    const objetivoIds = new Set(objetivo.map(identificadorPieza))
+  /**
+   * Ajusta la escena al último objetivo y a los modelos recién cargados.
+   *
+   * El reparto devuelve explícitamente las identidades admitidas: una pieza
+   * que ya estaba en el grupo pero ahora no cabe pasa a retenida, y una
+   * retenida que recupera sitio vuelve a entrar. El parentesco con el grupo no
+   * se usa nunca como prueba de admisión.
+   */
+  const conciliar = (nuevos: readonly ModeloCargado[]) => {
+    const idsObjetivo = new Set(objetivo.map(identificadorPieza))
 
-    // Una pieza que vuelve al objetivo antes de terminar su salida no se
-    // recarga: se cancela la salida, sigue siendo la misma pieza y se anima de
-    // vuelta a su anclaje desde donde quedó.
-    for (const [id, cargado] of [...saliendo]) {
-      if (!objetivoIds.has(id)) {
+    // Recién cargadas: una identidad ya tiene dueño, aunque esté saliendo.
+    const aceptados: ModeloCargado[] = []
+    for (const cargado of nuevos) {
+      const id = identificadorPieza(cargado.pieza)
+      if (colocadas.has(id) || retenidas.has(id)) {
+        soltar(cargado.modelo)
         continue
       }
-      saliendo.delete(id)
-      tramos.delete(id)
-      colocadas.set(id, cargado)
-      cargado.modelo.visible = true
-    }
-
-    for (const [id, cargado] of [...colocadas]) {
-      if (objetivoIds.has(id)) {
-        continue
+      if (saliendo.has(id)) {
+        const viejo = saliendo.get(id)
+        saliendo.delete(id)
+        tramos.delete(id)
+        if (viejo !== undefined) {
+          grupo.remove(viejo.modelo)
+          soltar(viejo.modelo)
+        }
       }
-      colocadas.delete(id)
-      saliendo.set(id, cargado)
-      cargado.modelo.visible = true
-      programarSalida(cargado)
+      aceptados.push(cargado)
     }
 
-    // Una pieza que se va puede cambiar el apoyo de las que quedan (el cooler
-    // mide al CPU, las unidades SATA se reparten en la cubierta). Se recalcula
-    // solo lo que sigue montado y se anima el ajuste.
-    if (colocadas.size > 0) {
+    // Lo que deja el objetivo: lo colocado empieza a salir y lo retenido se
+    // libera sin animación porque nunca se dibujó. Antes del primer `retirar`
+    // el armador no fijó objetivo: lo agregado no retira nada.
+    if (objetivoFijado) {
+      for (const [id, cargado] of [...colocadas]) {
+        if (idsObjetivo.has(id)) {
+          continue
+        }
+        colocadas.delete(id)
+        saliendo.set(id, cargado)
+        cargado.modelo.visible = true
+        programarSalida(cargado)
+      }
+      for (const [id, cargado] of [...retenidas]) {
+        if (idsObjetivo.has(id)) {
+          continue
+        }
+        retenidas.delete(id)
+        grupo.remove(cargado.modelo)
+        soltar(cargado.modelo)
+      }
+    }
+
+    const candidatos: Candidato[] = []
+    for (const cargado of colocadas.values()) {
+      candidatos.push({ cargado, origen: 'colocada' })
+    }
+    for (const cargado of retenidas.values()) {
+      candidatos.push({ cargado, origen: 'retenida' })
+    }
+    for (const [id, cargado] of saliendo) {
+      if (idsObjetivo.has(id)) {
+        candidatos.push({ cargado, origen: 'saliendo' })
+      }
+    }
+    for (const cargado of aceptados) {
+      candidatos.push({ cargado, origen: 'nueva' })
+    }
+
+    if (candidatos.length > 0) {
       const previas = new Map<string, Pose>()
-      for (const [id, cargado] of colocadas) {
-        previas.set(id, leerPose(cargado.modelo))
+      for (const { cargado } of candidatos) {
+        if (cargado.modelo.parent === grupo) {
+          previas.set(identificadorPieza(cargado.pieza), leerPose(cargado.modelo))
+        }
       }
-      montarPiezas([...colocadas.values()], grupo)
-      for (const [id, cargado] of colocadas) {
-        const anterior = previas.get(id)
-        if (anterior === undefined) {
+
+      const resultado = montarPiezas(
+        candidatos.map((candidato) => candidato.cargado),
+        grupo,
+      )
+      opciones.alColocar?.()
+
+      for (const { cargado, origen } of candidatos) {
+        const id = identificadorPieza(cargado.pieza)
+        if (!resultado.admitidas.has(id)) {
+          // Rechazada: se conserva el modelo fuera del grupo, sin sumar al
+          // conteo ni a los cables; vuelve cuando haya sitio.
+          if (origen === 'colocada') {
+            colocadas.delete(id)
+          } else if (origen === 'saliendo') {
+            saliendo.delete(id)
+          }
+          tramos.delete(id)
+          grupo.remove(cargado.modelo)
+          cargado.modelo.visible = true
+          retenidas.set(id, cargado)
           continue
         }
+
+        if (origen === 'colocada') {
+          const anterior = previas.get(id)
+          if (anterior === undefined) {
+            continue
+          }
+          const destino = leerPose(cargado.modelo)
+          if (mismaPose(anterior, destino)) {
+            continue
+          }
+          tramos.delete(id)
+          programar({
+            id,
+            pieza: cargado.pieza,
+            objeto: cargado.modelo,
+            desde: anterior,
+            hasta: destino,
+            duracion: DURACION_AJUSTE,
+            transcurrido: 0,
+            tipo: 'ajuste',
+          })
+          continue
+        }
+
+        // Entra por primera vez, vuelve de una salida o recupera sitio.
+        saliendo.delete(id)
+        retenidas.delete(id)
+        colocadas.set(id, cargado)
+        cargado.modelo.visible = true
         const destino = leerPose(cargado.modelo)
-        if (
-          anterior.posicion.distanceToSquared(destino.posicion) < 1e-12 &&
-          anterior.quaternion.angleTo(destino.quaternion) < 1e-6
-        ) {
-          continue
-        }
+        const anterior = previas.get(id)
+        const desde: Pose =
+          anterior ??
+          {
+            posicion: destino.posicion
+              .clone()
+              .add(desplazamientoDeMontaje(cargado.pieza)),
+            quaternion: destino.quaternion.clone(),
+            escala: destino.escala.clone(),
+          }
+        escribirPose(cargado.modelo, desde)
         tramos.delete(id)
         programar({
           id,
           pieza: cargado.pieza,
           objeto: cargado.modelo,
-          desde: anterior,
+          desde,
           hasta: destino,
-          duracion: DURACION_AJUSTE,
+          duracion: DURACION_ENTRADA,
           transcurrido: 0,
-          tipo: 'ajuste',
+          tipo: 'entrada',
         })
       }
     }
 
     if (hayAnimacion()) {
-      ocultarCables()
-    } else {
       reconstruirCables()
-    }
-  }
-
-  const agregar = (cargados: readonly ModeloCargado[]) => {
-    const nuevos: ModeloCargado[] = []
-    for (const cargado of cargados) {
-      const id = identificadorPieza(cargado.pieza)
-      if (colocadas.has(id)) {
-        // Ya está en escena: el modelo recién cargado sobra.
-        soltar(cargado.modelo)
-        continue
-      }
-      if (saliendo.has(id)) {
-        // Vuelve antes de terminar su salida: se descarta el que salía y entra
-        // el nuevo, así no quedan dos modelos de la misma pieza.
-        const saliente = saliendo.get(id)
-        saliendo.delete(id)
-        tramos.delete(id)
-        if (saliente !== undefined) {
-          grupo.remove(saliente.modelo)
-          soltar(saliente.modelo)
-        }
-      }
-      nuevos.push(cargado)
-    }
-    if (nuevos.length === 0) {
-      return
-    }
-
-    const previas = new Map<string, Pose>()
-    for (const [id, cargado] of colocadas) {
-      previas.set(id, leerPose(cargado.modelo))
-    }
-
-    const antes = new Set(colocadas.keys())
-    montarPiezas([...colocadas.values(), ...nuevos], grupo)
-    opciones.alColocar?.()
-
-    // Repartir de nuevo puede dejar fuera una pieza que antes cabía. Retírala
-    // de la escena sin cambiar el objetivo del armador; `resumen` informa el
-    // déficit y el siguiente reparto la reincorpora si vuelve a haber sitio.
-    for (const [id, cargado] of [...colocadas]) {
-      if (cargado.modelo.parent === grupo) {
-        cargado.modelo.visible = true
-        continue
-      }
-      colocadas.delete(id)
-      grupo.add(cargado.modelo)
-      cargado.modelo.visible = false
-      saliendo.set(id, cargado)
-      programarSalida(cargado)
-    }
-
-    for (const [id, cargado] of colocadas) {
-      const anterior = previas.get(id)
-      if (anterior === undefined) {
-        continue
-      }
-      const destino = leerPose(cargado.modelo)
-      if (
-        anterior.posicion.distanceToSquared(destino.posicion) < 1e-12 &&
-        anterior.quaternion.angleTo(destino.quaternion) < 1e-6 &&
-        anterior.escala.distanceToSquared(destino.escala) < 1e-12
-      ) {
-        continue
-      }
-      tramos.delete(id)
-      programar({
-        id,
-        pieza: cargado.pieza,
-        objeto: cargado.modelo,
-        desde: anterior,
-        hasta: destino,
-        duracion: DURACION_AJUSTE,
-        transcurrido: 0,
-        tipo: 'ajuste',
-      })
-    }
-
-    // Las piezas nuevas ya quedaron en su destino; se registran antes de
-    // construir los cables para que el grupo refleje la configuración completa.
-    const entradas: { cargado: ModeloCargado; destino: Pose }[] = []
-    for (const cargado of nuevos) {
-      const id = identificadorPieza(cargado.pieza)
-      if (cargado.modelo.parent !== grupo) {
-        // Sin ranura o sitio: el visor lo informa; no se dibuja apilado.
-        soltar(cargado.modelo)
-        continue
-      }
-      // `antes` evita tratar como nueva una pieza que ya estaba colocada.
-      if (antes.has(id)) {
-        continue
-      }
-      colocadas.set(id, cargado)
-      entradas.push({ cargado, destino: leerPose(cargado.modelo) })
-    }
-
-    // Con todas las piezas en su destino, los cables ya se pueden trazar. Si
-    // hay animación, quedan ocultos y se reconstruyen al asentar.
-    reconstruirCables()
-
-    for (const { cargado, destino } of entradas) {
-      const id = identificadorPieza(cargado.pieza)
-      const desde: Pose = {
-        posicion: destino.posicion.clone().add(desplazamientoDeMontaje(cargado.pieza)),
-        quaternion: destino.quaternion.clone(),
-        escala: destino.escala.clone(),
-      }
-      escribirPose(cargado.modelo, desde)
-      programar({
-        id,
-        pieza: cargado.pieza,
-        objeto: cargado.modelo,
-        desde,
-        hasta: destino,
-        duracion: DURACION_ENTRADA,
-        transcurrido: 0,
-        tipo: 'entrada',
-      })
-    }
-
-    if (hayAnimacion()) {
       if (cables !== null) {
         cables.visible = false
       }
       cablesPendientes = true
+    } else {
+      reconstruirCables()
+    }
+    if (!haySalidas()) {
+      reconciliarAlAsentar = false
     }
   }
 
+  const retirar = (nuevoObjetivo: readonly PiezaEnVisor[]) => {
+    objetivoFijado = true
+    objetivo = nuevoObjetivo
+    conciliar([])
+  }
+
+  const agregar = (cargados: readonly ModeloCargado[]) => {
+    if (cargados.length === 0) {
+      return
+    }
+    conciliar(cargados)
+  }
+
   const actualizar = (dt: number) => {
-    if (tramos.size === 0 && !cablesPendientes) {
+    if (tramos.size === 0 && !cablesPendientes && !reconciliarAlAsentar) {
       return false
     }
     let activo = false
@@ -550,6 +558,15 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       } else {
         activo = true
       }
+    }
+    // Al terminar la última salida se liberó sitio: se concilia el objetivo
+    // vigente una sola vez. Las entradas que eso programe no vuelven a
+    // disparar la conciliación, así que no hay bucles.
+    if (reconciliarAlAsentar && !haySalidas()) {
+      reconciliarAlAsentar = false
+      conciliar([])
+      activo = activo || hayAnimacion()
+      cambio = true
     }
     actualizarMecanismos()
     if (!activo && cablesPendientes) {
@@ -572,14 +589,30 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     for (const tramo of [...tramos.values()]) {
       finalizar(tramo)
     }
+    if (reconciliarAlAsentar && !haySalidas()) {
+      reconciliarAlAsentar = false
+      conciliar([])
+    }
     actualizarMecanismos()
-    reconstruirCables()
+    if (cablesPendientes) {
+      reconstruirCables()
+    }
   }
 
-  const resumen = (objetivo: readonly PiezaEnVisor[]): ResultadoMontaje => {
+  const resumen = (objetivoConsultado: readonly PiezaEnVisor[]): ResultadoMontaje => {
     const enEscena = new Set(colocadas.keys())
+    const admitidas = new Set<string>()
+    const rechazadas = new Set<string>()
+    for (const pieza of objetivoConsultado) {
+      const id = identificadorPieza(pieza)
+      if (enEscena.has(id)) {
+        admitidas.add(id)
+      } else {
+        rechazadas.add(id)
+      }
+    }
     const contar = (tipo: 'sata' | 'm2') => {
-      const delTipo = objetivo.filter((pieza) => pieza.anclaje.tipo === tipo)
+      const delTipo = objetivoConsultado.filter((pieza) => pieza.anclaje.tipo === tipo)
       const colocadasDelTipo = delTipo.filter((pieza) => enEscena.has(identificadorPieza(pieza)))
       return {
         total: delTipo.length,
@@ -587,23 +620,33 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
         sinColocar: delTipo.length - colocadasDelTipo.length,
       }
     }
-    return { bahias: contar('sata'), tarjetas: contar('m2') }
+    return {
+      bahias: contar('sata'),
+      tarjetas: contar('m2'),
+      admitidas,
+      rechazadas,
+    }
   }
 
   const desmontar = () => {
     tramos.clear()
-    for (const cargado of [...colocadas.values(), ...saliendo.values()]) {
+    for (const cargado of [...colocadas.values(), ...retenidas.values(), ...saliendo.values()]) {
       grupo.remove(cargado.modelo)
       soltar(cargado.modelo)
     }
     colocadas.clear()
+    retenidas.clear()
     saliendo.clear()
     quitarCables()
+    cablesPendientes = false
+    reconciliarAlAsentar = false
+    objetivoFijado = false
+    objetivo = []
   }
 
   return {
     presentes: () => new Set(colocadas.keys()),
-    enEscena: () => new Set([...colocadas.keys(), ...saliendo.keys()]),
+    enEscena: () => new Set([...colocadas.keys(), ...retenidas.keys(), ...saliendo.keys()]),
     retirar,
     agregar,
     actualizar,
