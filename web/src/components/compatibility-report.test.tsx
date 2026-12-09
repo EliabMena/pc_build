@@ -81,6 +81,20 @@ test('si la validación falla lo informa sin detalle técnico', () => {
   expect(html).toContain('role="alert"')
 })
 
+test('si la validación falla ofrece reintento cuando se conecta', () => {
+  const html = renderToStaticMarkup(
+    createElement(InformeCompatibilidad, {
+      informe: null,
+      piezasCount: 2,
+      estado: 'error',
+      alReintentar: () => undefined,
+    }),
+  )
+
+  expect(html).toContain('Reintentar')
+  expect(html).toContain('role="alert"')
+})
+
 test('muestra estado global, mensaje y pieza afectada de la API', () => {
   const html = renderToStaticMarkup(
     createElement(InformeCompatibilidad, {

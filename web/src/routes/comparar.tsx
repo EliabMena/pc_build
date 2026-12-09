@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useComparacionValor, useConfiguraciones } from '../api/queries'
+import { AgregarPorEnlace } from '../components/agregar-por-enlace'
 import { PanelError } from '../components/data-state'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
@@ -164,6 +165,13 @@ function Comparar() {
     setAplicada(null)
   }
 
+  function agregarPorEnlace(nuevos: string[]) {
+    const combinados = Array.from(new Set([...ids, ...nuevos])).slice(0, MAXIMO)
+    void navegar({
+      search: { ids: combinados.join(','), juego: busqueda.juego },
+    })
+  }
+
   const veredictoRevalidacion =
     aplicada === null
       ? null
@@ -192,7 +200,7 @@ function Comparar() {
       />
 
       {ids.length === 0 ? (
-        <EstadoVacioComparacion />
+        <EstadoVacioComparacion alAgregar={agregarPorEnlace} />
       ) : errorGuardadas !== undefined ? (
         <PanelError
           error={errorGuardadas.error}
@@ -262,7 +270,7 @@ function Comparar() {
                     <button
                       type="button"
                       aria-label={`Quitar ${juego}`}
-                      className="inline-flex size-7 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                      className="inline-flex size-11 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                       onClick={() => setJuegos((actuales) => quitarJuego(actuales, juego))}
                     >
                       <Icono nombre="close" className="size-4" />
@@ -386,6 +394,11 @@ function Comparar() {
             <Link to="/armador" className={claseBotonSecundario}>
               Agregar otra configuración
             </Link>
+            {ids.length < MAXIMO ? (
+              <div className="w-full max-w-xl border-t border-outline-variant pt-gutter-sm">
+                <AgregarPorEnlace compacto alAgregar={agregarPorEnlace} />
+              </div>
+            ) : null}
           </div>
         </div>
       )}
@@ -393,18 +406,18 @@ function Comparar() {
   )
 }
 
-function EstadoVacioComparacion() {
+function EstadoVacioComparacion({ alAgregar }: { alAgregar: (ids: string[]) => void }) {
   return (
-    <div className="flex flex-col items-start gap-gutter-sm rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-lg">
+    <div className="flex flex-col items-start gap-gutter-md rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-lg">
       <Icono nombre="info" className="size-6 text-on-surface-variant" />
-      <p className="text-title-md text-on-surface">Aún no hay configuraciones para comparar</p>
-      <p className="text-body-sm text-on-surface-variant">
-        Guarda una configuración desde el armador y abre su enlace para agregarla aquí. También
-        puedes pegar enlaces con el parámetro ids, separados por comas (máximo tres).
-      </p>
-      <Link to="/armador" className={claseBotonSecundario}>
-        Ir al armador
-      </Link>
+      <div className="flex flex-col gap-gutter-xs">
+        <p className="text-title-md text-on-surface">Aún no hay configuraciones para comparar</p>
+        <p className="text-body-sm text-on-surface-variant">
+          Guarda una configuración en el armador y comparte su enlace. Pega uno o varios enlaces
+          aquí para compararlas lado a lado.
+        </p>
+      </div>
+      <AgregarPorEnlace alAgregar={alAgregar} />
     </div>
   )
 }

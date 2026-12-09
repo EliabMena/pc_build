@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import type { components } from '../api/schema'
-import { datosCobertura, datosPresupuesto } from './dashboard'
+import {
+  datosCobertura,
+  datosPresupuesto,
+  etiquetaErrorCompatibilidad,
+} from './dashboard'
 
 type DashboardReport = components['schemas']['DashboardReport']
 
@@ -39,4 +43,18 @@ test('la cobertura separa cada origen y no repite el total', () => {
     { nombre: 'Extrapolados', valor: 2 },
     { nombre: 'Sin datos', valor: 1 },
   ])
+})
+
+test('los errores de compatibilidad usan etiquetas comprensibles', () => {
+  expect(etiquetaErrorCompatibilidad('gpu_length')).toBe(
+    'La tarjeta gráfica no cabe en el gabinete',
+  )
+  expect(etiquetaErrorCompatibilidad('cpu_socket')).toContain('zócalo')
+})
+
+test('un código desconocido no se muestra crudo', () => {
+  const etiqueta = etiquetaErrorCompatibilidad('codigo_interno')
+
+  expect(etiqueta).toBe('Error de compatibilidad sin clasificar')
+  expect(etiqueta).not.toContain('codigo_interno')
 })

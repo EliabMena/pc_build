@@ -311,11 +311,9 @@ function celdaFps(juego: ValueReport['games'][number] | undefined): ReactNode {
       <span className={`${claseInsignia} bg-primary-container text-on-primary-container`}>
         {juego.label}
       </span>
-      {juego.confidence != null ? (
-        <span className="text-label-sm text-on-surface-variant">
-          {etiquetaConfianza(juego.confidence)}
-        </span>
-      ) : null}
+      <span className="text-label-sm text-on-surface-variant">
+        {juego.confidence != null ? etiquetaConfianza(juego.confidence) : 'Confianza no informada'}
+      </span>
     </div>
   )
 }

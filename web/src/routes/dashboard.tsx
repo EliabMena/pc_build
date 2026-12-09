@@ -2,9 +2,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useDashboard } from '../api/queries'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { GraficasDashboard } from '../components/dashboard-charts'
+import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
 import { claseTarjeta } from '../components/ui'
 import { nombreCategoria } from '../lib/categories'
+import { etiquetaErrorCompatibilidad } from '../lib/dashboard'
 import { formatearEntero } from '../lib/format'
 
 export const Route = createFileRoute('/dashboard')({
@@ -90,9 +92,12 @@ function Dashboard() {
                           key={error.code}
                           className="flex items-start justify-between gap-gutter-sm text-body-sm"
                         >
-                          <span className="text-on-surface">
-                            Regla {error.rule}
-                            <span className="block text-on-surface-variant">{error.code}</span>
+                          <span className="flex items-start gap-gutter-xs text-on-surface">
+                            <Icono
+                              nombre="error"
+                              className="mt-gutter-xs size-4 shrink-0 text-error"
+                            />
+                            {etiquetaErrorCompatibilidad(error.code)}
                           </span>
                           <span className="shrink-0 text-on-surface tabular-nums">
                             {formatearEntero(error.occurrences)}
