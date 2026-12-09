@@ -76,11 +76,13 @@ test('quitar el error elimina el contorno sin tocar la pieza', () => {
   expect(modelo.getObjectByName('resaltado_incompatible')).toBeUndefined()
 })
 
-test('la GPU sobresale del frente del gabinete por el exceso exacto de la API', () => {
+test('la GPU sobresale del frente físico del gabinete por el exceso exacto de la API', () => {
+  // Longitud real por encima del máximo del gabinete (420 mm), como la manda
+  // el validador: la diferencia es la holgura negativa.
   for (const { gpuMm, excesoMm } of [
-    { gpuMm: 304, excesoMm: 20 },
-    { gpuMm: 380, excesoMm: 45 },
-    { gpuMm: 450, excesoMm: 100 },
+    { gpuMm: 440, excesoMm: 20 },
+    { gpuMm: 465, excesoMm: 45 },
+    { gpuMm: 520, excesoMm: 100 },
   ]) {
     const gabinete = buildCase()
     const modelo = modeloGpu()
@@ -94,10 +96,46 @@ test('la GPU sobresale del frente del gabinete por el exceso exacto de la API', 
     )
 
     grupo.updateMatrixWorld(true)
-    const cajaGpu = new THREE.Box3().setFromObject(modelo)
-    const frente = -12.8 + ((gabinete.userData as { max_gpu_mm: number }).max_gpu_mm / 10)
-    expect(cajaGpu.max.x - frente).toBeCloseTo(excesoMm / 10, 5)
+    const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
+    const enGrupo = (objeto: THREE.Object3D) =>
+      new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
+    const frente = enGrupo(gabinete).max.x
+    // El frente medido es la malla frontal real del paquete, no el límite
+    // nominal de `max_gpu_mm` (que reserva espacio para los ventiladores).
+    const mallaFrontal = gabinete.getObjectByName('front_tri_mesh')
+    expect(mallaFrontal).toBeDefined()
+    expect(new THREE.Vector3().setFromMatrixPosition(mallaFrontal!.matrixWorld).x).toBeCloseTo(frente, 1)
+    expect(enGrupo(modelo).max.x - frente).toBeCloseTo(excesoMm / 10, 5)
   }
+})
+
+test('un grupo transformado mide el frente en su propio espacio', () => {
+  const gabinete = buildCase()
+  const modelo = modeloGpu()
+  const grupo = new THREE.Group()
+  grupo.position.set(3, -2, 1)
+  grupo.scale.set(2, 2, 2)
+  montarPiezas(
+    [
+      cargado({ clave: 'case_midtower', categoria: 'case', anclaje: { tipo: 'gabinete' } }, gabinete),
+      cargado(gpu({ dimensiones: { gpuLengthMm: 440 }, excesoGpuMm: 20 }), modelo),
+    ],
+    grupo,
+  )
+
+  grupo.updateMatrixWorld(true)
+  const inversa = new THREE.Matrix4().copy(grupo.matrixWorld).invert()
+  const enGrupo = (objeto: THREE.Object3D) =>
+    new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
+  expect(enGrupo(modelo).max.x - enGrupo(gabinete).max.x).toBeCloseTo(2, 5)
+})
+
+test('sin gabinete no se inventa el frente: la GPU conserva su anclaje', () => {
+  const modelo = modeloGpu()
+  const grupo = new THREE.Group()
+  montarPiezas([cargado(gpu({ excesoGpuMm: 25 }), modelo)], grupo)
+
+  expect(modelo.position.x).toBeCloseTo(-2.6)
 })
 
 test('sin exceso la GPU conserva su anclaje', () => {

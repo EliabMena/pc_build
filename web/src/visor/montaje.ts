@@ -261,18 +261,30 @@ export function montarPiezas(
           const base = ANCLAJES_POR_DEFECTO.gpu
           modelo.position.set(base[0], base[1], base[2] - 0.55)
         }
-        // El exceso lo calcula el validador (holgura negativa). Se alinea el
-        // extremo trasero con el límite declarado por el modelo del gabinete;
-        // así la punta sobresale exactamente el exceso tras escalar la GPU.
+        // El exceso lo calcula el validador (holgura negativa) y la API lo
+        // describe como lo que la GPU sobresale del gabinete. La referencia es
+        // el frente físico medido en la geometría real del gabinete, no el
+        // límite nominal de su `max_gpu_mm`: ese límite reserva espacio para
+        // los ventiladores frontales y queda detrás del panel. Ambas cajas se
+        // miden en el espacio del grupo para que una traslación, giro o escala
+        // del gabinete o del grupo no deje la referencia en otro sitio. Sin
+        // gabinete o sin geometría válida no se inventa posición ni exceso.
         const exceso = cargado.pieza.excesoGpuMm
-        if (typeof exceso === 'number' && Number.isFinite(exceso) && exceso > 0) {
-          const maximoMm = gabinete?.modelo.userData['max_gpu_mm']
-          if (typeof maximoMm === 'number' && Number.isFinite(maximoMm) && maximoMm > 0) {
-            modelo.updateMatrixWorld(true)
-            const cajaGpu = cajaLocal(modelo)
-            const extremo = modelo.position.x + cajaGpu.max.x * modelo.scale.x
-            const extremoPermitido = -12.8 + maximoMm / 10
-            modelo.position.x += extremoPermitido + exceso / 10 - extremo
+        if (
+          typeof exceso === 'number' &&
+          Number.isFinite(exceso) &&
+          exceso > 0 &&
+          gabinete !== undefined
+        ) {
+          const cajaGabinete = cajaEnEspacio(gabinete.modelo, grupo)
+          const cajaGpu = cajaEnPosePropia(modelo)
+          if (
+            !cajaGabinete.isEmpty() &&
+            !cajaGpu.isEmpty() &&
+            Number.isFinite(cajaGabinete.max.x) &&
+            Number.isFinite(cajaGpu.max.x)
+          ) {
+            modelo.position.x += cajaGabinete.max.x + exceso / 10 - cajaGpu.max.x
           }
         }
         break
@@ -627,6 +639,35 @@ function demasiadoCerca(a: CajaPlaca, b: CajaPlaca): boolean {
   const huecoX = Math.max(b.minX - a.maxX, a.minX - b.maxX)
   const huecoY = Math.max(b.minY - a.maxY, a.minY - b.maxY)
   return huecoX < SEPARACION_TARJETAS && huecoY < SEPARACION_TARJETAS
+}
+
+/**
+ * Caja de `objeto` en el espacio de `espacio`.
+ *
+ * `Box3.setFromObject` mide en coordenadas de escena; la inversa de la matriz
+ * de `espacio` devuelve la caja a su espacio. Así dos objetos con padres
+ * transformados se comparan en el mismo sistema de coordenadas.
+ */
+function cajaEnEspacio(objeto: THREE.Object3D, espacio: THREE.Object3D): THREE.Box3 {
+  espacio.updateWorldMatrix(true, true)
+  const inversa = new THREE.Matrix4().copy(espacio.matrixWorld).invert()
+  return new THREE.Box3().setFromObject(objeto).applyMatrix4(inversa)
+}
+
+/**
+ * Caja del modelo en el espacio de su padre, con solo su propia pose.
+ *
+ * A diferencia de `cajaEnEspacio`, no depende de que el objeto ya cuelgue del
+ * grupo: su posición, giro y escala se expresan en el espacio del padre, que es
+ * donde el montaje lo va a colocar. Sirve para medir antes de añadirlo.
+ */
+function cajaEnPosePropia(objeto: THREE.Object3D): THREE.Box3 {
+  const pose = new THREE.Matrix4().compose(
+    objeto.position,
+    objeto.quaternion,
+    objeto.scale,
+  )
+  return cajaLocal(objeto).applyMatrix4(pose)
 }
 
 /**
