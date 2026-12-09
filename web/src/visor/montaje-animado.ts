@@ -14,10 +14,10 @@
  * confunde con una colocada solo porque su modelo siga colgando del grupo.
  *
  * Los cables se construyen con las posiciones reales de los conectores de las
- * piezas colocadas y permanecen ocultos mientras hay una animación en curso. Se
- * reconstruyen al terminar, así una secuencia rápida de altas y bajas no deja
- * cables flotando ni piezas duplicadas: cada identidad tiene un solo modelo y
- * una sola transición.
+ * piezas colocadas y permanecen ocultos mientras hay una animación en curso o
+ * la vista de despiece separa las piezas. Se reconstruyen al terminar, así una
+ * secuencia rápida de altas y bajas no deja cables flotando ni piezas
+ * duplicadas: cada identidad tiene un solo modelo y una sola transición.
  *
  * Sin dependencias del DOM ni de WebGL: se prueba con grupos de three.js y
  * modelos falsos.
@@ -221,9 +221,17 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
 
   const hayAnimacion = () => tramos.size > 0
 
-  /** Cables de montaje visibles: encendidos, sin aislamiento y sin animación. */
+  /**
+   * Cables de montaje visibles: encendidos, sin aislamiento, sin animación y
+   * con las piezas en su pose de conjunto. En despiece los conectores se
+   * separan y un cable fijo dejaría de seguirlos: se oculta hasta volver.
+   */
   const cablesDebenVerse = (): boolean =>
-    controles.cables && aisladas === null && !hayAnimacion()
+    controles.cables &&
+    aisladas === null &&
+    !hayAnimacion() &&
+    factor === 0 &&
+    factorObjetivo === 0
 
   /**
    * Pose actual sin el desplazamiento de despiece.
@@ -505,11 +513,14 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
   }
 
   /**
-   * Construye los cables con el grupo en el origen.
+   * Construye los cables con el grupo en el origen y las piezas en su pose de
+   * conjunto.
    *
    * El paquete de modelos calcula sus rutas con posiciones de mundo y supone
    * el grupo sin transformar. Se anula la transformación solo durante la
-   * construcción para que las rutas queden en el espacio del grupo.
+   * construcción para que las rutas queden en el espacio del grupo. Las piezas
+   * se devuelven temporalmente a su pose base para que un despiece en curso o
+   * una transición no dejen los cables sobre conectores desplazados.
    */
   const construirEnOrigen = (): THREE.Object3D | null => {
     if (construirCables === undefined) {
@@ -519,6 +530,14 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     const posicion = grupo.position.clone()
     const quaternion = grupo.quaternion.clone()
     const escala = grupo.scale.clone()
+    const dibujadas = new Map<string, Pose>()
+    for (const [id, cargado] of colocadas) {
+      dibujadas.set(id, leerPose(cargado.modelo))
+      const base = posesBase.get(id)
+      if (base !== undefined) {
+        escribirPose(cargado.modelo, base)
+      }
+    }
     grupo.position.set(0, 0, 0)
     grupo.quaternion.identity()
     grupo.scale.set(1, 1, 1)
@@ -526,6 +545,12 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
     try {
       return construirCables([...colocadas.values()])
     } finally {
+      for (const [id, cargado] of colocadas) {
+        const dibujada = dibujadas.get(id)
+        if (dibujada !== undefined) {
+          escribirPose(cargado.modelo, dibujada)
+        }
+      }
       grupo.position.copy(posicion)
       grupo.quaternion.copy(quaternion)
       grupo.scale.copy(escala)
@@ -609,15 +634,6 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
    */
   const conciliar = (nuevos: readonly ModeloCargado[]) => {
     const idsObjetivo = new Set(objetivo.map(identificadorPieza))
-
-    // La pose guardada no incluye el despiece: se devuelve cada pieza asentada
-    // a su base antes de volver a medir, para no acumular el desplazamiento.
-    for (const [id, cargado] of colocadas) {
-      const base = posesBase.get(id)
-      if (base !== undefined) {
-        escribirPose(cargado.modelo, base)
-      }
-    }
 
     // Recién cargadas: una identidad ya tiene dueño, aunque esté saliendo.
     const aceptados: ModeloCargado[] = []

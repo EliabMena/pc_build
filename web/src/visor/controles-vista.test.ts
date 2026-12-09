@@ -134,7 +134,7 @@ describe('estado de los controles de vista (4.6)', () => {
 })
 
 describe('controles aplicados al montaje (4.6)', () => {
-  function montar(): {
+  function montar(animaciones = false): {
     banco: Banco
     caso: THREE.Group
     vidrio: THREE.Object3D
@@ -142,6 +142,7 @@ describe('controles aplicados al montaje (4.6)', () => {
     rotor: THREE.Object3D
     gpu: THREE.Group
     cpu: THREE.Group
+    piezas: PiezaEnVisor[]
   } {
     const caso = new THREE.Group()
     caso.name = 'case_midtower'
@@ -157,7 +158,7 @@ describe('controles aplicados al montaje (4.6)', () => {
     const gpu = modeloConCaja('gpu')
     const cpu = modeloConCaja('cpu')
 
-    const bancoDePrueba = banco()
+    const bancoDePrueba = banco(animaciones)
     const piezas = [
       pieza('case', { tipo: 'gabinete' }, 'case_midtower', 1),
       pieza('gpu', { tipo: 'gpu' }, 'gpu_nvidia', 2),
@@ -177,8 +178,21 @@ describe('controles aplicados al montaje (4.6)', () => {
       rotor,
       gpu,
       cpu,
+      piezas,
     }
   }
+
+  /**
+   * Avanza hasta pasado cualquier transición. No exige que `actualizar`
+   * devuelva `false`: los ventiladores encendidos siguen animando por diseño.
+   */
+  function asentar(montaje: MontajeAnimado): void {
+    for (let paso = 0; paso < 60; paso += 1) {
+      montaje.actualizar(0.05)
+    }
+  }
+
+  const RAM = pieza('memory', { tipo: 'ram', ranura: 1 }, 'ram_rgb', 4)
 
   test('el panel de vidrio y los cables se quitan y se ponen', () => {
     const { banco: montado, vidrio, cablesGabinete } = montar()
@@ -269,6 +283,198 @@ describe('controles aplicados al montaje (4.6)', () => {
       null,
     )
     expect(cpu.position.z).toBeCloseTo(cpuBase.z + 7, 6)
+  })
+
+  test('añadir o quitar piezas durante el despiece no salta ni resta dos veces el desplazamiento', () => {
+    const { banco: montado, gpu, cpu, piezas } = montar(true)
+    asentar(montado.montaje)
+    const gpuBase = gpu.position.clone()
+    const cpuBase = cpu.position.clone()
+
+    montado.montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    asentar(montado.montaje)
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+    expect(cpu.position.z).toBeCloseTo(cpuBase.z + 7, 6)
+
+    // Carga tardía con el despiece ya asentado: las piezas quietas conservan
+    // su separación y no vuelven a la pose base.
+    montado.montaje.agregar([cargado(RAM, modeloConCaja('ram'))])
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+    expect(cpu.position.z).toBeCloseTo(cpuBase.z + 7, 6)
+    asentar(montado.montaje)
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+
+    // Baja durante el despiece: la que se queda no se mueve y la que sale
+    // arranca desde su pose separada, no desde la base.
+    montado.montaje.retirar([piezas[0]!, piezas[1]!, RAM])
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+    expect(cpu.position.z).toBeCloseTo(cpuBase.z + 7, 6)
+    asentar(montado.montaje)
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+  })
+
+  test('una carga tardía a mitad de la transición de despiece no devuelve la escena a la base', () => {
+    const { banco: montado, gpu } = montar(true)
+    asentar(montado.montaje)
+    const gpuBase = gpu.position.clone()
+
+    montado.montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    montado.montaje.actualizar(0.15)
+    const durante = gpu.position.z
+    expect(durante).toBeGreaterThan(gpuBase.z + 3)
+    expect(durante).toBeLessThan(gpuBase.z + 12)
+
+    montado.montaje.agregar([cargado(RAM, modeloConCaja('ram'))])
+    expect(gpu.position.z).toBeCloseTo(durante, 6)
+    asentar(montado.montaje)
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+  })
+
+  test('una carga tardía a mitad de una entrada no deja la pose acumulada', () => {
+    const { banco: montado, gpu } = montar(true)
+    montado.montaje.actualizar(0.1)
+    const durante = gpu.position.z
+
+    montado.montaje.agregar([cargado(RAM, modeloConCaja('ram'))])
+    asentar(montado.montaje)
+    const base = gpu.position.clone()
+    expect(base.z).toBeLessThan(durante)
+
+    montado.montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    asentar(montado.montaje)
+    montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
+    asentar(montado.montaje)
+    expect(gpu.position.toArray()).toEqual(base.toArray())
+  })
+
+  test('alternar el despiece rápido no acumula y la restauración es exacta', () => {
+    const { banco: montado, gpu, cpu } = montar(true)
+    asentar(montado.montaje)
+    const gpuBase = gpu.position.clone()
+    const cpuBase = cpu.position.clone()
+
+    for (let vuelta = 0; vuelta < 4; vuelta += 1) {
+      montado.montaje.aplicarControles(
+        elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+        null,
+      )
+      montado.montaje.actualizar(0.04)
+      montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
+      montado.montaje.actualizar(0.03)
+    }
+    montado.montaje.agregar([cargado(RAM, modeloConCaja('ram'))])
+    montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
+    asentar(montado.montaje)
+
+    expect(gpu.position.toArray()).toEqual(gpuBase.toArray())
+    expect(cpu.position.toArray()).toEqual(cpuBase.toArray())
+
+    montado.montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    asentar(montado.montaje)
+    expect(gpu.position.toArray()).toEqual([
+      gpuBase.x,
+      gpuBase.y,
+      gpuBase.z + 12,
+    ])
+
+    montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
+    asentar(montado.montaje)
+    expect(gpu.position.toArray()).toEqual(gpuBase.toArray())
+    expect(cpu.position.toArray()).toEqual(cpuBase.toArray())
+  })
+
+  test('sin animaciones el despiece asienta en el acto y las altas y bajas no acumulan', () => {
+    const { banco: montado, gpu, cpu, piezas } = montar(false)
+    const gpuBase = gpu.position.clone()
+    const cpuBase = cpu.position.clone()
+
+    montado.montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+
+    montado.montaje.agregar([cargado(RAM, modeloConCaja('ram'))])
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+
+    montado.montaje.retirar([piezas[0]!, piezas[1]!, RAM])
+    expect(gpu.position.z).toBeCloseTo(gpuBase.z + 12, 6)
+    expect(cpu.position.z).toBeCloseTo(cpuBase.z + 7, 6)
+
+    montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
+    expect(gpu.position.toArray()).toEqual(gpuBase.toArray())
+  })
+
+  test('los cables se ocultan en despiece y vuelven visibles al restaurar el conjunto', () => {
+    const { banco: montado } = montar(true)
+    asentar(montado.montaje)
+    expect(montado.cables()?.visible).toBe(true)
+
+    montado.montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    expect(montado.cables()?.visible).toBe(false)
+    asentar(montado.montaje)
+    expect(montado.cables()?.visible).toBe(false)
+
+    montado.montaje.agregar([cargado(RAM, modeloConCaja('ram'))])
+    asentar(montado.montaje)
+    expect(montado.cables()?.visible).toBe(false)
+
+    montado.montaje.aplicarControles(CONTROLES_INICIALES, null)
+    expect(montado.cables()?.visible).toBe(false)
+    asentar(montado.montaje)
+    expect(montado.cables()?.visible).toBe(true)
+  })
+
+  test('los cables se reconstruyen con la pose de conjunto aunque el despiece esté activo', () => {
+    const grupo = new THREE.Group()
+    const posicionesGpu: number[][] = []
+    const montaje = crearMontajeAnimado({
+      grupo,
+      liberar: () => {},
+      construirCables: (cargados) => {
+        const gpu = cargados.find((entrada) => entrada.modelo.name === 'gpu_cable')
+        if (gpu !== undefined) {
+          posicionesGpu.push(gpu.modelo.position.toArray())
+        }
+        const raiz = new THREE.Group()
+        raiz.name = 'cables_montaje'
+        return raiz
+      },
+    })
+    const casoP = pieza('case', { tipo: 'gabinete' }, 'case_midtower', 1)
+    const gpuP = pieza('gpu', { tipo: 'gpu' }, 'gpu_nvidia', 2)
+    const gpu = modeloConCaja('gpu_cable')
+    montaje.retirar([casoP, gpuP])
+    montaje.agregar([cargado(casoP, modeloConCaja('case_midtower')), cargado(gpuP, gpu)])
+    asentar(montaje)
+    const base = gpu.position.toArray()
+
+    montaje.aplicarControles(
+      elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
+      null,
+    )
+    asentar(montaje)
+    expect(gpu.position.toArray()).not.toEqual(base)
+
+    // La reconstrucción forzada por la carga tardía debe leer la pose base,
+    // no la posición separada que se está dibujando.
+    montaje.agregar([cargado(RAM, modeloConCaja('ram_cable'))])
+    expect(posicionesGpu.at(-1)).toEqual(base)
   })
 
   test('la pieza sola oculta el resto y deja de ofrecer piezas ocultas al teclado', () => {
