@@ -14,7 +14,8 @@
  * El visor no decide compatibilidad ni consume datos de piezas: solo dibuja lo
  * que el armador le entrega y lo que el modelo expone. En 4.7 la escena elige
  * un perfil de calidad al abrir y se pausa cuando la pestaña o el contenedor
- * dejan de estar visibles.
+ * dejan de estar visibles. Con `?fps=1` cuenta sus propios cuadros en pantalla
+ * para medir, sin enviar nada.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -27,6 +28,11 @@ import { construirCablesMontaje } from './cables-montaje'
 import { elegirCalidad, leerPerfil, type AjustesCalidad } from './calidad-visor'
 import type { ModeloCargado } from './carga'
 import { iniciarCicloVisor } from './ciclo-visor'
+import {
+  crearMedidorFps,
+  fpsActivo,
+  type MedidorFps,
+} from './contador-fps'
 import {
   avisoRepresentacion,
   firmaPiezas,
@@ -147,6 +153,15 @@ export default function Visor3D({
   // El perfil se decide una sola vez al abrir: cambiar de calidad en caliente
   // recrearía el contexto WebGL y el usuario perdería su encuadre.
   const [calidad] = useState(ajustesDelDispositivo)
+  // Medición local del visor: solo con `?fps=1` y sin enviar nada.
+  const [medirFps] = useState(
+    () => typeof window !== 'undefined' && fpsActivo(window.location.search),
+  )
+  const medidorFps = useMemo(
+    () => (medirFps ? crearMedidorFps() : null),
+    [medirFps],
+  )
+  const [fpsMedido, setFpsMedido] = useState<number | null>(null)
   const [animaciones, setAnimaciones] = useState(() => calidad.animaciones)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
   const [controles, setControles] = useState<EstadoControlesVista>(() =>
@@ -175,7 +190,7 @@ export default function Visor3D({
     setVistaActiva(VISTA_INICIAL)
     let montada: EscenaMontada
     try {
-      montada = montarEscena(nodo, alFallarWebgl, alSeleccionar, calidad)
+      montada = montarEscena(nodo, alFallarWebgl, alSeleccionar, calidad, medidorFps)
     } catch {
       // Fallo real de WebGL al crear el renderizador: se retira el lienzo a
       // medias y el contenedor muestra el aviso autorizado, sin reintento.
@@ -204,7 +219,19 @@ export default function Visor3D({
       montada.desmontar()
       escena.current = null
     }
-  }, [alFallarWebgl, alSeleccionar, calidad])
+  }, [alFallarWebgl, alSeleccionar, calidad, medidorFps])
+
+  // La cifra visible se refresca dos veces por segundo: no altera el ciclo del
+  // visor y permite leerla durante una medición con el navegador.
+  useEffect(() => {
+    if (medidorFps === null) {
+      return
+    }
+    const intervalo = window.setInterval(() => {
+      setFpsMedido(medidorFps.valor(performance.now()))
+    }, 500)
+    return () => window.clearInterval(intervalo)
+  }, [medidorFps])
 
   useEffect(() => {
     const sync = sincronizacion.current
@@ -276,6 +303,12 @@ export default function Visor3D({
       <p id={instruccionesId} className="sr-only">
         {INSTRUCCIONES_VISOR}
       </p>
+      {medidorFps !== null ? (
+        <p className="rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs text-label-sm text-on-surface-variant">
+          FPS {fpsMedido === null ? '—' : Math.round(fpsMedido)} · perfil {calidad.nivel} ·
+          medición local
+        </p>
+      ) : null}
       <div
         ref={contenedor}
         {...atributosVisor(instruccionesId)}
@@ -375,6 +408,7 @@ function montarEscena(
   alFallarWebgl: () => void,
   alSeleccionar: (componenteId: number | null) => void,
   calidad: AjustesCalidad,
+  medidorFps: MedidorFps | null,
 ): EscenaMontada {
   const escena = new THREE.Scene()
   escena.background = new THREE.Color(0x0e1117)
@@ -561,6 +595,7 @@ function montarEscena(
   const renderizar = () => {
     actualizarLienzo()
     renderizador.render(escena, camara)
+    medidorFps?.registrar(performance.now())
   }
 
   const dibujar = () => {
@@ -678,8 +713,13 @@ function montarEscena(
   })
 
   aplicarVista(VISTA_INICIAL)
+  // El cambio que nace del `update()` del propio ciclo no se dibuja aquí: el
+  // ciclo lo hace una sola vez y respeta el tope de cuadros. Los cambios del
+  // usuario (arrastre, rueda) siguen dibujando al instante.
+  let actualizandoEnCiclo = false
   const alCambiar = () => {
     mantenerFueraDeLaCaja()
+    if (actualizandoEnCiclo) return
     dibujar()
   }
   controles.addEventListener('change', alCambiar)
@@ -697,7 +737,14 @@ function montarEscena(
     cancelarCuadro: (identificador) => window.cancelAnimationFrame(identificador),
     ahora: () => performance.now(),
     animarMontaje: (dt) => montaje.actualizar(dt),
-    actualizarControles: () => controles.update(),
+    actualizarControles: () => {
+      actualizandoEnCiclo = true
+      try {
+        return controles.update()
+      } finally {
+        actualizandoEnCiclo = false
+      }
+    },
     mantenerFuera: mantenerFueraDeLaCaja,
     dibujar,
     limiteFps: calidad.limiteFps,
