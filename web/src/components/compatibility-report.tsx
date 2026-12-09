@@ -13,6 +13,7 @@ import {
   type Severity,
 } from '../lib/compatibilidad'
 import { Icono } from './icon'
+import { claseBotonSecundario } from './ui'
 
 type EstadoInforme = 'cargando' | 'error'
 
@@ -48,6 +49,7 @@ interface InformeCompatibilidadProps {
   informe: CompatibilityReport | null
   piezasCount: number
   estado?: EstadoInforme
+  alReintentar?: () => void
 }
 
 /** Panel del estado global y los resultados del validador. */
@@ -55,6 +57,7 @@ export function InformeCompatibilidad({
   informe,
   piezasCount,
   estado,
+  alReintentar,
 }: InformeCompatibilidadProps) {
   if (piezasCount === 0) {
     return (
@@ -72,21 +75,32 @@ export function InformeCompatibilidad({
     return (
       <div
         role={fallo ? 'alert' : 'status'}
-        className={`flex items-start gap-gutter-sm rounded-xl border p-gutter-md text-body-sm ${
+        className={`flex flex-col gap-gutter-sm rounded-xl border p-gutter-md text-body-sm ${
           fallo
             ? 'border-error bg-error-container text-on-error-container'
             : 'border-outline-variant bg-surface-container-low text-on-surface-variant'
         }`}
       >
-        <Icono nombre={fallo ? 'error' : 'info'} className="mt-gutter-xs size-5 shrink-0" />
-        <div>
-          <p className="font-semibold">{fallo ? 'No disponible' : 'Validando compatibilidad…'}</p>
-          <p className="mt-gutter-xs">
-            {fallo
-              ? 'No se pudo consultar la compatibilidad. Revisa la conexión e inténtalo de nuevo.'
-              : 'La API está revisando las reglas de la configuración.'}
-          </p>
+        <div className="flex items-start gap-gutter-sm">
+          <Icono nombre={fallo ? 'error' : 'info'} className="mt-gutter-xs size-5 shrink-0" />
+          <div>
+            <p className="font-semibold">{fallo ? 'No disponible' : 'Validando compatibilidad…'}</p>
+            <p className="mt-gutter-xs">
+              {fallo
+                ? 'No se pudo consultar la compatibilidad. Revisa la conexión e inténtalo de nuevo.'
+                : 'La API está revisando las reglas de la configuración.'}
+            </p>
+          </div>
         </div>
+        {fallo && alReintentar !== undefined ? (
+          <button
+            type="button"
+            className={`${claseBotonSecundario} w-fit`}
+            onClick={alReintentar}
+          >
+            Reintentar
+          </button>
+        ) : null}
       </div>
     )
   }

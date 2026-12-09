@@ -81,6 +81,7 @@ function ConfiguracionCompartida() {
                       ? 'error'
                       : undefined
                 }
+                alReintentar={() => void compatibilidad.refetch()}
               />
             </section>
 

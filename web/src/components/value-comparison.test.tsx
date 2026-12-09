@@ -329,6 +329,18 @@ test('el panel informa el fallo sin afirmar compatibilidad', () => {
   expect(html).not.toContain('Compatibilidad revalidada')
 })
 
+test('sin confianza lo dice explícitamente y no la inventa', () => {
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte({ games: [juego({ confidence: null })] })]),
+      etiquetas: ['Base'],
+    }),
+  )
+
+  expect(html).toContain('Confianza no informada')
+  expect(html).not.toContain('Confianza alta')
+})
+
 test('el panel confirma la compatibilidad solo con la respuesta vigente', () => {
   const html = renderToStaticMarkup(
     createElement(PanelRevalidacion, {
