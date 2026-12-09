@@ -16,6 +16,10 @@ export const claseBotonSecundario =
 export const claseBotonInverso =
   'inline-flex min-h-11 w-fit items-center justify-center gap-gutter-sm rounded-full bg-inverse-primary px-gutter-md py-gutter-sm text-label-lg text-inverse-surface transition-colors duration-150 hover:opacity-90 focus-visible:outline-inverse-primary'
 
+/** Enlace de navegación en píldora con objetivo táctil mínimo de 44 × 44 px. */
+export const claseEnlaceNav =
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-gutter-sm text-label-lg transition-colors duration-150'
+
 /** Distribución de ficha: contenido amplio y columna lateral. */
 export const claseFichaDetalle = 'grid gap-gutter-lg lg:grid-cols-3'
 

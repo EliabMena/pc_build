@@ -3,6 +3,7 @@ import {
   claseBotonInverso,
   claseBotonPrimario,
   claseBotonSecundario,
+  claseEnlaceNav,
   claseFichaDetalle,
 } from './ui'
 
@@ -21,6 +22,13 @@ test('botones usan relleno compacto sin perder objetivo táctil de 44 px', () =>
     expect(clase).toContain('px-gutter-md')
     expect(clase).not.toContain('px-gutter-lg')
   }
+})
+
+test('enlace de navegación conserva objetivo táctil de 44 por 44 px', () => {
+  expect(claseEnlaceNav).toContain('min-h-11')
+  expect(claseEnlaceNav).toContain('min-w-11')
+  expect(claseEnlaceNav).toContain('px-gutter-sm')
+  expect(claseEnlaceNav).not.toContain('[')
 })
 
 test('ficha usa columnas de tokens sin valores arbitrarios', () => {
