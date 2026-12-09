@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas, quitarPieza, actualizarCantidad, textoAgregarPieza } from './mi-configuracion'
+import { agregarPieza, CLAVE_MI_CONFIGURACION, leerPiezas, quitarPieza, actualizarCantidad, reemplazarPieza, textoAgregarPieza } from './mi-configuracion'
 
 function almacen(inicial?: string) {
   let valor = inicial ?? null
@@ -186,5 +186,64 @@ describe('mi configuración en el navegador', () => {
     agregarPieza(memoria, gpu)
 
     expect(quitarPieza(memoria, 7).map((pieza) => pieza.id)).toEqual([9])
+  })
+
+  test('reemplaza una unidad de almacenamiento sin tocar las demás', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 40, name: 'SSD A' })
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 41, name: 'SSD B' })
+
+    const piezas = reemplazarPieza(memoria, 40, {
+      ...gpu,
+      category: 'storage',
+      id: 42,
+      name: 'SSD C',
+      model_key: 'ssd_m2_nvme',
+    })
+
+    expect(piezas.map(({ id, name }) => [id, name])).toEqual([
+      [42, 'SSD C'],
+      [41, 'SSD B'],
+    ])
+    expect(piezas[0]?.model_key).toBe('ssd_m2_nvme')
+  })
+
+  test('reemplazar conserva la cantidad de la unidad reemplazada', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 40, name: 'SSD A' })
+    actualizarCantidad(memoria, 40, 3)
+
+    const piezas = reemplazarPieza(memoria, 40, {
+      ...gpu,
+      category: 'storage',
+      id: 41,
+      name: 'SSD B',
+    })
+
+    expect(piezas.map(({ id, quantity }) => [id, quantity])).toEqual([[41, 3]])
+  })
+
+  test('reemplazar una pieza que ya no existe la agrega', () => {
+    const memoria = almacen()
+
+    const piezas = reemplazarPieza(memoria, 99, gpu)
+
+    expect(piezas.map(({ id }) => id)).toEqual([9])
+  })
+
+  test('reemplazar por un modelo ya presente suma sus cantidades', () => {
+    const memoria = almacen()
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 40, name: 'SSD A' })
+    agregarPieza(memoria, { ...gpu, category: 'storage', id: 41, name: 'SSD B' })
+    actualizarCantidad(memoria, 40, 2)
+
+    const piezas = reemplazarPieza(memoria, 40, {
+      ...gpu,
+      category: 'storage',
+      id: 41,
+      name: 'SSD B',
+    })
+
+    expect(piezas.map(({ id, quantity }) => [id, quantity])).toEqual([[41, 3]])
   })
 })

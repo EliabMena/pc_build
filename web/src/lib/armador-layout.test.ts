@@ -15,7 +15,12 @@ describe('disposición del armador', () => {
 
   test('solo se fija dentro de su propia columna en pantallas anchas', () => {
     expect(claseResumenArmador).toContain('xl:sticky')
-    expect(claseDisposicionArmador).toContain('xl:grid-cols-[minmax(0,1fr)_20rem]')
+  })
+
+  test('la lista y el visor van lado a lado desde escritorio y apilados en móvil', () => {
+    expect(claseDisposicionArmador).toContain('lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')
+    expect(claseDisposicionArmador).not.toContain('flex')
+    expect(claseDisposicionArmador).not.toContain('hidden')
   })
 
   test('detecta las clases que volverían a tapar el visor', () => {
