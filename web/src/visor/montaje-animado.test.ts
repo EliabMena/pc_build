@@ -616,3 +616,98 @@ describe('encuadre con carga diferida (4.4)', () => {
     expect(eventos).toHaveLength(avisos)
   })
 })
+
+describe('resumen por identidad (4.4)', () => {
+  const tarjeta = (indice: number): PiezaEnVisor =>
+    pieza('storage', { tipo: 'm2', indice }, 'ssd_m2_nvme')
+
+  test('la misma identidad repetida en el objetivo cuenta una sola vez', () => {
+    const { montaje } = banco({ animaciones: false })
+    const unica = tarjeta(0)
+    montaje.agregar([cargado(unica, 'm2')])
+
+    const resumen = montaje.resumen([unica, unica])
+    expect(resumen.tarjetas).toEqual({ total: 1, colocadas: 1, sinColocar: 0 })
+    expect(resumen.admitidas).toEqual(new Set([identificadorPieza(unica)]))
+    expect(resumen.rechazadas.size).toBe(0)
+    expect(avisoRepresentacion('tarjetas', resumen.tarjetas)).toBeNull()
+  })
+
+  test('las mismas claves con anclajes distintos son instancias separadas', () => {
+    const { montaje } = banco({ animaciones: false })
+    const primera = tarjeta(0)
+    const segunda = tarjeta(1)
+    montaje.agregar([cargado(primera, 'm2_0'), cargado(segunda, 'm2_1')])
+
+    // Repetir la primera en el objetivo no borra la segunda ni infla el total.
+    const resumen = montaje.resumen([primera, segunda, primera])
+    expect(montaje.presentes().has(identificadorPieza(segunda))).toBe(true)
+    expect(resumen.tarjetas).toEqual({ total: 2, colocadas: 2, sinColocar: 0 })
+    expect(resumen.admitidas).toEqual(
+      new Set([identificadorPieza(primera), identificadorPieza(segunda)]),
+    )
+    expect(resumen.rechazadas.size).toBe(0)
+  })
+
+  test('las pendientes de cargar cuentan por identidad y avisan lo que falta', () => {
+    const { montaje } = banco({ animaciones: false })
+    const pendiente = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+
+    const resumen = montaje.resumen([pendiente, pendiente])
+    expect(resumen.bahias).toEqual({ total: 1, colocadas: 0, sinColocar: 1 })
+    expect(resumen.admitidas.size).toBe(0)
+    expect(resumen.rechazadas).toEqual(new Set([identificadorPieza(pendiente)]))
+    expect(avisoRepresentacion('unidades', resumen.bahias)).toBe(
+      'Se dibujan 0 de 1 unidades. La representación está incompleta.',
+    )
+  })
+
+  test('un rechazo real no se multiplica por repetir la pieza en el objetivo', () => {
+    const { montaje } = banco({ animaciones: false })
+    const chica = pieza('storage', { tipo: 'sata', indice: 0 }, 'ssd_sata_25')
+    const grande = pieza('storage', { tipo: 'sata', indice: 1 }, 'ssd_sata_25')
+    montaje.agregar([
+      cargadoConMedidas(chica, 'unidad_25', 8, 8),
+      cargadoConMedidas(grande, 'unidad_grande', 36, 18),
+    ])
+
+    const resumen = montaje.resumen([chica, chica, grande, grande])
+    expect(resumen.bahias).toEqual({ total: 2, colocadas: 1, sinColocar: 1 })
+    expect(resumen.admitidas).toEqual(new Set([identificadorPieza(grande)]))
+    expect(resumen.rechazadas).toEqual(new Set([identificadorPieza(chica)]))
+    expect(avisoRepresentacion('unidades', resumen.bahias)).toBe(
+      'Se dibujan 1 de 2 unidades. La representación está incompleta.',
+    )
+    // La rechazada sigue retenida: no cuenta como colocada ni se libera.
+    expect(montaje.enEscena().has(identificadorPieza(chica))).toBe(true)
+  })
+
+  test('el resumen se actualiza al agregar y retirar sin inflar por repeticiones', () => {
+    const { montaje } = banco({ animaciones: false })
+    const primera = tarjeta(0)
+    const segunda = tarjeta(1)
+    montaje.agregar([cargado(primera, 'm2_0')])
+    expect(montaje.resumen([primera, primera]).tarjetas).toEqual({
+      total: 1,
+      colocadas: 1,
+      sinColocar: 0,
+    })
+
+    montaje.agregar([cargado(segunda, 'm2_1')])
+    expect(montaje.resumen([primera, segunda, segunda]).tarjetas).toEqual({
+      total: 2,
+      colocadas: 2,
+      sinColocar: 0,
+    })
+
+    montaje.retirar([segunda])
+    expect(montaje.resumen([primera, segunda, primera]).tarjetas).toEqual({
+      total: 2,
+      colocadas: 1,
+      sinColocar: 1,
+    })
+    expect(avisoRepresentacion('tarjetas', montaje.resumen([primera, segunda]).tarjetas)).toBe(
+      'Se dibujan 1 de 2 tarjetas. La representación está incompleta.',
+    )
+  })
+})

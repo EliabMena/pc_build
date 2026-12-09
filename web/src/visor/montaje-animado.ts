@@ -648,12 +648,30 @@ export function crearMontajeAnimado(opciones: OpcionesMontajeAnimado): MontajeAn
       }
     }
     const contar = (tipo: 'sata' | 'm2') => {
-      const delTipo = objetivoConsultado.filter((pieza) => pieza.anclaje.tipo === tipo)
-      const colocadasDelTipo = delTipo.filter((pieza) => enEscena.has(identificadorPieza(pieza)))
+      // Una identidad repetida en el objetivo sigue teniendo un solo modelo: se
+      // cuenta una vez. Los anclajes distintos son instancias legítimas, porque
+      // el anclaje forma parte de la identidad.
+      const vistas = new Set<string>()
+      let total = 0
+      let colocadasDelTipo = 0
+      for (const pieza of objetivoConsultado) {
+        if (pieza.anclaje.tipo !== tipo) {
+          continue
+        }
+        const id = identificadorPieza(pieza)
+        if (vistas.has(id)) {
+          continue
+        }
+        vistas.add(id)
+        total += 1
+        if (enEscena.has(id)) {
+          colocadasDelTipo += 1
+        }
+      }
       return {
-        total: delTipo.length,
-        colocadas: colocadasDelTipo.length,
-        sinColocar: delTipo.length - colocadasDelTipo.length,
+        total,
+        colocadas: colocadasDelTipo,
+        sinColocar: total - colocadasDelTipo,
       }
     }
     return {
