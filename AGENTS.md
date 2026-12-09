@@ -134,7 +134,8 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
     - [ ] Validación y corrección visual pendiente a cargo del usuario.
   - [x] 4.4 Montaje animado
     - [ ] Validación/corrección visual pendiente a cargo del usuario.
-  - [ ] 4.5 Visor conectado al validador
+  - [x] 4.5 Visor conectado al validador
+    - [ ] Validación/corrección visual pendiente a cargo del usuario.
   - [ ] 4.6 Controles de vista
   - [ ] 4.7 Rendimiento del visor
 
