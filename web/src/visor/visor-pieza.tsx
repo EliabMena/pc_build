@@ -15,6 +15,15 @@ import { AvisoSinVisor, elegirVista } from './visor'
 
 const VisorPieza3D = lazy(() => import('./visor-pieza-3d'))
 
+/** Modelo y etiqueta que corresponden a una pieza, con genérico de su categoría. */
+export function modeloDePieza(
+  categoria: Categoria,
+  modelKey?: string | null,
+): { clave: ClaveModelo; etiqueta: string } {
+  const clave = resolverClave(modelKey, categoria)
+  return { clave, etiqueta: etiquetaModelo(clave) }
+}
+
 export interface VisorPiezaProps {
   /** Categoría de la pieza; decide el modelo genérico si falta la clave. */
   categoria: Categoria
@@ -35,8 +44,10 @@ export function VisorPieza({ categoria, modelKey, specs, nombre }: VisorPiezaPro
   }, [])
 
   const alFallarWebgl = useCallback(() => setFalloWebgl(true), [])
-  const clave = resolverClave(modelKey, categoria)
-  const etiqueta = etiquetaModelo(clave)
+  const modelo = useMemo(
+    () => modeloDePieza(categoria, modelKey),
+    [categoria, modelKey],
+  )
   const medidas = useMemo(
     () => medidasDeEspecificaciones(categoria, specs),
     [categoria, specs],
@@ -47,8 +58,8 @@ export function VisorPieza({ categoria, modelKey, specs, nombre }: VisorPiezaPro
       soporte={soporte}
       falloWebgl={falloWebgl}
       categoria={categoria}
-      clave={clave}
-      etiqueta={etiqueta}
+      clave={modelo.clave}
+      etiqueta={modelo.etiqueta}
       medidas={medidas}
       nombre={nombre}
       alFallarWebgl={alFallarWebgl}

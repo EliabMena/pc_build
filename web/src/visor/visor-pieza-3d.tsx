@@ -15,6 +15,7 @@ import type { AjustesCalidad } from './calidad-visor'
 import { iniciarCicloVisor } from './ciclo-visor'
 import { aplicarDimensiones, type MedidasPieza } from './dimensiones'
 import { crearEntornoEstudio, type EntornoEstudio } from './entorno-visor'
+import { colorFondoVisor, temaDesdeClases } from './fondo-visor'
 import {
   ANGULO_VERTICAL,
   limitesOrbita,
@@ -134,9 +135,17 @@ function montarVisorPieza({
   alFallarWebgl,
 }: EntradaVisorPieza): () => void {
   const escena = new THREE.Scene()
-  escena.background = new THREE.Color(0x0e1117)
   const grupo = new THREE.Group()
   escena.add(grupo)
+
+  // Fondo según el tema: la variable CSS del contenedor manda y se vuelve a
+  // leer si el usuario cambia de tema mientras el visor está abierto.
+  const aplicarFondo = () => {
+    const tema = temaDesdeClases(document.documentElement.className)
+    const css = getComputedStyle(contenedor).getPropertyValue('--surface-container-low')
+    escena.background = new THREE.Color(colorFondoVisor(css, tema))
+  }
+  aplicarFondo()
 
   let caja: CajaEscena = { centro: [0, 0, 0], tamano: [10, 10, 10] }
   const planos = planosCamara(caja)
@@ -226,6 +235,18 @@ function montarVisorPieza({
     }
     renderizar()
   }
+
+  const observadorTema =
+    typeof MutationObserver === 'undefined'
+      ? null
+      : new MutationObserver(() => {
+          aplicarFondo()
+          dibujar()
+        })
+  observadorTema?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class'],
+  })
 
   let actualizandoControles = false
   const actualizarOrbita = (dt = 0): boolean => {
@@ -370,6 +391,7 @@ function montarVisorPieza({
     cancelado = true
     dejarDeObservarVisibilidad()
     ciclo.cancelar()
+    observadorTema?.disconnect()
     observador?.disconnect()
     window.removeEventListener('resize', alRedimensionar)
     controles.removeEventListener('change', alCambiar)
