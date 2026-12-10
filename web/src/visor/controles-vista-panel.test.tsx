@@ -63,6 +63,30 @@ test('los interruptores reflejan su estado y usan área táctil de 44 px', () =>
   expect(html).toContain('Despiece')
 })
 
+test('las cámaras se eligen en un selector compacto con todas las vistas', () => {
+  const html = panel()
+
+  expect(html).toContain('<select')
+  expect(html).toContain('id="camara-predefinida"')
+  expect(html).toContain('Cámara predefinida')
+  expect(html).toContain('Recentrar')
+  expect(html).not.toContain('Cámaras predefinidas')
+  expect((html.match(/<option/g) ?? []).length).toBe(9)
+  for (const etiqueta of [
+    '3/4',
+    'Frontal',
+    'Lateral',
+    'Trasera',
+    'Socket',
+    'GPU',
+    'RAM',
+    'Almacenamiento',
+    'Cables',
+  ]) {
+    expect(html).toContain(`>${etiqueta}</option>`)
+  }
+})
+
 test('pieza sola se deshabilita si no hay ninguna pieza que aislar', () => {
   const html = panel({ puedeAislar: false })
   expect(html).toContain('disabled')

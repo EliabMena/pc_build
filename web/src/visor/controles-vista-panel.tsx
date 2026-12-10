@@ -3,7 +3,8 @@
  *
  * Secciones con regla de 2px: Cámara, Modo, Capas y Acciones. Solo presenta el
  * estado y avisa de cada cambio; no toca la escena ni calcula nada. Sin chips
- * ni píldoras: filas, casillas y grupos segmentados rectangulares.
+ * ni píldoras: filas, casillas, grupos segmentados rectangulares y un selector
+ * nativo compacto para las cámaras predefinidas.
  */
 import { claseBotonSecundario } from '../components/ui'
 import { VISTAS_CAMARA, VISTA_INICIAL, type VistaCamaraId } from './escena'
@@ -34,11 +35,6 @@ const CAPAS: readonly ControlVista[] = ['vidrio', 'cables', 'ventiladores', 'rgb
 const CLASE_OPCION =
   'inline-flex min-h-11 items-center justify-center rounded border px-gutter-xs py-gutter-xs text-label-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50'
 
-/** Etiquetas que caben en la columna de 220px; la cámara conserva su id. */
-const ETIQUETA_CAMARA: Partial<Record<VistaCamaraId, string>> = {
-  almacenamiento: 'Almacén',
-}
-
 const CLASE_ACTIVA = 'border-primary bg-primary text-on-primary'
 const CLASE_INACTIVA =
   'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
@@ -64,37 +60,33 @@ export function PanelControlesVista({
         >
           Cámara
         </h2>
-        <div role="group" aria-label="Cámaras predefinidas" className="mt-gutter-sm grid grid-cols-3 gap-gutter-xs">
-          {VISTAS_CAMARA.slice(0, 6).map((vista) => {
-            const activa = vista.id === vistaCamara
-            return (
-              <button
-                key={vista.id}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => alElegirCamara?.(vista.id)}
-                className={`${CLASE_OPCION} ${activa ? CLASE_ACTIVA : CLASE_INACTIVA}`}
-              >
-                {ETIQUETA_CAMARA[vista.id] ?? vista.etiqueta}
-              </button>
-            )
-          })}
-        </div>
-        <div className="mt-gutter-xs grid grid-cols-3 gap-gutter-xs">
-          {VISTAS_CAMARA.slice(6).map((vista) => {
-            const activa = vista.id === vistaCamara
-            return (
-              <button
-                key={vista.id}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => alElegirCamara?.(vista.id)}
-                className={`${CLASE_OPCION} ${activa ? CLASE_ACTIVA : CLASE_INACTIVA}`}
-              >
-                {ETIQUETA_CAMARA[vista.id] ?? vista.etiqueta}
-              </button>
-            )
-          })}
+        <div className="mt-gutter-sm flex items-stretch gap-gutter-xs">
+          <label htmlFor="camara-predefinida" className="sr-only">
+            Cámara predefinida
+          </label>
+          <select
+            id="camara-predefinida"
+            value={vistaCamara}
+            onChange={(evento) => {
+              const vista = VISTAS_CAMARA.find((opcion) => opcion.id === evento.target.value)
+              if (vista !== undefined) alElegirCamara?.(vista.id)
+            }}
+            className="min-h-11 min-w-0 flex-1 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-sm text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {VISTAS_CAMARA.map((vista) => (
+              <option key={vista.id} value={vista.id}>
+                {vista.etiqueta}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => alElegirCamara?.(vistaCamara)}
+            title="Vuelve a encuadrar la cámara elegida."
+            className={`${CLASE_OPCION} ${CLASE_INACTIVA} shrink-0 px-gutter-sm`}
+          >
+            Recentrar
+          </button>
         </div>
       </section>
 
