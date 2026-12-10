@@ -106,6 +106,9 @@ test('muestra estado global, mensaje y pieza afectada de la API', () => {
   )
 
   expect(html).toContain('Incompatible')
+  expect(html).toContain('bg-error-container')
+  expect(html).toContain('text-on-error-container')
+  expect(html).toContain('<svg aria-hidden="true" class="size-4"')
   expect(html).toContain('El socket del CPU no coincide con la placa.')
   expect(html).toContain('Ryzen sintético')
   expect(html).toContain('Error')

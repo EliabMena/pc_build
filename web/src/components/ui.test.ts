@@ -5,6 +5,7 @@ import {
   claseBotonSecundario,
   claseEnlaceNav,
   claseFichaDetalle,
+  claseInsignia,
 } from './ui'
 
 test('acción sobre superficie inversa usa tokens semánticos y objetivo de 44 px', () => {
@@ -34,4 +35,10 @@ test('enlace de navegación conserva objetivo táctil de 44 por 44 px', () => {
 test('ficha usa columnas de tokens sin valores arbitrarios', () => {
   expect(claseFichaDetalle).toContain('lg:grid-cols-3')
   expect(claseFichaDetalle).not.toContain('[')
+})
+
+test('insignia compartida define estructura sin imponer color neutral', () => {
+  expect(claseInsignia).toContain('border-outline-variant')
+  expect(claseInsignia).not.toContain('bg-')
+  expect(claseInsignia).not.toContain('text-on-')
 })

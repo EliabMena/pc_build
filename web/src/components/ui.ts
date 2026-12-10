@@ -29,4 +29,4 @@ export const claseTarjeta =
 
 /** Insignia rectangular con borde y etiqueta mono en mayúsculas. */
 export const claseInsignia =
-  'inline-flex items-center gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-label-sm uppercase text-on-surface-variant'
+  'inline-flex items-center gap-gutter-xs rounded border border-outline-variant px-gutter-sm py-gutter-xs font-mono text-label-sm uppercase'

@@ -13,7 +13,7 @@ import {
   type Severity,
 } from '../lib/compatibilidad'
 import { Icono } from './icon'
-import { claseBotonSecundario } from './ui'
+import { claseBotonSecundario, claseInsignia } from './ui'
 
 type EstadoInforme = 'cargando' | 'error'
 
@@ -114,10 +114,22 @@ export function InformeCompatibilidad({
           {DESCRIPCION_ESTADO[informe.status]}
         </p>
         <span
-          className={`inline-flex items-center gap-gutter-xs rounded px-gutter-md py-gutter-xs text-label-lg ${
+          className={`${claseInsignia} text-label-lg ${
             CLASE_ESTADO[informe.status]
           }`}
         >
+          <Icono
+            nombre={
+              informe.status === 'compatible'
+                ? 'check'
+                : informe.status === 'compatible_con_advertencias'
+                  ? 'warning'
+                  : informe.status === 'incompatible'
+                    ? 'error'
+                    : 'help'
+            }
+            className="size-4"
+          />
           {etiquetaEstado(informe.status)}
         </span>
       </div>
