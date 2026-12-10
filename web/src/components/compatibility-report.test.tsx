@@ -145,3 +145,18 @@ test('una configuración compatible muestra su estado y las reglas cumplidas', (
   expect(html).toContain('El socket coincide.')
   expect(html).not.toContain('No verificable')
 })
+
+test('la severidad informativa usa token e icono de información, no éxito', () => {
+  const html = renderToStaticMarkup(
+    createElement(InformeCompatibilidad, {
+      informe: informe('compatible', [
+        resultado(1, 'informacion', 'Ryzen sintético', 'El socket coincide.'),
+      ]),
+      piezasCount: 1,
+    }),
+  )
+
+  expect(html).toContain('text-info')
+  expect(html).toContain('M12 11v5.5M12 7.5h.01')
+  expect(html).not.toContain('text-success')
+})

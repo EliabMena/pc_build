@@ -35,14 +35,14 @@ const CLASE_GRUPO: Record<Severity, string> = {
   error: 'text-error',
   advertencia: 'text-warning',
   no_verificable: 'text-unverified',
-  informacion: 'text-success',
+  informacion: 'text-info',
 }
 
-const ICONO_GRUPO: Record<Severity, 'error' | 'warning' | 'help' | 'check'> = {
+const ICONO_GRUPO: Record<Severity, 'error' | 'warning' | 'help' | 'info'> = {
   error: 'error',
   advertencia: 'warning',
   no_verificable: 'help',
-  informacion: 'check',
+  informacion: 'info',
 }
 
 interface InformeCompatibilidadProps {
