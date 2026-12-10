@@ -1,4 +1,3 @@
-@import '@fontsource-variable/dm-sans';
 @import 'tailwindcss';
 
 /*
@@ -6,6 +5,80 @@
  * oscuros bajo `.dark`; las utilidades de Tailwind solo referencian las
  * variables, así el tema cambia sin clases `dark:` por color.
  */
+
+/* IBM Plex: tres voces de la misma superfamilia, servidas localmente. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Condensed';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-condensed-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Condensed';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-latin-600-normal.woff2') format('woff2');
+}
+
 :root {
   color-scheme: light;
 
@@ -42,21 +115,21 @@
   --unverified-container: #f4f4f5;
   --on-unverified-container: #27272a;
 
-  --background: #ffffff;
+  --background: #f4f3ee;
   --on-background: #0a0a0a;
-  --surface: #ffffff;
-  --surface-dim: #f4f4f5;
-  --surface-bright: #ffffff;
-  --surface-container-lowest: #ffffff;
-  --surface-container-low: #f7f7f8;
-  --surface-container: #f1f2f4;
-  --surface-container-high: #e4e4e7;
-  --surface-container-highest: #d4d4d8;
+  --surface: #f4f3ee;
+  --surface-dim: #eae8e0;
+  --surface-bright: #fbfaf7;
+  --surface-container-lowest: #fbfaf7;
+  --surface-container-low: #efede6;
+  --surface-container: #e8e6de;
+  --surface-container-high: #dddad0;
+  --surface-container-highest: #cfcbbf;
   --on-surface: #0a0a0a;
-  --surface-variant: #f4f4f5;
-  --on-surface-variant: #52525b;
-  --outline: #71717a;
-  --outline-variant: #e4e4e7;
+  --surface-variant: #eae8e0;
+  --on-surface-variant: #5c5a52;
+  --outline: #0a0a0a;
+  --outline-variant: #cfcbbf;
   --inverse-surface: #0a0a0a;
   --inverse-on-surface: #ffffff;
   --inverse-primary: #ffffff;
@@ -111,7 +184,7 @@
   --on-surface: #f4f4f5;
   --surface-variant: #18181b;
   --on-surface-variant: #a1a1aa;
-  --outline: #71717a;
+  --outline: #f4f4f5;
   --outline-variant: #27272a;
   --inverse-surface: #f4f4f5;
   --inverse-on-surface: #0a0a0a;
@@ -119,12 +192,11 @@
 }
 
 @theme inline {
-  --font-sans: 'DM Sans Variable', 'DM Sans', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-display: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   --color-brand-coral: #f25f3a;
-  --color-brand-magenta: #a21caf;
-  --color-brand-blue: #1d4ed8;
-  --color-brand-purple: #6d28d9;
 
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -186,17 +258,19 @@
   --spacing-section: 64px;
   --spacing-page-margin: 32px;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-md: 12px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-hero: 32px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-xxl: 4px;
+  --radius-xxxl: 4px;
+  --radius-hero: 4px;
 
   --text-display-lg: 56px;
   --text-display-lg--line-height: 62px;
-  --text-display-lg--letter-spacing: -1.5px;
+  --text-display-lg--letter-spacing: -0.5px;
   --text-display-lg--font-weight: 600;
   --text-display-lg-mobile: 32px;
   --text-display-lg-mobile--line-height: 36px;
@@ -204,7 +278,7 @@
   --text-display-lg-mobile--font-weight: 600;
   --text-headline-lg: 40px;
   --text-headline-lg--line-height: 48px;
-  --text-headline-lg--letter-spacing: -1px;
+  --text-headline-lg--letter-spacing: -0.5px;
   --text-headline-lg--font-weight: 600;
   --text-headline-lg-mobile: 28px;
   --text-headline-lg-mobile--line-height: 34px;
@@ -226,6 +300,7 @@
   --text-label-lg--font-weight: 600;
   --text-label-sm: 12px;
   --text-label-sm--line-height: 18px;
+  --text-label-sm--letter-spacing: 0.8px;
   --text-label-sm--font-weight: 600;
   --text-mono-md: 14px;
   --text-mono-md--line-height: 20px;
@@ -260,6 +335,22 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
   }
 
   :focus-visible {

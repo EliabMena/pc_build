@@ -11,7 +11,7 @@ export function EstadoCargando({ mensaje = 'Cargando…' }: { mensaje?: string }
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center justify-center gap-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-xl text-body-sm text-on-surface-variant"
+      className="flex items-center justify-center gap-gutter-sm rounded border border-outline-variant bg-surface-container-low p-gutter-xl text-body-sm text-on-surface-variant"
     >
       <span
         aria-hidden="true"
@@ -32,7 +32,7 @@ export function PanelError({ error, alReintentar }: PanelErrorProps) {
   return (
     <div
       role="alert"
-      className="flex flex-col gap-gutter-sm rounded-xl border border-error bg-error-container p-gutter-md text-on-error-container sm:flex-row sm:items-center"
+      className="flex flex-col gap-gutter-sm rounded border border-error border-l-2 bg-error-container p-gutter-md text-on-error-container sm:flex-row sm:items-center"
     >
       <Icono nombre="error" className="size-6 shrink-0" />
       <p className="flex-1 text-body-sm">{mensajeDeError(error)}</p>
@@ -54,7 +54,7 @@ interface EstadoVacioProps {
 /** Estado vacío: qué pasó y qué puede hacer la persona. */
 export function EstadoVacio({ titulo, detalle, accion }: EstadoVacioProps) {
   return (
-    <div className="flex flex-col items-start gap-gutter-sm rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-lg">
+    <div className="flex flex-col items-start gap-gutter-sm rounded border border-dashed border-outline bg-surface-container-low p-gutter-lg">
       <Icono nombre="info" className="size-6 text-on-surface-variant" />
       <p className="text-title-md text-on-surface">{titulo}</p>
       <p className="text-body-sm text-on-surface-variant">{detalle}</p>

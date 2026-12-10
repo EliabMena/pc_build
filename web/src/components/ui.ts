@@ -4,29 +4,29 @@
 export const claseContenedor =
   'mx-auto w-full max-w-7xl px-gutter-md sm:px-gutter-lg lg:px-gutter-xl'
 
-/** Botón principal: píldora, un solo uso por vista. */
+/** Botón principal: rectángulo, un solo uso por vista. */
 export const claseBotonPrimario =
-  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full bg-primary px-gutter-md py-gutter-sm text-label-lg text-on-primary transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded bg-primary px-gutter-md py-gutter-sm text-label-lg text-on-primary transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:opacity-100'
 
-/** Botón secundario: píldora con borde. */
+/** Botón secundario: rectángulo con borde de tinta y sin relleno. */
 export const claseBotonSecundario =
-  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-md py-gutter-sm text-label-lg text-on-surface transition-colors duration-150 hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded border border-outline bg-transparent px-gutter-md py-gutter-sm text-label-lg text-on-surface transition-colors duration-150 hover:bg-surface-container disabled:cursor-not-allowed disabled:border-outline-variant disabled:text-on-surface-variant disabled:opacity-100'
 
 /** Acción principal sobre una superficie inversa. */
 export const claseBotonInverso =
-  'inline-flex min-h-11 w-fit items-center justify-center gap-gutter-sm rounded-full bg-inverse-primary px-gutter-md py-gutter-sm text-label-lg text-inverse-surface transition-colors duration-150 hover:opacity-90 focus-visible:outline-inverse-primary'
+  'inline-flex min-h-11 w-fit items-center justify-center gap-gutter-sm rounded bg-inverse-primary px-gutter-md py-gutter-sm text-label-lg text-inverse-surface transition-colors duration-150 hover:opacity-90 focus-visible:outline-inverse-primary'
 
-/** Enlace de navegación en píldora con objetivo táctil mínimo de 44 × 44 px. */
+/** Pestaña de navegación rectangular con subrayado de 2 px en la activa. */
 export const claseEnlaceNav =
-  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-gutter-sm text-label-lg transition-colors duration-150'
+  'inline-flex min-h-11 min-w-11 items-center justify-center border-b-2 border-transparent px-gutter-sm text-label-lg transition-colors duration-150'
 
 /** Distribución de ficha: contenido amplio y columna lateral. */
 export const claseFichaDetalle = 'grid gap-gutter-lg lg:grid-cols-3'
 
-/** Tarjeta técnica del sistema de diseño. */
+/** Superficie técnica del sistema de diseño. */
 export const claseTarjeta =
-  'rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md'
+  'rounded border border-outline-variant bg-surface-container-lowest p-gutter-md'
 
-/** Insignia en forma de píldora. */
+/** Insignia rectangular con borde y etiqueta mono en mayúsculas. */
 export const claseInsignia =
-  'inline-flex items-center gap-gutter-xs rounded-full px-gutter-sm py-gutter-xs text-label-sm'
+  'inline-flex items-center gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-label-sm uppercase text-on-surface-variant'
