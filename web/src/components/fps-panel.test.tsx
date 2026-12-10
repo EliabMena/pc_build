@@ -79,10 +79,11 @@ test('si la API informa piezas faltantes invita a completarlas', () => {
   )
 
   expect(html).toContain('Faltan piezas para estimar los FPS')
-  expect(html).toContain('Procesador')
-  expect(html).toContain('Tarjeta gráfica')
+  expect(html).toContain('Procesador y Tarjeta gráfica')
   expect(html).toContain('href="/catalogo?categoria=cpu"')
   expect(html).toContain('href="/catalogo?categoria=gpu"')
+  expect(html).toContain('href="/armador"')
+  expect(html).toContain('Completar en el armador')
 })
 
 test('la nota de dataset es permanente aunque la API no la repita', () => {

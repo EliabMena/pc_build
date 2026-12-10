@@ -17,7 +17,7 @@ import {
   type GameEstimate,
   type SimulationReport,
 } from '../lib/fps'
-import { nombreCategoria } from '../lib/categories'
+import { AvisoPiezasFaltantes } from './aviso-piezas-faltantes'
 import { Icono, type IconoNombre } from './icon'
 import { claseBotonSecundario, claseInsignia, claseTarjeta } from './ui'
 
@@ -129,29 +129,7 @@ function contenido(
 
   return (
     <>
-      {informe.missing.length > 0 ? (
-        <div className="flex flex-col gap-gutter-sm rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-md">
-          <p className="flex items-center gap-gutter-xs text-label-lg text-on-surface">
-            <Icono nombre="info" className="size-4 shrink-0" />
-            Faltan piezas para estimar los FPS
-          </p>
-          <p className="text-body-sm text-on-surface-variant">
-            Completa estas piezas en el armador para que la API pueda estimar el rendimiento.
-          </p>
-          <ul className="flex flex-wrap gap-gutter-xs">
-            {informe.missing.map((categoria) => (
-              <li key={categoria}>
-                <a
-                  href={`/catalogo?categoria=${categoria}`}
-                  className="inline-flex min-h-11 items-center rounded border border-outline-variant bg-surface-container-lowest px-gutter-md text-label-lg text-on-surface"
-                >
-                  Elegir {nombreCategoria(categoria)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <AvisoPiezasFaltantes faltantes={informe.missing} />
 
       {informe.results.length === 0 ? (
         <p className="text-body-sm text-on-surface-variant">

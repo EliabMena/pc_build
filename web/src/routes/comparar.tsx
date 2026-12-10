@@ -1,12 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useComparacionValor, useConfiguraciones } from '../api/queries'
-import { AgregarPorEnlace } from '../components/agregar-por-enlace'
 import {
   AccionesComparacion,
   RecuperacionComparacion,
 } from '../components/comparacion-recuperacion'
 import { PanelError } from '../components/data-state'
+import { EstadoVacioComparacion } from '../components/estado-vacio-comparacion'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
 import { SugerenciasValor, PanelRevalidacion, TablaComparativa } from '../components/value-comparison'
@@ -215,7 +215,14 @@ function Comparar() {
       />
 
       {ids.length === 0 ? (
-        <EstadoVacioComparacion alAgregar={agregarPorEnlace} />
+        <EstadoVacioComparacion
+          alAgregar={agregarPorEnlace}
+          accionCrear={
+            <Link to="/armador" className={`${claseBotonSecundario} self-start`}>
+              Crear configuración
+            </Link>
+          }
+        />
       ) : errorGuardadas !== undefined ? (
         <RecuperacionComparacion
           ids={ids}
@@ -408,22 +415,6 @@ function Comparar() {
           </AccionesComparacion>
         </div>
       )}
-    </div>
-  )
-}
-
-function EstadoVacioComparacion({ alAgregar }: { alAgregar: (ids: string[]) => void }) {
-  return (
-    <div className="flex flex-col items-start gap-gutter-md rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-lg">
-      <Icono nombre="info" className="size-6 text-on-surface-variant" />
-      <div className="flex flex-col gap-gutter-xs">
-        <p className="text-title-md text-on-surface">Aún no hay configuraciones para comparar</p>
-        <p className="text-body-sm text-on-surface-variant">
-          Guarda una configuración en el armador y comparte su enlace. Pega uno o varios enlaces
-          aquí para compararlas lado a lado.
-        </p>
-      </div>
-      <AgregarPorEnlace alAgregar={alAgregar} />
     </div>
   )
 }

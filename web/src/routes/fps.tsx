@@ -5,8 +5,15 @@ import { PanelFps } from '../components/fps-panel'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
 import { claseBotonPrimario, claseBotonSecundario, claseTarjeta } from '../components/ui'
-import { nombreCategoria } from '../lib/categories'
-import { CALIDADES, agregarJuego, lineasSimulacion, quitarJuego, RESOLUCIONES } from '../lib/fps'
+import { nombreCategoria, type Categoria } from '../lib/categories'
+import {
+  CALIDADES,
+  agregarJuego,
+  lineasSimulacion,
+  quitarJuego,
+  RESOLUCIONES,
+  textoPiezasFaltantes,
+} from '../lib/fps'
 import { leerPiezas, CLAVE_MI_CONFIGURACION, type PiezaElegida } from '../lib/mi-configuracion'
 import type { components } from '../api/schema'
 
@@ -55,6 +62,13 @@ function PanelFpsRuta() {
 
   const cpu = piezas.find((pieza) => pieza.category === 'cpu')
   const gpu = piezas.find((pieza) => pieza.category === 'gpu')
+  const faltantes: Categoria[] = []
+  if (cpu === undefined) {
+    faltantes.push('cpu')
+  }
+  if (gpu === undefined) {
+    faltantes.push('gpu')
+  }
 
   function agregar(evento: FormEvent) {
     evento.preventDefault()
@@ -91,10 +105,24 @@ function PanelFpsRuta() {
                 <dd className="text-right text-on-surface">{gpu?.name ?? 'Sin elegir'}</dd>
               </div>
             </dl>
-            <p className="mt-gutter-sm text-body-sm text-on-surface-variant">
-              Solo la CPU y la GPU influyen en la estimación. Si falta alguna, el panel te dirá
-              cuál completar.
-            </p>
+            {faltantes.length > 0 ? (
+              <div className="mt-gutter-sm flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-sm">
+                <p className="flex flex-wrap items-center gap-gutter-xs text-body-sm text-warning">
+                  <Icono nombre="warning" className="size-4 shrink-0" />
+                  <span>Falta: {textoPiezasFaltantes(faltantes)}.</span>
+                </p>
+                <Link
+                  to="/armador"
+                  className="w-fit text-label-lg text-on-surface underline underline-offset-4"
+                >
+                  Completar en el armador
+                </Link>
+              </div>
+            ) : (
+              <p className="mt-gutter-sm text-body-sm text-on-surface-variant">
+                Solo la CPU y la GPU influyen en la estimación.
+              </p>
+            )}
           </section>
 
           <section className={claseTarjeta} aria-labelledby="opciones-fps">
