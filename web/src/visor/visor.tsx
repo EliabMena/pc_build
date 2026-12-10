@@ -86,6 +86,17 @@ export function elegirVista(soporte: boolean | null, falloWebgl: boolean): Vista
   return '3d'
 }
 
+/** Reaplica una cámara elegida de nuevo, aunque React mantenga el mismo estado. */
+export function aplicarVistaCamaraSiRepetida(
+  actual: VistaCamaraId,
+  elegida: VistaCamaraId,
+  aplicar: (vista: VistaCamaraId) => void,
+): void {
+  if (actual === elegida) {
+    aplicar(elegida)
+  }
+}
+
 export function Visor({ piezas, informe = null }: VisorProps) {
   const [soporte, setSoporte] = useState<boolean | null>(null)
   // Fallo real del renderizador: WebGL no puede mostrarse y no hay reintento.
@@ -118,6 +129,12 @@ export function Visor({ piezas, informe = null }: VisorProps) {
   const registrarEscena = useCallback((api: EscenaVisor | null) => {
     escena.current = api
   }, [])
+  const elegirCamara = (vista: VistaCamaraId) => {
+    aplicarVistaCamaraSiRepetida(vistaActiva, vista, (elegida) =>
+      escena.current?.aplicarVista(elegida),
+    )
+    setVistaActiva(vista)
+  }
 
   const resolucion = resolverVisor(piezas)
   const compatibles = aplicarCompatibilidad(resolucion.piezas, informe)
@@ -200,7 +217,7 @@ export function Visor({ piezas, informe = null }: VisorProps) {
             alCapturar={capturar}
             mensajeCaptura={mensajeCaptura}
             vistaCamara={vistaActiva}
-            alElegirCamara={setVistaActiva}
+            alElegirCamara={elegirCamara}
             animaciones={animaciones}
             alAlternarAnimaciones={setAnimaciones}
           />

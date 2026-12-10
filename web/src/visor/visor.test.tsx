@@ -8,6 +8,7 @@ import {
   ContenidoVisor,
   Visor,
   elegirVista,
+  aplicarVistaCamaraSiRepetida,
 } from './visor'
 import { piezasEnVisor } from './configuracion'
 
@@ -27,6 +28,14 @@ test('en el servidor el visor no renderiza la escena: solo prepara la carga', ()
   expect(html).toContain('role="status"')
   expect(html).not.toContain('<canvas')
   expect(html).not.toContain('Cargando visor 3D')
+})
+
+test('volver a elegir la cámara activa la restablece aunque el estado no cambie', () => {
+  const aplicadas: string[] = []
+
+  aplicarVistaCamaraSiRepetida('frontal', 'frontal', (vista) => aplicadas.push(vista))
+
+  expect(aplicadas).toEqual(['frontal'])
 })
 
 test('el panel de controles acompaña al visor sin ocultarlo', () => {
