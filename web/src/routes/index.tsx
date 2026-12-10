@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
+import { PiezaDestacada } from '../components/pieza-destacada'
 import { PromoComparte } from '../components/promo-comparte'
 import {
   claseBotonInverso,
@@ -9,7 +10,6 @@ import {
   claseTarjeta,
 } from '../components/ui'
 import { useCatalogo, useSalud } from '../api/queries'
-import { formatearPrecio } from '../lib/format'
 import { CATEGORIAS } from '../lib/categories'
 
 export const Route = createFileRoute('/')({
@@ -121,14 +121,8 @@ function Inicio() {
             ) : (
               <ul className="grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-3">
                 {pagina.items.map((pieza) => (
-                  <li key={pieza.id} className={claseTarjeta}>
-                    <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
-                      {pieza.brand}
-                    </p>
-                    <p className="mt-gutter-xs text-title-md text-on-surface">{pieza.name}</p>
-                    <p className="mt-gutter-sm text-body-md text-on-surface tabular-nums">
-                      {formatearPrecio(pieza.reference_price)}
-                    </p>
+                  <li key={pieza.id}>
+                    <PiezaDestacada pieza={pieza} />
                   </li>
                 ))}
               </ul>

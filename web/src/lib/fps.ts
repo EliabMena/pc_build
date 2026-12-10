@@ -6,6 +6,7 @@
  * confianza y la etiqueta "Estimado".
  */
 import type { components } from '../api/schema'
+import { nombreCategoria, type Categoria } from './categories'
 import type { PiezaElegida } from './mi-configuracion'
 
 export type SimulationReport = components['schemas']['SimulationReport']
@@ -134,6 +135,15 @@ export function etiquetaCuello(cuello: BottleneckLabel): string {
 /** Origen del dato según la prioridad del spec 2.6. */
 export function etiquetaOrigen(origen: EstimateOrigin): string {
   return ETIQUETA_ORIGEN[origen]
+}
+
+/** Nombres en español de las piezas faltantes, unidos para leerlos en una frase. */
+export function textoPiezasFaltantes(faltantes: readonly Categoria[]): string {
+  const nombres = faltantes.map((categoria) => nombreCategoria(categoria))
+  if (nombres.length <= 1) {
+    return nombres[0] ?? ''
+  }
+  return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 }
 
 /** Líneas de configuración que recibe el simulador; solo CPU y GPU influyen. */

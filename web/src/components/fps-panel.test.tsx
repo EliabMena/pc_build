@@ -71,6 +71,61 @@ test('sin datos suficientes no muestra FPS ni etiqueta de estimación para ese j
   expect(html).not.toContain('>Estimado<')
 })
 
+function sinDatos(game: string, message: string): GameEstimate {
+  return estimacion({
+    game,
+    status: 'insufficient',
+    origin: 'insufficient',
+    message,
+    label: null,
+    fps: null,
+    confidence: null,
+    classification: null,
+    bottleneck: null,
+    bottleneck_note: 'Sin datos suficientes para estimar el cuello de botella.',
+  })
+}
+
+test('con varios resultados sin FPS conserva el motivo distinto de cada uno aunque falten CPU/GPU', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe(
+        [
+          sinDatos(
+            'Halo',
+            'Sin datos suficientes: la GPU no tiene puntaje de rendimiento y no hay dato directo. Falta la CPU en la configuración.',
+          ),
+          sinDatos(
+            'Doom',
+            'Sin datos suficientes: el juego/resolución/calidad no tiene datos suficientes. Falta la CPU en la configuración.',
+          ),
+        ],
+        ['cpu', 'gpu'],
+      ),
+    }),
+  )
+
+  expect(html.match(/Faltan piezas para estimar los FPS/g)?.length).toBe(1)
+  expect(html).toContain('Halo')
+  expect(html).toContain('Doom')
+  expect(html).toContain('la GPU no tiene puntaje de rendimiento y no hay dato directo')
+  expect(html).toContain('el juego/resolución/calidad no tiene datos suficientes')
+  expect(html.match(/Sin datos suficientes/g)?.length).toBeGreaterThanOrEqual(2)
+})
+
+test('conserva el mensaje completo del backend aunque repita piezas faltantes', () => {
+  const mensaje =
+    'Sin datos suficientes: falta la GPU en la configuración. Falta la CPU en la configuración.'
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe([sinDatos('Halo', mensaje)], ['cpu', 'gpu']),
+    }),
+  )
+
+  expect(html).toContain(mensaje)
+  expect(html).toContain('Sin datos suficientes')
+})
+
 test('si la API informa piezas faltantes invita a completarlas', () => {
   const html = renderToStaticMarkup(
     createElement(PanelFps, {
@@ -79,10 +134,11 @@ test('si la API informa piezas faltantes invita a completarlas', () => {
   )
 
   expect(html).toContain('Faltan piezas para estimar los FPS')
-  expect(html).toContain('Procesador')
-  expect(html).toContain('Tarjeta gráfica')
+  expect(html).toContain('Procesador y Tarjeta gráfica')
   expect(html).toContain('href="/catalogo?categoria=cpu"')
   expect(html).toContain('href="/catalogo?categoria=gpu"')
+  expect(html).toContain('href="/armador"')
+  expect(html).toContain('Completar en el armador')
 })
 
 test('la nota de dataset es permanente aunque la API no la repita', () => {

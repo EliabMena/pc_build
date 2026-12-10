@@ -11,6 +11,7 @@ import {
   pasoClasificacion,
   quitarJuego,
   RESOLUCIONES,
+  textoPiezasFaltantes,
   textoRangoFps,
 } from './fps'
 import type { PiezaElegida } from './mi-configuracion'
@@ -59,6 +60,22 @@ describe('presentación de FPS', () => {
   test('las opciones del selector son las que acepta la API', () => {
     expect(RESOLUCIONES.map((opcion) => opcion.valor)).toEqual(['1080p', '1440p', '4K'])
     expect(CALIDADES.map((opcion) => opcion.valor)).toEqual(['low', 'medium', 'high', 'ultra'])
+  })
+})
+
+describe('piezas faltantes del panel', () => {
+  test('nombra en español las piezas que la API informa como faltantes', () => {
+    expect(textoPiezasFaltantes(['cpu'])).toBe('Procesador')
+    expect(textoPiezasFaltantes(['gpu'])).toBe('Tarjeta gráfica')
+  })
+
+  test('une dos piezas con "y" y respeta el orden recibido', () => {
+    expect(textoPiezasFaltantes(['cpu', 'gpu'])).toBe('Procesador y Tarjeta gráfica')
+    expect(textoPiezasFaltantes(['gpu', 'cpu'])).toBe('Tarjeta gráfica y Procesador')
+  })
+
+  test('sin faltantes no inventa texto', () => {
+    expect(textoPiezasFaltantes([])).toBe('')
   })
 })
 
