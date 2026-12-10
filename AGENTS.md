@@ -148,27 +148,11 @@ datasets congelados → datos/ (Python) → PostgreSQL ← api/ (Rust, OpenAPI) 
   - [ ] 6.1 Precios en vivo
   - [ ] 6.2 Modelos 3D mejorados
 
----
-
-## 7. Flujo del orquestador
-
-Orquestador no programa. Reparte, revisa, integra. Subagentes programan.
-
-1. **Leer:** `AGENTS.md`, `stack.md`, `specs/00-indice.md` y §6.
-2. **Elegir specs listos:** sin marcar y con dependencias en `[x]`. Máx 1 subagente por carpeta (`api/`, `web/`, `datos/`). Máx 3 a la vez.
-3. **Aislar:** un `git worktree` y una rama `spec/<id>-<slug>` por subagente. Nunca dos en el mismo checkout.
-4. **Encargar:** una tarea corta por subagente, con este formato:
-   ```
-   Spec: 2.4
-   Leer: specs/2.4-*.md, specs/2.3-*.md, bitacoras/2.3.md
-   Carpeta permitida: api/ (no tocar otras)
-   Modelo: según §2
-   Verificar: comandos de api/ en stack.md §4
-   Entregar: commit con (spec 2.4), bitácora, reporte de máx 5 líneas
-   ```
-5. **Subagente:** implementa, corre los comandos de `stack.md` §4, escribe `bitacoras/<spec>.md`, commitea, reporta.
-6. **Revisar:** criterios de aceptación del spec cumplidos. Diff solo dentro de su carpeta. Reglas de §3 respetadas. Si falla, devolver con el error exacto. Dos fallos seguidos → pasar a modelo de reserva (§2).
-7. **Integrar:** merge a la rama principal solo con CI verde. Solo el orquestador marca `[x]` en §6.
-8. **Migraciones:** un solo subagente en `api/` a la vez.
-9. **Bloqueo:** spec ambiguo o contradictorio → preguntar al usuario. No decidir solo.
-10. **Repetir** desde 2. Al cerrar una fase, borrar bitácoras viejas.
+- [ ] **Fase 7 — Rebuil (demo técnica)**
+  - [ ] 7.1 Diagnosticar carga y cobertura del catálogo, juegos, FPS y dashboard en la base activa.
+  - [ ] 7.2 Enriquecer datos de componentes y compatibilidad por familias, con supuestos identificados y carga repetible.
+  - [ ] 7.3 Preparar juegos y perfiles de demanda para la demostración, reutilizando la lista aprobada.
+  - [ ] 7.4 Generar offline estimaciones de FPS para la demo, con rango y confianza baja.
+  - [ ] 7.5 Preparar precios y configuraciones de demostración para comparaciones y costo-beneficio.
+  - [ ] 7.6 Preparar eventos anónimos de demostración para el dashboard y distinguirlos de los reales.
+  - [ ] 7.7 Verificar el flujo completo en API, reportes y vistas.
