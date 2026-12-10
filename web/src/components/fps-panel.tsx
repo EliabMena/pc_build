@@ -82,7 +82,7 @@ function contenido(
       >
         <span
           aria-hidden="true"
-          className="size-5 animate-spin rounded-full border-2 border-outline-variant border-t-primary"
+          className="size-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse"
         />
         <span>Estimando FPS…</span>
       </div>
@@ -236,7 +236,7 @@ function BarraClasificacion({
           <span
             key={paso}
             aria-hidden="true"
-            className={`h-2 flex-1 rounded-full ${
+            className={`h-2 flex-1 rounded ${
               indice <= activo ? estilo.relleno : 'bg-surface-container-high'
             }`}
           />

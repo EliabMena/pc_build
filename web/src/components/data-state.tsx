@@ -15,7 +15,7 @@ export function EstadoCargando({ mensaje = 'Cargando…' }: { mensaje?: string }
     >
       <span
         aria-hidden="true"
-        className="size-5 animate-spin rounded-full border-2 border-outline-variant border-t-primary"
+        className="size-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse"
       />
       <span>{mensaje}</span>
     </div>
