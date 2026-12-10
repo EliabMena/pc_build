@@ -91,15 +91,7 @@ export function leerPiezas(almacen: Almacen): PiezaElegida[] {
  * Una pieza por categoría: elegir otra del mismo tipo reemplaza la anterior.
  */
 export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaElegida[] {
-  const elegida: PiezaElegida = {
-    id: pieza.id,
-    category: pieza.category,
-    brand: pieza.brand,
-    name: pieza.name,
-    reference_price: pieza.reference_price ?? null,
-    quantity: 1,
-    model_key: typeof pieza.model_key === 'string' ? pieza.model_key : null,
-  }
+  const elegida = piezaDesdeResumen(pieza)
   const actuales = leerPiezas(almacen)
   const repetida = pieza.category === 'storage'
     ? actuales.find((existente) => existente.id === pieza.id)
@@ -121,6 +113,64 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
     // Sin espacio o almacenamiento bloqueado: la pieza igual queda en memoria.
   }
 
+  return piezas
+}
+
+function piezaDesdeResumen(pieza: ComponentSummary): PiezaElegida {
+  return {
+    id: pieza.id,
+    category: pieza.category,
+    brand: pieza.brand,
+    name: pieza.name,
+    reference_price: pieza.reference_price ?? null,
+    quantity: 1,
+    model_key: typeof pieza.model_key === 'string' ? pieza.model_key : null,
+  }
+}
+
+/**
+ * Reemplaza una pieza concreta por otra del catálogo (spec ui-review).
+ *
+ * Cambiar una unidad de almacenamiento reemplaza solo esa unidad y conserva
+ * las demás. La cantidad de la pieza anterior se mantiene, porque la persona
+ * ya la había ajustado. Si la pieza anterior ya no existe, se agrega.
+ */
+export function reemplazarPieza(
+  almacen: Almacen,
+  idAnterior: number,
+  pieza: ComponentSummary,
+): PiezaElegida[] {
+  const actuales = leerPiezas(almacen)
+  const indice = actuales.findIndex((existente) => existente.id === idAnterior)
+  if (indice === -1) {
+    return agregarPieza(almacen, pieza)
+  }
+  const anterior = actuales[indice]
+  const cantidad =
+    anterior !== undefined &&
+    (anterior.category === 'memory' || anterior.category === 'storage')
+      ? anterior.quantity
+      : 1
+  const yaPresente = actuales.findIndex(
+    (existente, posicion) => posicion !== indice && existente.id === pieza.id,
+  )
+  if (yaPresente !== -1) {
+    const existente = actuales[yaPresente]
+    const total = Math.min((existente?.quantity ?? 1) + cantidad, 32767)
+    const piezas = actuales
+      .map((piezaActual, posicion) =>
+        posicion === yaPresente ? { ...piezaActual, quantity: total } : piezaActual,
+      )
+      .filter((_, posicion) => posicion !== indice)
+    guardarPiezas(almacen, piezas)
+    return piezas
+  }
+  const piezas = actuales.map((existente, posicion) =>
+    posicion === indice
+      ? { ...piezaDesdeResumen(pieza), quantity: Math.min(cantidad, 32767) }
+      : existente,
+  )
+  guardarPiezas(almacen, piezas)
   return piezas
 }
 

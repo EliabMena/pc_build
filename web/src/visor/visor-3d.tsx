@@ -30,7 +30,7 @@ import {
   motivoCaptura,
   type ResultadoCaptura,
 } from './captura-visor'
-import { elegirCalidad, leerPerfil, type AjustesCalidad } from './calidad-visor'
+import type { AjustesCalidad } from './calidad-visor'
 import type { ModeloCargado } from './carga'
 import { iniciarCicloVisor } from './ciclo-visor'
 import {
@@ -56,8 +56,10 @@ import {
 } from './controles-vista'
 import { PanelControlesVista } from './controles-vista-panel'
 import { crearEntornoEstudio, type EntornoEstudio } from './entorno-visor'
+import { colorFondoVisor, temaDesdeClases } from './fondo-visor'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
+import { ajustesDelDispositivo } from './perfil-dispositivo'
 import { cargarModelo } from './registro'
 import { accionTeclado } from './seleccion-teclado'
 import { esImpactoSeleccionable } from './seleccion-puntero'
@@ -114,33 +116,6 @@ interface EscenaMontada {
   /** Captura PNG del lienzo actual; motivo si no se puede completar. */
   capturar: () => ResultadoCaptura
   desmontar: () => void
-}
-
-/** Perfil de calidad del equipo; sin navegador usa el perfil prudente. */
-function ajustesDelDispositivo(): AjustesCalidad {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return elegirCalidad({
-      movil: false,
-      nucleos: null,
-      memoriaGb: null,
-      movimientoReducido: false,
-      pixelRatio: 1,
-    })
-  }
-  const navegador = navigator as Navigator & { deviceMemory?: number }
-  const movimientoReducido =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  return elegirCalidad(
-    leerPerfil({
-      userAgent: navegador.userAgent,
-      maxTouchPoints: navegador.maxTouchPoints,
-      hardwareConcurrency: navegador.hardwareConcurrency ?? null,
-      deviceMemory: navegador.deviceMemory ?? null,
-      movimientoReducido,
-      pixelRatio: window.devicePixelRatio,
-    }),
-  )
 }
 
 export default function Visor3D({
@@ -417,7 +392,13 @@ function montarEscena(
   medidorFps: MedidorFps | null,
 ): EscenaMontada {
   const escena = new THREE.Scene()
-  escena.background = new THREE.Color(0x0e1117)
+  // Fondo según el tema (DESIGN.md): el lienzo no fija un oscuro permanente.
+  const aplicarFondo = () => {
+    const tema = temaDesdeClases(document.documentElement.className)
+    const css = getComputedStyle(contenedor).getPropertyValue('--surface-container-low')
+    escena.background = new THREE.Color(colorFondoVisor(css, tema))
+  }
+  aplicarFondo()
 
   const grupo = new THREE.Group()
   escena.add(grupo)
@@ -611,6 +592,18 @@ function montarEscena(
     }
     renderizar()
   }
+
+  const observadorTema =
+    typeof MutationObserver === 'undefined'
+      ? null
+      : new MutationObserver(() => {
+          aplicarFondo()
+          dibujar()
+        })
+  observadorTema?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class'],
+  })
 
   // El `change` que nace de un `update()` pedido por el propio visor (ciclo,
   // vistas o sincronización de controles) no dibuja aquí: el llamador dibuja
@@ -852,6 +845,7 @@ function montarEscena(
     desmontar: () => {
       dejarDeObservarVisibilidad()
       ciclo.cancelar()
+      observadorTema?.disconnect()
       observador?.disconnect()
       window.removeEventListener('resize', alRedimensionar)
       controles.removeEventListener('change', alCambiar)

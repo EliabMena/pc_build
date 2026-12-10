@@ -818,6 +818,38 @@ describe('último objetivo y datos vigentes (4.5)', () => {
   })
 })
 
+describe('RAM progresiva sin inventar módulos (4.4)', () => {
+  test('sin módulos no pide RAM; cuando la vista previa los declara monta exactamente esos', async () => {
+    const b = banco()
+    const base = [CASO, PLACA, CPU]
+    b.sincronizar(base)
+    b.cargador.resolver('case_midtower')
+    b.cargador.resolver('mobo_asus')
+    b.cargador.resolver('cpu_amd')
+    await asentarCargas()
+
+    expect(b.cargador.porClave('ram_rgb')).toHaveLength(0)
+    expect(b.montaje.presentes().size).toBe(3)
+
+    const ram = [
+      pieza('memory', { tipo: 'ram', ranura: 1 }, 'ram_rgb'),
+      pieza('memory', { tipo: 'ram', ranura: 3 }, 'ram_rgb'),
+    ]
+    b.sincronizar([...base, ...ram])
+
+    // La cantidad sale de los módulos declarados por la API, no de los kits.
+    expect(b.cargador.porClave('ram_rgb')).toHaveLength(2)
+    b.cargador.resolver('ram_rgb')
+    await asentarCargas()
+
+    expect(b.montaje.presentes().size).toBe(5)
+    const modulos = b.grupo.children.filter((hijo) => hijo.name === 'ram_rgb')
+    expect(modulos).toHaveLength(2)
+    // Dos módulos distintos en sus ranuras, no uno duplicado ni apilado.
+    expect(modulos[0]!.position.x).not.toBe(modulos[1]!.position.x)
+  })
+})
+
 describe('resumen al asentarse (4.4)', () => {
   test('republica el conteo cuando la escena se asienta con una retenida admitida', () => {
     const idCaso = identificadorPieza(CASO)
