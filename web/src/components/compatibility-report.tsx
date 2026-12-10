@@ -114,7 +114,7 @@ export function InformeCompatibilidad({
           {DESCRIPCION_ESTADO[informe.status]}
         </p>
         <span
-          className={`inline-flex items-center gap-gutter-xs rounded-full px-gutter-md py-gutter-xs text-label-lg ${
+          className={`inline-flex items-center gap-gutter-xs rounded px-gutter-md py-gutter-xs text-label-lg ${
             CLASE_ESTADO[informe.status]
           }`}
         >
@@ -156,7 +156,7 @@ export function InformeCompatibilidad({
                         {resultado.components.map((pieza) => (
                           <li
                             key={`${pieza.category}-${pieza.component_id}`}
-                            className="inline-flex items-center rounded-full bg-surface-container px-gutter-sm py-gutter-xs text-label-sm text-on-surface"
+                            className="inline-flex items-center rounded bg-surface-container px-gutter-sm py-gutter-xs text-label-sm text-on-surface"
                           >
                             {pieza.name}
                           </li>

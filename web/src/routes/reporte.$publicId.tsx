@@ -123,7 +123,7 @@ function ReporteConfiguracionRuta() {
                   <button
                     type="button"
                     aria-label={`Quitar ${juego}`}
-                    className="inline-flex size-7 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                    className="inline-flex size-11 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                     onClick={() => setJuegos((actuales) => quitarJuego(actuales, juego))}
                   >
                     <Icono nombre="close" className="size-4" />

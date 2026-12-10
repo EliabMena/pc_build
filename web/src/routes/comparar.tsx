@@ -284,13 +284,13 @@ function Comparar() {
                 {juegos.map((juego) => (
                   <li
                     key={juego}
-                    className="inline-flex min-h-11 items-center gap-gutter-xs rounded-full bg-surface-container px-gutter-sm text-label-lg text-on-surface"
+                    className="inline-flex min-h-11 items-center gap-gutter-xs rounded bg-surface-container px-gutter-sm text-label-lg text-on-surface"
                   >
                     {juego}
                     <button
                       type="button"
                       aria-label={`Quitar ${juego}`}
-                      className="inline-flex size-11 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                      className="inline-flex size-11 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                       onClick={() => setJuegos((actuales) => quitarJuego(actuales, juego))}
                     >
                       <Icono nombre="close" className="size-4" />

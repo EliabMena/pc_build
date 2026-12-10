@@ -47,7 +47,7 @@ export function PanelControlesVista({
         {INTERRUPTORES.map((control) => (
           <label
             key={control}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-gutter-xs rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-sm text-label-sm text-on-surface has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+            className="inline-flex min-h-11 cursor-pointer items-center gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-label-sm text-on-surface has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
           >
             <input
               type="checkbox"
@@ -75,7 +75,7 @@ export function PanelControlesVista({
               disabled={deshabilitada}
               title={deshabilitada ? 'Agrega una pieza para verla sola.' : undefined}
               onClick={() => alElegirVista(opcion.id)}
-              className={`inline-flex min-h-11 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex min-h-11 items-center justify-center rounded border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
                 activa
                   ? 'border-primary bg-primary text-on-primary'
                   : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'

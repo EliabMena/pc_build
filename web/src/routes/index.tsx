@@ -104,7 +104,7 @@ function Inicio() {
           <Link
             to="/catalogo"
             search={{ categoria: 'gpu' }}
-            className="inline-flex min-h-11 items-center gap-gutter-xs rounded-full px-gutter-md text-label-lg text-on-surface hover:bg-surface-container"
+            className="inline-flex min-h-11 items-center gap-gutter-xs rounded px-gutter-md text-label-lg text-on-surface hover:bg-surface-container"
           >
             Ver todas
             <Icono nombre="chevronRight" className="size-4" />

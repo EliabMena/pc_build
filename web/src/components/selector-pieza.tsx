@@ -291,10 +291,10 @@ export function SelectorPieza({
                             <button
                               type="button"
                               disabled={actual}
-                              className="group inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-on-surface transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              className="group inline-flex min-h-11 min-w-11 items-center justify-center rounded text-on-surface transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                               onClick={() => alElegir(pieza)}
                             >
-                              <span className="inline-flex h-8 items-center justify-center gap-gutter-xs rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-sm text-label-sm transition-colors duration-150 group-hover:bg-surface-container">
+                              <span className="inline-flex h-8 items-center justify-center gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-label-sm transition-colors duration-150 group-hover:bg-surface-container">
                                 <Icono nombre={actual ? 'check' : 'box'} className="size-4" />
                                 {actual ? 'Ya está elegida' : cambiando ? 'Cambiar' : 'Elegir'}
                               </span>
