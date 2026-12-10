@@ -30,6 +30,40 @@ function controlesDelFormulario(page: Page): Locator[] {
   ]
 }
 
+async function cajasDeControles(page: Page) {
+  const cajas: Array<{ x: number; y: number; width: number; height: number }> = []
+  for (const control of controlesDelFormulario(page)) {
+    await expect(control).toBeVisible()
+    const caja = await control.boundingBox()
+    expect(caja).not.toBeNull()
+    cajas.push(caja!)
+  }
+  return cajas
+}
+
+function contarFilas(cajas: Array<{ y: number }>): number {
+  const ordenadas = cajas
+    .map((caja) => caja.y)
+    .sort((a, b) => a - b)
+  let filas = 0
+  let ultimaY = Number.NEGATIVE_INFINITY
+  for (const y of ordenadas) {
+    if (y - ultimaY > 8) {
+      filas += 1
+      ultimaY = y
+    }
+  }
+  return filas
+}
+
+async function sinDesbordamientoHorizontal(page: Page) {
+  const medidas = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }))
+  expect(medidas.scrollWidth).toBeLessThanOrEqual(medidas.clientWidth + 1)
+}
+
 test('escritorio: filtros en una línea horizontal y formulario compacto', async ({
   page,
 }, testInfo) => {
@@ -39,14 +73,7 @@ test('escritorio: filtros en una línea horizontal y formulario compacto', async
   const formulario = page.locator('form')
   await expect(formulario).toBeVisible()
 
-  const cajas: Array<{ x: number; y: number; width: number; height: number }> = []
-  for (const control of controlesDelFormulario(page)) {
-    await expect(control).toBeVisible()
-    const caja = await control.boundingBox()
-    expect(caja).not.toBeNull()
-    cajas.push(caja!)
-  }
-
+  const cajas = await cajasDeControles(page)
   const arriba = Math.min(...cajas.map((caja) => caja.y))
   const abajo = Math.max(...cajas.map((caja) => caja.y))
   expect(abajo - arriba).toBeLessThanOrEqual(2)
@@ -56,6 +83,29 @@ test('escritorio: filtros en una línea horizontal y formulario compacto', async
   expect(cajaFormulario!.height).toBeLessThan(240)
 
   await page.screenshot({ path: testInfo.outputPath('catalogo-filtros-escritorio.png') })
+})
+
+test('escritorio 1024: filtros compactos en máximo dos filas', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'escritorio-compacto', 'solo 1024')
+
+  await abrirCatalogo(page)
+  await expect(page.locator('form')).toBeVisible()
+  await sinDesbordamientoHorizontal(page)
+
+  const cajas = await cajasDeControles(page)
+  expect(contarFilas(cajas)).toBeLessThanOrEqual(2)
+
+  const ventana = page.viewportSize()
+  expect(ventana).not.toBeNull()
+  for (const caja of cajas) {
+    expect(caja.x).toBeGreaterThanOrEqual(0)
+    expect(caja.x + caja.width).toBeLessThanOrEqual(ventana!.width + 1)
+  }
+
+  await page.screenshot({
+    path: testInfo.outputPath('catalogo-filtros-escritorio-1024.png'),
+    fullPage: true,
+  })
 })
 
 test('móvil: filtros apilados sin desbordamiento horizontal', async ({ page }, testInfo) => {
@@ -68,19 +118,13 @@ test('móvil: filtros apilados sin desbordamiento horizontal', async ({ page }, 
     await expect(control).toBeVisible()
   }
 
-  const medidas = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }))
-  expect(medidas.scrollWidth).toBeLessThanOrEqual(medidas.clientWidth + 1)
+  await sinDesbordamientoHorizontal(page)
 
   const ventana = page.viewportSize()
   expect(ventana).not.toBeNull()
-  for (const control of controlesDelFormulario(page)) {
-    const caja = await control.boundingBox()
-    expect(caja).not.toBeNull()
-    expect(caja!.x).toBeGreaterThanOrEqual(0)
-    expect(caja!.x + caja!.width).toBeLessThanOrEqual(ventana!.width + 1)
+  for (const caja of await cajasDeControles(page)) {
+    expect(caja.x).toBeGreaterThanOrEqual(0)
+    expect(caja.x + caja.width).toBeLessThanOrEqual(ventana!.width + 1)
   }
 
   await page.screenshot({
@@ -90,7 +134,7 @@ test('móvil: filtros apilados sin desbordamiento horizontal', async ({ page }, 
 })
 
 test('filtros dinámicos por categoría siguen intactos', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'escritorio', 'solo escritorio')
+  test.skip(!testInfo.project.name.startsWith('escritorio'), 'solo escritorio')
 
   await abrirCatalogo(page, 'categoria=cpu')
   await expect(campo(page, 'Socket')).toBeVisible()
@@ -108,7 +152,7 @@ test('filtros dinámicos por categoría siguen intactos', async ({ page }, testI
 test('aplicar filtros conserva el comportamiento y los chips activos', async ({
   page,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'escritorio', 'solo escritorio')
+  test.skip(!testInfo.project.name.startsWith('escritorio'), 'solo escritorio')
   await abrirCatalogo(page)
 
   await campo(page, 'Marca').fill('AMD')

@@ -265,10 +265,10 @@ function Catalogo() {
           onSubmit={aplicarFiltros}
           onInput={() => setErrorFiltros(undefined)}
         >
-          <fieldset className="flex flex-col gap-gutter-md xl:flex-row xl:flex-nowrap xl:items-end xl:gap-gutter-sm">
+          <fieldset className="flex flex-col gap-gutter-md lg:grid lg:grid-cols-4 lg:items-end lg:gap-gutter-sm xl:flex xl:flex-row xl:flex-nowrap xl:items-end xl:gap-gutter-sm">
             <legend className="sr-only">Filtros del catálogo</legend>
 
-            <div className="min-w-0 xl:flex-2">
+            <div className="min-w-0 lg:col-span-2 xl:flex-2">
               <label
                 htmlFor="buscar-pieza"
                 className="mb-gutter-xs block text-label-lg text-on-surface"
@@ -385,7 +385,7 @@ function Catalogo() {
               </select>
             </div>
 
-            <div className="flex flex-wrap gap-gutter-sm xl:shrink-0 xl:flex-nowrap">
+            <div className="flex min-w-0 flex-wrap gap-gutter-sm xl:shrink-0 xl:flex-nowrap">
               <button type="submit" className={claseBotonSecundario}>
                 Aplicar filtros
               </button>
