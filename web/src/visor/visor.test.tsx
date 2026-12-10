@@ -53,6 +53,7 @@ test('el panel de controles acompaña al visor sin ocultarlo', () => {
   expect(html).toContain('armador-controles-toggle')
   expect(html).toContain('armador-controles-panel')
   expect(html).toContain('data-abierto="false"')
+  expect(html).toContain('aria-expanded="false"')
 })
 
 test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa', () => {

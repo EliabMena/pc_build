@@ -58,6 +58,21 @@ describe('disposición del armador', () => {
     expect(visor).toContain('armador-controles-panel')
   })
 
+  test('móvil pliega controles y escritorio los mantiene visibles', async () => {
+    const css = (await Bun.file(new URL('../styles.css', import.meta.url)).text()).replaceAll(
+      '\r\n',
+      '\n',
+    )
+    const visor = await Bun.file(new URL('../visor/visor.tsx', import.meta.url)).text()
+
+    expect(css).toContain("grid-template-areas:\n      'visor'\n      'espacios'\n      'controles'")
+    expect(css).toContain('.armador-controles-panel {\n    display: none;')
+    expect(css).toContain('.armador-controles-panel[data-abierto=\'true\'] {\n    display: block;')
+    expect(css).toContain('.armador-controles-panel {\n      display: block;')
+    expect(visor).toContain('const [panelAbierto, setPanelAbierto] = useState(false)')
+    expect(visor).toContain('aria-expanded={panelAbierto}')
+  })
+
   test('expone las áreas de cada columna sin ocultar el visor', () => {
     expect(claseArmadorAncho).toBe('armador-ancho')
     expect(claseRejillaArmador).toBe('armador-grilla')
