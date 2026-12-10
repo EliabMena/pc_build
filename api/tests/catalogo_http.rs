@@ -145,6 +145,26 @@ fn integer_list(value: &Value) -> Vec<i64> {
         .unwrap_or_default()
 }
 
+fn campos_clave(item: &Value) -> Vec<&str> {
+    item["key_specs"]
+        .as_array()
+        .map(|specs| {
+            specs
+                .iter()
+                .filter_map(|spec| spec["field"].as_str())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn valor_clave<'a>(item: &'a Value, field: &str) -> Option<&'a Value> {
+    item["key_specs"]
+        .as_array()?
+        .iter()
+        .find(|spec| spec["field"] == field)
+        .map(|spec| &spec["value"])
+}
+
 struct NewComponent<'a> {
     category: &'a str,
     brand: &'a str,
@@ -554,6 +574,111 @@ async fn el_listado_filtra_por_categoria_y_pagina_con_total() -> Result<(), Box<
 }
 
 #[tokio::test]
+async fn el_listado_expone_especificaciones_clave_por_categoria() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let (_, body) = get(&app, "/components?category=cpu&page_size=100").await?;
+    let Some(cpu) = body["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["name"] == "Ryzen 7 9800X3D"))
+    else {
+        return Err("falta la CPU de prueba en el listado".into());
+    };
+    assert_eq!(
+        campos_clave(cpu),
+        vec!["socket", "tdp_w", "integrated_graphics"]
+    );
+    assert_eq!(
+        valor_clave(cpu, "socket").and_then(Value::as_str),
+        Some("am5")
+    );
+    assert_eq!(valor_clave(cpu, "tdp_w").and_then(Value::as_i64), Some(120));
+
+    let Some(cpu_sin_tdp) = body["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["name"] == "Core i5-14600K"))
+    else {
+        return Err("falta la CPU sin consumo en el listado".into());
+    };
+    assert_eq!(
+        campos_clave(cpu_sin_tdp),
+        vec!["socket", "integrated_graphics"],
+        "un dato nulo no puede aparecer como especificación clave"
+    );
+
+    let (_, body) = get(&app, "/components?category=motherboard").await?;
+    let Some(motherboard) = body["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["name"] == "ROG Strix B650"))
+    else {
+        return Err("falta la placa de prueba en el listado".into());
+    };
+    assert_eq!(motherboard["key_specs"].as_array().map(Vec::len), Some(4));
+    assert_eq!(
+        campos_clave(motherboard),
+        vec!["socket", "memory_type", "form_factor", "memory_slots"]
+    );
+
+    let (_, body) = get(&app, "/components?category=memory").await?;
+    assert_eq!(
+        campos_clave(&body["items"][1]),
+        vec!["memory_type", "capacity_gb", "speed_mhz", "module_count"]
+    );
+    assert_eq!(
+        valor_clave(&body["items"][1], "capacity_gb").and_then(Value::as_i64),
+        Some(32)
+    );
+
+    let (_, body) = get(&app, "/components?category=gpu").await?;
+    assert_eq!(
+        campos_clave(&body["items"][0]),
+        vec!["chip_manufacturer", "length_mm", "power_consumption_w"]
+    );
+
+    let (_, body) = get(&app, "/components?category=case").await?;
+    assert_eq!(
+        campos_clave(&body["items"][0]),
+        vec![
+            "supported_motherboard_form_factors",
+            "max_gpu_length_mm",
+            "max_cooler_height_mm",
+            "supported_radiators_mm"
+        ]
+    );
+    assert_eq!(
+        valor_clave(&body["items"][0], "supported_radiators_mm")
+            .map(integer_list)
+            .unwrap_or_default(),
+        vec![240, 360]
+    );
+
+    let (_, body) = get(&app, "/components?category=psu").await?;
+    assert_eq!(
+        campos_clave(&body["items"][0]),
+        vec!["wattage_w", "efficiency_certification"]
+    );
+
+    let (_, body) = get(&app, "/components?category=cooler").await?;
+    assert_eq!(
+        campos_clave(&body["items"][0]),
+        vec!["cooler_type", "air_height_mm", "supported_sockets"]
+    );
+
+    let (_, body) = get(&app, "/components?category=storage").await?;
+    assert_eq!(
+        campos_clave(&body["items"][0]),
+        vec!["interface", "form_factor"]
+    );
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn el_listado_busca_por_texto_y_filtra_especificaciones() -> Result<(), Box<dyn Error>> {
     let Some(db) = TestDb::open().await? else {
         return Ok(());
@@ -782,6 +907,11 @@ async fn el_contrato_publica_el_catalogo() -> Result<(), Box<dyn Error>> {
         body["components"]["schemas"]["ComponentDetail"].is_object(),
         "el detalle debe estar tipado en el contrato"
     );
+    assert!(
+        body["components"]["schemas"]["ComponentSummary"]["properties"]["key_specs"].is_object()
+    );
+    assert!(body["components"]["schemas"]["KeySpec"].is_object());
+    assert!(body["components"]["schemas"]["KeySpecValue"].is_object());
     assert!(body["components"]["schemas"]["CpuSpecs"].is_object());
     assert!(
         body["paths"]["/components"]["get"]["parameters"]

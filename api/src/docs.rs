@@ -42,6 +42,8 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::health::Health,
         crate::catalog::Category,
         crate::catalog::ComponentSummary,
+        crate::catalog::KeySpec,
+        crate::catalog::KeySpecValue,
         crate::catalog::ComponentPage,
         crate::catalog::ComponentDetail,
         crate::catalog::ComponentSpecs,

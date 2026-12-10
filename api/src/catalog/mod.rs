@@ -11,8 +11,8 @@ mod store;
 
 pub use model::{
     CaseSpecs, CatalogQuery, Category, ComponentDetail, ComponentPage, ComponentSpecs,
-    ComponentSummary, CoolerSpecs, CpuSpecs, GpuSpecs, MemorySpecs, MotherboardSpecs,
-    PowerConnector, PsuSpecs, StorageSpecs,
+    ComponentSummary, CoolerSpecs, CpuSpecs, GpuSpecs, KeySpec, KeySpecValue, MemorySpecs,
+    MotherboardSpecs, PowerConnector, PsuSpecs, StorageSpecs,
 };
 
 use axum::{
