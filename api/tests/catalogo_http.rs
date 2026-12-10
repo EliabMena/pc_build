@@ -165,6 +165,18 @@ fn valor_clave<'a>(item: &'a Value, field: &str) -> Option<&'a Value> {
         .map(|spec| &spec["value"])
 }
 
+fn nombres(body: &Value) -> Vec<&str> {
+    body["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item["name"].as_str())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 struct NewComponent<'a> {
     category: &'a str,
     brand: &'a str,
@@ -555,14 +567,26 @@ async fn el_listado_filtra_por_categoria_y_pagina_con_total() -> Result<(), Box<
     assert_eq!(body["page"], 1);
     assert_eq!(body["page_size"], 2);
     assert_eq!(body["items"].as_array().map(Vec::len), Some(2));
-    assert_eq!(body["items"][0]["name"], "Core i5-14600K");
+    assert_eq!(
+        nombres(&body),
+        vec!["Core i5-14600K", "Ryzen 3 3100"],
+        "la primera página no puede dejar piezas con precio para después de una sin precio"
+    );
     assert_eq!(body["items"][0]["category"], "cpu");
     assert!(body["items"][0]["model_key"].is_null());
 
     let (status, body) = get(&app, "/components?category=cpu&page_size=2&page=2").await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["total"], 4);
-    assert_eq!(body["items"][0]["name"], "Ryzen 5 5600");
+    assert_eq!(
+        nombres(&body),
+        vec!["Ryzen 7 9800X3D", "Ryzen 5 5600"],
+        "la pieza sin precio queda al final, aunque su nombre ordene antes"
+    );
+    assert!(
+        body["items"][1]["reference_price"].is_null(),
+        "la pieza sin precio conserva el null de la fuente"
+    );
 
     let (status, body) = get(&app, "/components?category=cpu&page_size=2&page=3").await?;
     assert_eq!(status, StatusCode::OK);
@@ -743,17 +767,8 @@ async fn el_precio_filtra_y_ordena_sin_inventar_ceros() -> Result<(), Box<dyn Er
     );
 
     let (_, body) = get(&app, "/components?category=cpu&sort=price&order=asc").await?;
-    let sorted: Vec<&str> = body["items"]
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item["name"].as_str())
-                .collect()
-        })
-        .unwrap_or_default();
     assert_eq!(
-        sorted,
+        nombres(&body),
         vec![
             "Ryzen 3 3100",
             "Core i5-14600K",
@@ -763,6 +778,205 @@ async fn el_precio_filtra_y_ordena_sin_inventar_ceros() -> Result<(), Box<dyn Er
         "el precio nulo va al final y el resto de menor a mayor"
     );
     assert!(body["items"][3]["reference_price"].is_null());
+
+    let (_, body) = get(&app, "/components?category=cpu&sort=price&order=desc").await?;
+    assert_eq!(
+        nombres(&body),
+        vec![
+            "Ryzen 7 9800X3D",
+            "Core i5-14600K",
+            "Ryzen 3 3100",
+            "Ryzen 5 5600"
+        ],
+        "el precio nulo va al final también de mayor a menor"
+    );
+    assert!(body["items"][3]["reference_price"].is_null());
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn el_orden_por_nombre_deja_las_piezas_sin_precio_al_final() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=asc&page_size=100",
+    )
+    .await?;
+    assert_eq!(
+        nombres(&body),
+        vec![
+            "Core i5-14600K",
+            "Ryzen 3 3100",
+            "Ryzen 7 9800X3D",
+            "Ryzen 5 5600"
+        ],
+        "las piezas con precio van primero aunque el nombre siguiente no ordene"
+    );
+    assert!(
+        body["items"][3]["reference_price"].is_null(),
+        "la ausencia de precio se conserva como null"
+    );
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=desc&page_size=100",
+    )
+    .await?;
+    assert_eq!(
+        nombres(&body),
+        vec![
+            "Ryzen 7 9800X3D",
+            "Ryzen 3 3100",
+            "Core i5-14600K",
+            "Ryzen 5 5600"
+        ],
+        "el orden descendente no puede subir al frente una pieza sin precio"
+    );
+    assert!(body["items"][3]["reference_price"].is_null());
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&q=ryzen&sort=name&order=asc&page_size=100",
+    )
+    .await?;
+    assert_eq!(
+        nombres(&body),
+        vec!["Ryzen 3 3100", "Ryzen 7 9800X3D", "Ryzen 5 5600"],
+        "la búsqueda mantiene las piezas sin precio al final"
+    );
+    assert!(body["items"][2]["reference_price"].is_null());
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn la_paginacion_por_nombre_no_mezcla_piezas_sin_precio() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    seed(&db.pool).await?;
+    let app = router(db.pool.clone())?;
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=asc&page_size=2&page=1",
+    )
+    .await?;
+    assert_eq!(nombres(&body), vec!["Core i5-14600K", "Ryzen 3 3100"]);
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=asc&page_size=2&page=2",
+    )
+    .await?;
+    assert_eq!(nombres(&body), vec!["Ryzen 7 9800X3D", "Ryzen 5 5600"]);
+    assert!(
+        body["items"][1]["reference_price"].is_null(),
+        "la pieza sin precio aparece solo al final de la última página con resultados"
+    );
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=asc&page_size=2&page=3",
+    )
+    .await?;
+    assert_eq!(body["items"].as_array().map(Vec::len), Some(0));
+
+    for (pagina, esperado) in [
+        (1, "Ryzen 7 9800X3D"),
+        (2, "Ryzen 3 3100"),
+        (3, "Core i5-14600K"),
+    ] {
+        let (_, body) = get(
+            &app,
+            &format!("/components?category=cpu&sort=name&order=desc&page_size=1&page={pagina}"),
+        )
+        .await?;
+        assert_eq!(nombres(&body), vec![esperado]);
+    }
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=desc&page_size=1&page=4",
+    )
+    .await?;
+    assert_eq!(
+        nombres(&body),
+        vec!["Ryzen 5 5600"],
+        "la pieza sin precio queda en la última página, también en descendente"
+    );
+    assert!(body["items"][0]["reference_price"].is_null());
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn el_precio_cero_cuenta_como_precio_y_no_como_ausencia() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let seed = seed(&db.pool).await?;
+    insert_component(
+        &db.pool,
+        seed.source,
+        NewComponent {
+            category: "cpu",
+            brand: "AMD",
+            name: "Athlon 0",
+            price: Some(0.0),
+            model_key: Some("cpu_amd"),
+            record: "cpu-0",
+        },
+    )
+    .await?;
+    let app = router(db.pool.clone())?;
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=price&order=asc&page_size=100",
+    )
+    .await?;
+    assert_eq!(
+        nombres(&body),
+        vec![
+            "Athlon 0",
+            "Ryzen 3 3100",
+            "Core i5-14600K",
+            "Ryzen 7 9800X3D",
+            "Ryzen 5 5600"
+        ],
+        "el precio 0 es un precio válido y va antes que la ausencia"
+    );
+    assert_eq!(body["items"][0]["reference_price"], 0.0);
+    assert!(body["items"][4]["reference_price"].is_null());
+
+    let (_, body) = get(
+        &app,
+        "/components?category=cpu&sort=name&order=asc&page_size=100",
+    )
+    .await?;
+    assert_eq!(
+        nombres(&body),
+        vec![
+            "Athlon 0",
+            "Core i5-14600K",
+            "Ryzen 3 3100",
+            "Ryzen 7 9800X3D",
+            "Ryzen 5 5600"
+        ],
+        "el precio 0 no se confunde con null al ordenar por nombre"
+    );
+    assert_eq!(body["items"][0]["reference_price"], 0.0);
+    assert!(body["items"][4]["reference_price"].is_null());
 
     db.close().await?;
     Ok(())
