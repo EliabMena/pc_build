@@ -35,6 +35,11 @@ describe('disposición del armador', () => {
     }
   })
 
+  test('estira las columnas a ancho completo en móvil y alinea arriba en escritorio', () => {
+    expect(claseArmador).toContain('items-stretch')
+    expect(claseArmador).toContain('lg:items-start')
+  })
+
   test('los espacios y el almacenamiento forman una lista vertical compacta', () => {
     expect(claseColumnaEspacios).toContain('flex-col')
     expect(claseListaEspacios).toContain('flex-col')

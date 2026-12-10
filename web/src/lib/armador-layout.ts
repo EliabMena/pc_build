@@ -15,7 +15,7 @@
  * En escritorio, el espacio restante se reparte con flex 6:9:5 (30/45/25 %),
  * después de descontar los dos gaps; solo usa tokens de Tailwind.
  */
-export const claseArmador = 'flex flex-col items-start gap-gutter-lg lg:flex-row'
+export const claseArmador = 'flex flex-col items-stretch gap-gutter-lg lg:items-start lg:flex-row'
 
 /** Columna izquierda: espacios y almacenamiento en una lista vertical (30 %). */
 export const claseColumnaEspacios =
