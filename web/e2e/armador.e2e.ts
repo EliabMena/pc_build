@@ -287,4 +287,5 @@ test('sin WebGL: aviso de visor no disponible y resto del armador intacto', asyn
   await expect(page.locator('#visor-3d canvas')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Ocultar vista 3D' })).toBeVisible()
   await expect(tarjetaCategoria(page, 'Procesador')).toContainText('AMD 2650')
+  await page.screenshot({ path: testInfo.outputPath('armador-sin-webgl.png') })
 })
