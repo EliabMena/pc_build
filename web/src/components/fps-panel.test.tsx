@@ -86,13 +86,20 @@ function sinDatos(game: string, message: string): GameEstimate {
   })
 }
 
-test('con varios juegos sin CPU/GPU no repite la lista de faltantes en cada tarjeta', () => {
-  const mensajeRepetido =
-    'Sin datos suficientes: falta la GPU en la configuración. Falta la CPU en la configuración.'
+test('con varios resultados sin FPS conserva el motivo distinto de cada uno aunque falten CPU/GPU', () => {
   const html = renderToStaticMarkup(
     createElement(PanelFps, {
       informe: informe(
-        [sinDatos('Halo', mensajeRepetido), sinDatos('Doom', mensajeRepetido)],
+        [
+          sinDatos(
+            'Halo',
+            'Sin datos suficientes: la GPU no tiene puntaje de rendimiento y no hay dato directo. Falta la CPU en la configuración.',
+          ),
+          sinDatos(
+            'Doom',
+            'Sin datos suficientes: el juego/resolución/calidad no tiene datos suficientes. Falta la CPU en la configuración.',
+          ),
+        ],
         ['cpu', 'gpu'],
       ),
     }),
@@ -101,10 +108,22 @@ test('con varios juegos sin CPU/GPU no repite la lista de faltantes en cada tarj
   expect(html.match(/Faltan piezas para estimar los FPS/g)?.length).toBe(1)
   expect(html).toContain('Halo')
   expect(html).toContain('Doom')
+  expect(html).toContain('la GPU no tiene puntaje de rendimiento y no hay dato directo')
+  expect(html).toContain('el juego/resolución/calidad no tiene datos suficientes')
   expect(html.match(/Sin datos suficientes/g)?.length).toBeGreaterThanOrEqual(2)
-  expect(html).not.toContain('Falta la GPU en la configuración')
-  expect(html).not.toContain('Falta la CPU en la configuración')
-  expect(html.match(/Sin datos suficientes para estimar el cuello de botella\./g)?.length).toBe(2)
+})
+
+test('conserva el mensaje completo del backend aunque repita piezas faltantes', () => {
+  const mensaje =
+    'Sin datos suficientes: falta la GPU en la configuración. Falta la CPU en la configuración.'
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe([sinDatos('Halo', mensaje)], ['cpu', 'gpu']),
+    }),
+  )
+
+  expect(html).toContain(mensaje)
+  expect(html).toContain('Sin datos suficientes')
 })
 
 test('si la API informa piezas faltantes invita a completarlas', () => {
