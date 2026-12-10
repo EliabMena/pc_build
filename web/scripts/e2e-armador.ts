@@ -12,7 +12,7 @@
  *   E2E_API_URL=http://127.0.0.1:8080 bun scripts/e2e-armador.ts
  */
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { iniciarApiSimulada } from './mock-api-armador'
@@ -57,7 +57,7 @@ await writeFile(
   join(destino, 'package.json'),
   `${JSON.stringify({ type: 'module' }, null, 2)}\n`,
 )
-for (const archivo of ['playwright.config.ts', 'armador.e2e.ts']) {
+for (const archivo of await readdir(join(raizWeb, 'e2e'))) {
   await copyFile(join(raizWeb, 'e2e', archivo), join(destino, archivo))
 }
 

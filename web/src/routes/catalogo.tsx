@@ -265,33 +265,33 @@ function Catalogo() {
           onSubmit={aplicarFiltros}
           onInput={() => setErrorFiltros(undefined)}
         >
-          <div>
-            <label
-              htmlFor="buscar-pieza"
-              className="mb-gutter-xs block text-label-lg text-on-surface"
-            >
-              Buscar en {nombreCategoriaActual.toLowerCase()}
-            </label>
-            <div className="relative">
-              <Icono
-                nombre="search"
-                className="pointer-events-none absolute top-1/2 left-gutter-md size-5 -translate-y-1/2 text-on-surface-variant"
-              />
-              <input
-                id="buscar-pieza"
-                name="q"
-                type="search"
-                defaultValue={busqueda.q ?? ''}
-                placeholder="Nombre o marca de la pieza"
-                className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest pr-gutter-md pl-gutter-xl text-body-md text-on-surface placeholder:text-on-surface-variant"
-              />
+          <fieldset className="flex flex-col gap-gutter-md xl:flex-row xl:flex-nowrap xl:items-end xl:gap-gutter-sm">
+            <legend className="sr-only">Filtros del catálogo</legend>
+
+            <div className="min-w-0 xl:flex-2">
+              <label
+                htmlFor="buscar-pieza"
+                className="mb-gutter-xs block text-label-lg text-on-surface"
+              >
+                Buscar en {nombreCategoriaActual.toLowerCase()}
+              </label>
+              <div className="relative">
+                <Icono
+                  nombre="search"
+                  className="pointer-events-none absolute top-1/2 left-gutter-sm size-5 -translate-y-1/2 text-on-surface-variant"
+                />
+                <input
+                  id="buscar-pieza"
+                  name="q"
+                  type="search"
+                  defaultValue={busqueda.q ?? ''}
+                  placeholder="Nombre o marca de la pieza"
+                  className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest pr-gutter-md pl-gutter-xl text-body-md text-on-surface placeholder:text-on-surface-variant"
+                />
+              </div>
             </div>
-          </div>
 
-          <fieldset className="grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-4">
-            <legend className="mb-gutter-sm text-label-lg text-on-surface">Filtros</legend>
-
-            <div>
+            <div className="min-w-0 xl:flex-1">
               <label htmlFor="filtro-marca" className="mb-gutter-xs block text-body-sm">
                 Marca
               </label>
@@ -305,7 +305,7 @@ function Catalogo() {
               />
             </div>
             {categoriaAceptaSocket(categoria) ? (
-              <div>
+              <div className="min-w-0 xl:flex-1">
                 <label htmlFor="filtro-socket" className="mb-gutter-xs block text-body-sm">
                   Socket
                 </label>
@@ -321,7 +321,7 @@ function Catalogo() {
             ) : null}
 
             {categoriaAceptaRam(categoria) ? (
-              <div>
+              <div className="min-w-0 xl:flex-1">
                 <label htmlFor="filtro-ram" className="mb-gutter-xs block text-body-sm">
                   Tipo de memoria
                 </label>
@@ -336,7 +336,7 @@ function Catalogo() {
               </div>
             ) : null}
 
-            <div>
+            <div className="min-w-0 xl:flex-1">
               <label htmlFor="filtro-min" className="mb-gutter-xs block text-body-sm">
                 Precio mínimo (USD)
               </label>
@@ -352,7 +352,7 @@ function Catalogo() {
               />
             </div>
 
-            <div>
+            <div className="min-w-0 xl:flex-1">
               <label htmlFor="filtro-max" className="mb-gutter-xs block text-body-sm">
                 Precio máximo (USD)
               </label>
@@ -368,7 +368,7 @@ function Catalogo() {
               />
             </div>
 
-            <div>
+            <div className="min-w-0 xl:flex-1">
               <label htmlFor="filtro-orden" className="mb-gutter-xs block text-body-sm">
                 Ordenar por
               </label>
@@ -384,6 +384,17 @@ function Catalogo() {
                 <option value="price-desc">Precio (mayor a menor)</option>
               </select>
             </div>
+
+            <div className="flex flex-wrap gap-gutter-sm xl:shrink-0 xl:flex-nowrap">
+              <button type="submit" className={claseBotonSecundario}>
+                Aplicar filtros
+              </button>
+              {chips.length > 0 ? (
+                <button type="button" className={claseBotonSecundario} onClick={limpiarFiltros}>
+                  Limpiar filtros
+                </button>
+              ) : null}
+            </div>
           </fieldset>
 
           <p className="text-body-sm text-on-surface-variant">
@@ -396,17 +407,6 @@ function Catalogo() {
               {errorFiltros}
             </p>
           ) : null}
-
-          <div className="flex flex-wrap gap-gutter-sm">
-            <button type="submit" className={claseBotonSecundario}>
-              Aplicar filtros
-            </button>
-            {chips.length > 0 ? (
-              <button type="button" className={claseBotonSecundario} onClick={limpiarFiltros}>
-                Limpiar filtros
-              </button>
-            ) : null}
-          </div>
 
           {chips.length > 0 ? (
             <FiltrosActivos chips={chips} alQuitar={quitarFiltro} />
