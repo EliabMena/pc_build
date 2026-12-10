@@ -71,6 +71,42 @@ test('sin datos suficientes no muestra FPS ni etiqueta de estimación para ese j
   expect(html).not.toContain('>Estimado<')
 })
 
+function sinDatos(game: string, message: string): GameEstimate {
+  return estimacion({
+    game,
+    status: 'insufficient',
+    origin: 'insufficient',
+    message,
+    label: null,
+    fps: null,
+    confidence: null,
+    classification: null,
+    bottleneck: null,
+    bottleneck_note: 'Sin datos suficientes para estimar el cuello de botella.',
+  })
+}
+
+test('con varios juegos sin CPU/GPU no repite la lista de faltantes en cada tarjeta', () => {
+  const mensajeRepetido =
+    'Sin datos suficientes: falta la GPU en la configuración. Falta la CPU en la configuración.'
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe(
+        [sinDatos('Halo', mensajeRepetido), sinDatos('Doom', mensajeRepetido)],
+        ['cpu', 'gpu'],
+      ),
+    }),
+  )
+
+  expect(html.match(/Faltan piezas para estimar los FPS/g)?.length).toBe(1)
+  expect(html).toContain('Halo')
+  expect(html).toContain('Doom')
+  expect(html.match(/Sin datos suficientes/g)?.length).toBeGreaterThanOrEqual(2)
+  expect(html).not.toContain('Falta la GPU en la configuración')
+  expect(html).not.toContain('Falta la CPU en la configuración')
+  expect(html.match(/Sin datos suficientes para estimar el cuello de botella\./g)?.length).toBe(2)
+})
+
 test('si la API informa piezas faltantes invita a completarlas', () => {
   const html = renderToStaticMarkup(
     createElement(PanelFps, {

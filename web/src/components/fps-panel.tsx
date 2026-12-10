@@ -139,7 +139,10 @@ function contenido(
         <ul className="grid gap-gutter-md md:grid-cols-2">
           {informe.results.map((resultado) => (
             <li key={resultado.game}>
-              <ResultadoJuego resultado={resultado} />
+              <ResultadoJuego
+                resultado={resultado}
+                faltanPiezas={informe.missing.length > 0}
+              />
             </li>
           ))}
         </ul>
@@ -148,10 +151,20 @@ function contenido(
   )
 }
 
-function ResultadoJuego({ resultado }: { resultado: GameEstimate }) {
+function ResultadoJuego({
+  resultado,
+  faltanPiezas,
+}: {
+  resultado: GameEstimate
+  faltanPiezas: boolean
+}) {
   const fps = resultado.fps
   const etiqueta = resultado.label
   const tieneFps = fps != null && etiqueta != null
+  // El aviso general ya nombra las piezas faltantes; repetirlas en cada
+  // tarjeta alarga la lista sin agregar información. La tarjeta conserva su
+  // insignia y su nota de cuello de botella para que el estado siga claro.
+  const mensajeRedundante = faltanPiezas && !tieneFps
 
   return (
     <div className={`${claseTarjeta} flex h-full flex-col gap-gutter-sm`}>
@@ -194,7 +207,9 @@ function ResultadoJuego({ resultado }: { resultado: GameEstimate }) {
       ) : null}
 
       <p className="text-body-sm text-on-surface-variant">{resultado.bottleneck_note}</p>
-      <p className="mt-auto text-body-sm text-on-surface-variant">{resultado.message}</p>
+      {mensajeRedundante ? null : (
+        <p className="mt-auto text-body-sm text-on-surface-variant">{resultado.message}</p>
+      )}
     </div>
   )
 }
