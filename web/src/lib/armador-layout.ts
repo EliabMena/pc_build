@@ -1,30 +1,37 @@
 /**
  * Disposición del armador (spec 4.2).
  *
- * El resumen de la configuración no se fija al borde inferior de la ventana:
- * en pantallas estrechas queda al final del flujo y en pantallas anchas ocupa
- * su propia columna, así nunca cubre el visor ni sus controles.
+ * En escritorio la pantalla se reparte en tres columnas: la lista vertical de
+ * espacios con el almacenamiento (30 %), el visor 3D con sus controles
+ * (45 %) y el resumen con la compatibilidad (25 %). El lateral acompaña el
+ * desplazamiento dentro de su propia columna: nunca se fija al borde de la
+ * ventana ni cubre el visor. En pantallas estrechas las columnas se apilan en
+ * el orden del documento (espacios, visor, resumen).
  */
 
-/** Contenido principal y resumen en columnas solo cuando hay ancho de sobra. */
-export const claseArmadorConResumen =
-  'grid items-start gap-gutter-lg xl:grid-cols-[minmax(0,1fr)_20rem]'
+/** Rejilla de escritorio: espacios 30 %, visor 45 %, lateral 25 %. */
+export const claseArmador =
+  'grid items-start gap-gutter-lg lg:grid-cols-[minmax(0,3fr)_minmax(0,4.5fr)_minmax(0,2.5fr)]'
+
+/** Columna izquierda: espacios y almacenamiento en una lista vertical. */
+export const claseColumnaEspacios = 'flex min-w-0 flex-col gap-gutter-lg'
+
+/** Lista vertical compacta de espacios, también en escritorio. */
+export const claseListaEspacios = 'flex flex-col gap-gutter-sm'
+
+/** Columna central: el visor 3D y sus controles forman una sola superficie. */
+export const claseVisorArmador = 'min-w-0'
 
 /**
- * Lista de componentes y visor 3D lado a lado desde escritorio.
- *
- * En móvil se apilan en el orden del documento, sin pestañas ni vistas
- * alternativas: el visor queda siempre presente.
+ * Columna derecha: resumen y compatibilidad fijos en su columna desde
+ * escritorio. El desplazamiento se compensa con el alto de la cabecera.
  */
-export const claseDisposicionArmador =
-  'grid items-start gap-gutter-lg lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'
+export const claseLateralArmador =
+  'flex min-w-0 flex-col gap-gutter-lg lg:sticky lg:top-section'
 
-/** El visor acompaña el desplazamiento de la lista en pantallas anchas. */
-export const claseVisorArmador = 'min-w-0 lg:sticky lg:top-20'
-
-/** El resumen se fija dentro de su columna, no sobre el contenido. */
+/** Tarjeta del resumen, sin posicionamiento propio. */
 export const claseResumenArmador =
-  'rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md xl:sticky xl:top-20'
+  'rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md'
 
 /** Clases que volverían a superponer el resumen al visor y sus controles. */
 const CLASES_SUPERPUESTAS = [
