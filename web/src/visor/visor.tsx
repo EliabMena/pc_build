@@ -93,6 +93,15 @@ export function destinosVisor(escritorio: boolean): DestinosVisor {
       }
 }
 
+/** Recupera el último control del panel si el breakpoint ya lo desenfocó. */
+export function debeRecuperarFocoControles(
+  focoActualEnControles: boolean,
+  focoAnteriorEnControles: boolean,
+  documentoEnfocado: boolean,
+): boolean {
+  return focoActualEnControles || (focoAnteriorEnControles && documentoEnfocado)
+}
+
 interface VisorProps {
   /** Piezas de la configuración en curso; cada una aporta su `model_key`. */
   piezas: readonly PiezaConfiguracion[]
@@ -153,6 +162,29 @@ export function Visor({ piezas, informe = null }: VisorProps) {
     const controles = document.createElement('aside')
     controles.className = `${claseColumnaControles} min-w-0`
     controles.setAttribute('aria-label', 'Panel de controles')
+    let ultimoFocoControles: HTMLElement | null = null
+
+    const alEnfocar = (evento: FocusEvent) => {
+      const objetivo = evento.target
+      if (!(objetivo instanceof HTMLElement)) return
+      if (controles.contains(objetivo)) {
+        ultimoFocoControles = objetivo
+      } else {
+        ultimoFocoControles = null
+      }
+    }
+    const alInteractuarFueraDePortales = (evento: PointerEvent) => {
+      const objetivo = evento.target
+      if (
+        objetivo instanceof Node &&
+        !controles.contains(objetivo) &&
+        !visor.contains(objetivo)
+      ) {
+        ultimoFocoControles = null
+      }
+    }
+    document.addEventListener('focusin', alEnfocar, true)
+    document.addEventListener('pointerdown', alInteractuarFueraDePortales, true)
 
     const consulta = window.matchMedia(`(min-width: ${CORTE_TRES_COLUMNAS_REM}rem)`)
     const reubicar = (escritorio: boolean) => {
@@ -164,8 +196,15 @@ export function Visor({ piezas, informe = null }: VisorProps) {
       const focoVisor = visor.contains(document.activeElement)
         ? (document.activeElement as HTMLElement)
         : null
-      const focoControles = controles.contains(document.activeElement)
-        ? (document.activeElement as HTMLElement)
+      const focoActivoEnControles = controles.contains(document.activeElement)
+      const focoControles = debeRecuperarFocoControles(
+        focoActivoEnControles,
+        ultimoFocoControles !== null,
+        document.hasFocus(),
+      )
+        ? focoActivoEnControles
+          ? (document.activeElement as HTMLElement)
+          : ultimoFocoControles
         : null
       destinoVisor.appendChild(visor)
       destinoControles.appendChild(controles)
@@ -190,6 +229,8 @@ export function Visor({ piezas, informe = null }: VisorProps) {
 
     return () => {
       consulta.removeEventListener('change', alCambiarAncho)
+      document.removeEventListener('focusin', alEnfocar, true)
+      document.removeEventListener('pointerdown', alInteractuarFueraDePortales, true)
       visor.remove()
       controles.remove()
     }

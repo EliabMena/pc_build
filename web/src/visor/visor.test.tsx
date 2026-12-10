@@ -10,6 +10,7 @@ import {
   elegirVista,
   aplicarVistaCamaraSiRepetida,
   destinosVisor,
+  debeRecuperarFocoControles,
 } from './visor'
 import { piezasEnVisor } from './configuracion'
 
@@ -40,6 +41,13 @@ test('los portales cambian entre anclajes móviles y de escritorio', () => {
     visor: 'armador-slot-visor-escritorio',
     controles: 'armador-slot-controles-escritorio',
   })
+})
+
+test('recupera foco de controles ocultos solo si el documento aún está enfocado', () => {
+  expect(debeRecuperarFocoControles(false, true, true)).toBe(true)
+  expect(debeRecuperarFocoControles(true, false, true)).toBe(true)
+  expect(debeRecuperarFocoControles(false, true, false)).toBe(false)
+  expect(debeRecuperarFocoControles(false, false, true)).toBe(false)
 })
 
 test('volver a elegir la cámara activa la restablece aunque el estado no cambie', () => {
