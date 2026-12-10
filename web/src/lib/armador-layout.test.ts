@@ -100,5 +100,8 @@ describe('disposición del armador', () => {
     expect(fuente).not.toContain('Ocultar vista 3D')
     expect(fuente).not.toContain('Elegir pieza')
     expect(fuente).not.toContain('text-headline-md')
+    expect(fuente.indexOf('<Visor piezas=')).toBeLessThan(
+      fuente.indexOf('<section className={claseColumnaEspacios}'),
+    )
   })
 })

@@ -346,6 +346,8 @@ function Armador() {
       </header>
 
       <div className={claseRejillaArmador}>
+        <Visor piezas={piezasVisor} informe={informeApi} />
+
         <section className={claseColumnaEspacios} aria-labelledby="espacios">
           <h2
             id="espacios"
@@ -451,7 +453,6 @@ function Armador() {
           </div>
         </section>
 
-        <Visor piezas={piezasVisor} informe={informeApi} />
       </div>
 
       <section aria-labelledby="compatibilidad" className="mt-section">
