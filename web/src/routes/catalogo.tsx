@@ -6,6 +6,7 @@ import {
   useComponente,
 } from '../api/queries'
 import { Consulta, EstadoVacio } from '../components/data-state'
+import { EspecificacionesClave } from '../components/especificaciones-clave'
 import { FiltrosActivos } from '../components/filtros-activos'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
@@ -581,6 +582,7 @@ function Catalogo() {
                           <p className="text-body-md text-on-surface tabular-nums">
                             {formatearPrecio(pieza.reference_price)}
                           </p>
+                          <EspecificacionesClave specs={pieza.key_specs} />
                           <div className="mt-auto pt-gutter-sm">
                             <button
                               type="button"
