@@ -348,6 +348,7 @@
 
   .armador-grilla {
     display: grid;
+    reading-flow: grid-rows;
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'visor'

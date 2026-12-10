@@ -69,6 +69,7 @@ describe('disposición del armador', () => {
     expect(css).toContain('.armador-controles-panel {\n    display: none;')
     expect(css).toContain('.armador-controles-panel[data-abierto=\'true\'] {\n    display: block;')
     expect(css).toContain('.armador-controles-panel {\n      display: block;')
+    expect(css).toContain('reading-flow: grid-rows;')
     expect(visor).toContain('const [panelAbierto, setPanelAbierto] = useState(false)')
     expect(visor).toContain('aria-expanded={panelAbierto}')
   })
@@ -103,5 +104,6 @@ describe('disposición del armador', () => {
     expect(fuente.indexOf('<Visor piezas=')).toBeLessThan(
       fuente.indexOf('<section className={claseColumnaEspacios}'),
     )
+    expect(fuente).not.toMatch(/tabIndex=\{[1-9]/)
   })
 })
