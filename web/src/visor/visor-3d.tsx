@@ -25,11 +25,7 @@ import {
   atributosVisor,
 } from './accesibilidad-visor'
 import { construirCablesMontaje } from './cables-montaje'
-import {
-  mensajeCapturaFallida,
-  motivoCaptura,
-  type ResultadoCaptura,
-} from './captura-visor'
+import { motivoCaptura, type ResultadoCaptura } from './captura-visor'
 import type { AjustesCalidad } from './calidad-visor'
 import type { ModeloCargado } from './carga'
 import { iniciarCicloVisor } from './ciclo-visor'
@@ -46,20 +42,13 @@ import {
 } from './configuracion'
 import {
   CONTROLES_INICIALES,
-  alternarControl,
-  controlesIniciales,
-  elegirVistaMontaje,
-  nombreCaptura,
-  type ControlVista,
   type EstadoControlesVista,
   type VistaMontaje,
 } from './controles-vista'
-import { PanelControlesVista } from './controles-vista-panel'
 import { crearEntornoEstudio, type EntornoEstudio } from './entorno-visor'
 import { colorFondoVisor, temaDesdeClases } from './fondo-visor'
 import type { ResultadoMontaje } from './montaje'
 import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
-import { ajustesDelDispositivo } from './perfil-dispositivo'
 import { cargarModelo } from './registro'
 import { accionTeclado } from './seleccion-teclado'
 import { esImpactoSeleccionable } from './seleccion-puntero'
@@ -71,7 +60,6 @@ import { crearSincronizacion, type Sincronizacion } from './sincronizacion'
 import { controlarVisibilidad } from './visibilidad-visor'
 import {
   ANGULO_VERTICAL,
-  VISTAS_CAMARA,
   VISTA_INICIAL,
   ajustarEncuadre,
   encuadreTrasCambio,
@@ -91,6 +79,10 @@ interface Visor3DProps {
   piezas: readonly PiezaEnVisor[]
   /** Pieza elegida en el contenedor; la vista de pieza sola la aísla. */
   seleccion?: number | null
+  calidad: AjustesCalidad
+  controles: EstadoControlesVista
+  animaciones: boolean
+  vistaActiva: VistaCamaraId
   /** Fallo fatal de WebGL: el contenedor muestra «Visor 3D no disponible». */
   alFallarWebgl: () => void
   /** Falla la carga de una pieza: aviso recuperable, sin desmontar la escena. */
@@ -99,6 +91,15 @@ interface Visor3DProps {
   alRecuperarPieza: () => void
   /** Pieza tocada en la escena; `null` si se tocó el fondo. */
   alSeleccionar: (componenteId: number | null) => void
+  /** La escena montada se expone al contenedor para cámara y captura. */
+  alRegistrarEscena?: (escena: EscenaVisor | null) => void
+}
+
+/** Controles imperativos que el contenedor necesita fuera del canvas. */
+export interface EscenaVisor {
+  aplicarVista: (id: VistaCamaraId) => void
+  capturar: () => ResultadoCaptura
+  seleccionables: () => number[]
 }
 
 /** Controles que el componente expone a los botones de cámara. */
@@ -121,18 +122,19 @@ interface EscenaMontada {
 export default function Visor3D({
   piezas,
   seleccion = null,
+  calidad,
+  controles,
+  animaciones,
+  vistaActiva,
   alFallarWebgl,
   alFallarPieza,
   alRecuperarPieza,
   alSeleccionar,
+  alRegistrarEscena,
 }: Visor3DProps) {
   const contenedor = useRef<HTMLDivElement | null>(null)
   const escena = useRef<EscenaMontada | null>(null)
   const sincronizacion = useRef<Sincronizacion | null>(null)
-  const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
-  // El perfil se decide una sola vez al abrir: cambiar de calidad en caliente
-  // recrearía el contexto WebGL y el usuario perdería su encuadre.
-  const [calidad] = useState(ajustesDelDispositivo)
   // Medición local del visor: solo con `?fps=1` y sin enviar nada.
   const [medirFps] = useState(
     () => typeof window !== 'undefined' && fpsActivo(window.location.search),
@@ -142,12 +144,7 @@ export default function Visor3D({
     [medirFps],
   )
   const [fpsMedido, setFpsMedido] = useState<number | null>(null)
-  const [animaciones, setAnimaciones] = useState(() => calidad.animaciones)
   const [unidades, setUnidades] = useState<ResultadoMontaje | null>(null)
-  const [controles, setControles] = useState<EstadoControlesVista>(() =>
-    controlesIniciales(calidad.cables),
-  )
-  const [mensajeCaptura, setMensajeCaptura] = useState<string | null>(null)
   const instruccionesId = useId()
   const firma = firmaPiezas(piezas)
   // Las piezas quedan atadas a la firma que las produjo: el montaje usa el
@@ -167,7 +164,6 @@ export default function Visor3D({
     if (nodo === null) {
       return
     }
-    setVistaActiva(VISTA_INICIAL)
     let montada: EscenaMontada
     try {
       montada = montarEscena(nodo, alFallarWebgl, alSeleccionar, calidad, medidorFps)
@@ -180,6 +176,7 @@ export default function Visor3D({
     }
     montada.configurarControles(controlesRef.current, seleccionRef.current)
     escena.current = montada
+    alRegistrarEscena?.(montada)
     sincronizacion.current = crearSincronizacion({
       escena: {
         retirar: montada.retirarPiezas,
@@ -194,12 +191,13 @@ export default function Visor3D({
       liberar,
     })
     return () => {
+      alRegistrarEscena?.(null)
       sincronizacion.current?.desmontar()
       sincronizacion.current = null
       montada.desmontar()
       escena.current = null
     }
-  }, [alFallarWebgl, alSeleccionar, calidad, medidorFps])
+  }, [alFallarWebgl, alSeleccionar, alRegistrarEscena, calidad, medidorFps])
 
   // La cifra visible se refresca dos veces por segundo: no altera el ciclo del
   // visor y permite leerla durante una medición con el navegador.
@@ -229,49 +227,9 @@ export default function Visor3D({
     escena.current?.configurarControles(controles, seleccion ?? null)
   }, [controles, seleccion])
 
-  const irA = (id: VistaCamaraId) => {
-    setVistaActiva(id)
-    escena.current?.aplicarVista(id)
-  }
-
-  const alternar = (control: ControlVista) => {
-    setControles((previos) => alternarControl(previos, control))
-  }
-
-  const puedeAislar = piezas.some((pieza) => typeof pieza.componenteId === 'number')
-
-  const cambiarVista = (vista: VistaMontaje) => {
-    if (vista === 'pieza') {
-      const colocadas = escena.current?.seleccionables() ?? []
-      const actual = seleccion ?? null
-      if (actual === null || !colocadas.includes(actual)) {
-        const primera =
-          colocadas[0] ??
-          piezas.find((pieza) => typeof pieza.componenteId === 'number')?.componenteId
-        if (primera === undefined) {
-          return
-        }
-        alSeleccionar(primera)
-      }
-    }
-    setControles((previos) => elegirVistaMontaje(previos, vista))
-  }
-
-  const capturar = () => {
-    const resultado: ResultadoCaptura =
-      escena.current?.capturar() ?? { estado: 'fallo', motivo: 'navegador' }
-    if (resultado.estado === 'fallo') {
-      setMensajeCaptura(mensajeCapturaFallida(resultado.motivo))
-      return
-    }
-    const enlace = document.createElement('a')
-    enlace.href = resultado.dataUrl
-    enlace.download = nombreCaptura()
-    document.body.appendChild(enlace)
-    enlace.click()
-    enlace.remove()
-    setMensajeCaptura('Captura descargada.')
-  }
+  useEffect(() => {
+    escena.current?.aplicarVista(vistaActiva)
+  }, [vistaActiva])
 
   return (
     <div>
@@ -285,7 +243,7 @@ export default function Visor3D({
         {INSTRUCCIONES_VISOR}
       </p>
       {medidorFps !== null ? (
-        <p className="rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs text-label-sm text-on-surface-variant">
+        <p className="rounded-t border border-b-0 border-outline-variant bg-surface-container-lowest px-gutter-sm py-gutter-xs text-label-sm text-on-surface-variant">
           FPS {fpsMedido === null ? '—' : Math.round(fpsMedido)} · perfil {calidad.nivel} ·
           medición local
         </p>
@@ -293,49 +251,8 @@ export default function Visor3D({
       <div
         ref={contenedor}
         {...atributosVisor(instruccionesId)}
-        className="h-80 w-full touch-none overflow-hidden rounded-t-xl border border-b-0 border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-96"
+        className="h-80 w-full touch-none overflow-hidden rounded border border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-96"
       />
-      <div className="rounded-b-xl border border-outline-variant bg-surface-container-lowest p-gutter-sm">
-        <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
-          <label className="inline-flex min-h-11 items-center gap-gutter-xs text-label-sm text-on-surface-variant sm:min-h-9">
-            <input
-              type="checkbox"
-              checked={animaciones}
-              onChange={(evento) => setAnimaciones(evento.target.checked)}
-              className="size-4 accent-primary"
-            />
-            Animaciones del montaje
-          </label>
-          <div role="group" aria-label="Cámaras predefinidas" className="flex flex-wrap gap-gutter-xs">
-            {VISTAS_CAMARA.map((vista) => {
-              const activa = vista.id === vistaActiva
-              return (
-                <button
-                  key={vista.id}
-                  type="button"
-                  aria-pressed={activa}
-                  onClick={() => irA(vista.id)}
-                  className={`inline-flex min-h-11 items-center justify-center rounded border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 sm:min-h-9 ${
-                    activa
-                      ? 'border-primary bg-primary text-on-primary'
-                      : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'
-                  }`}
-                >
-                  {vista.etiqueta}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        <PanelControlesVista
-          estado={controles}
-          puedeAislar={puedeAislar}
-          alAlternar={alternar}
-          alElegirVista={cambiarVista}
-          alCapturar={capturar}
-          mensajeCaptura={mensajeCaptura}
-        />
-      </div>
     </div>
   )
 }

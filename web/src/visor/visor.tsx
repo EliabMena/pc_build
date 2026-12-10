@@ -1,20 +1,39 @@
 /**
- * Entrada del visor 3D (specs 4.1 y 4.3).
+ * Entrada del visor 3D (specs 4.1, 4.3, 4.6 y ui/l3).
  *
  * El servidor solo muestra un estado de preparación: `three` y los modelos se
- * cargan en el navegador cuando el usuario abre la vista. El visor es siempre
- * 3D; sin WebGL o si el renderizador falla, se informa «Visor 3D no disponible»
- * y no se dibuja una vista alternativa ni se simula compatibilidad.
+ * cargan en el navegador. El visor es siempre visible en el armador y siempre
+ * 3D; sin WebGL o si el renderizador falla, se informa «Visor 3D no
+ * disponible» y no se dibuja una vista alternativa ni se simula compatibilidad.
  *
- * El visor observa la configuración del armador y no guarda estado propio de
- * qué piezas hay: cada cambio en la lista vuelve a resolver los modelos.
+ * El panel de controles acompaña al canvas como columna propia en escritorio y
+ * se pliega en móvil. El visor observa la configuración del armador y no guarda
+ * estado propio de qué piezas hay: cada cambio en la lista vuelve a resolver
+ * los modelos.
  */
-import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from 'react'
+import {
+  Component,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import {
   type CompatibilityReport,
   type Severity,
   etiquetaSeveridad,
 } from '../lib/compatibilidad'
+import {
+  CORTE_TRES_COLUMNAS_REM,
+  claseColumnaControles,
+  claseColumnaVisor,
+} from '../lib/armador-layout'
+import { Icono } from '../components/icon'
 import {
   MAX_MODULOS_RAM,
   resolverVisor,
@@ -29,8 +48,59 @@ import {
   textoExcesoGpu,
 } from './compatibilidad-visor'
 import { puedeMostrar3d } from './soporte'
+import {
+  CONTROLES_INICIALES,
+  alternarControl,
+  controlesIniciales,
+  elegirVistaMontaje,
+  nombreCaptura,
+  type ControlVista,
+  type EstadoControlesVista,
+  type VistaMontaje,
+} from './controles-vista'
+import {
+  mensajeCapturaFallida,
+  type ResultadoCaptura,
+} from './captura-visor'
+import type { AjustesCalidad } from './calidad-visor'
+import { VISTA_INICIAL, type VistaCamaraId } from './escena'
+import { ajustesDelDispositivo } from './perfil-dispositivo'
+import { PanelControlesVista } from './controles-vista-panel'
+import type { EscenaVisor } from './visor-3d'
 
 const Visor3D = lazy(() => import('./visor-3d'))
+
+interface DestinosVisor {
+  visor: string
+  controles: string
+}
+
+interface PortalesVisor {
+  visor: HTMLElement
+  controles: HTMLElement
+}
+
+/** Selecciona anclajes con el mismo corte CSS, sin consultar el viewport en SSR. */
+export function destinosVisor(escritorio: boolean): DestinosVisor {
+  return escritorio
+    ? {
+        visor: 'armador-slot-visor-escritorio',
+        controles: 'armador-slot-controles-escritorio',
+      }
+    : {
+        visor: 'armador-slot-visor-movil',
+        controles: 'armador-slot-controles-movil',
+      }
+}
+
+/** Recupera el último control del panel si el breakpoint ya lo desenfocó. */
+export function debeRecuperarFocoControles(
+  focoActualEnControles: boolean,
+  focoAnteriorEnControles: boolean,
+  documentoEnfocado: boolean,
+): boolean {
+  return focoActualEnControles || (focoAnteriorEnControles && documentoEnfocado)
+}
 
 interface VisorProps {
   /** Piezas de la configuración en curso; cada una aporta su `model_key`. */
@@ -53,24 +123,174 @@ export function elegirVista(soporte: boolean | null, falloWebgl: boolean): Vista
   return '3d'
 }
 
+/** Reaplica una cámara elegida de nuevo, aunque React mantenga el mismo estado. */
+export function aplicarVistaCamaraSiRepetida(
+  actual: VistaCamaraId,
+  elegida: VistaCamaraId,
+  aplicar: (vista: VistaCamaraId) => void,
+): void {
+  if (actual === elegida) {
+    aplicar(elegida)
+  }
+}
+
 export function Visor({ piezas, informe = null }: VisorProps) {
   const [soporte, setSoporte] = useState<boolean | null>(null)
   // Fallo real del renderizador: WebGL no puede mostrarse y no hay reintento.
   const [falloWebgl, setFalloWebgl] = useState(false)
   // Fallo de carga de una pieza: es recuperable y no desmonta la escena.
   const [falloPieza, setFalloPieza] = useState(false)
+  const [calidad] = useState<AjustesCalidad>(ajustesDelDispositivo)
+  // El servidor no conoce el equipo: el perfil se aplica tras montar para no
+  // romper la hidratación de las casillas.
+  const [controles, setControles] = useState<EstadoControlesVista>(CONTROLES_INICIALES)
+  const [animaciones, setAnimaciones] = useState(true)
+  const [vistaActiva, setVistaActiva] = useState<VistaCamaraId>(VISTA_INICIAL)
+  const [seleccion, setSeleccion] = useState<number | null>(null)
+  const [mensajeCaptura, setMensajeCaptura] = useState<string | null>(null)
+  const [panelAbierto, setPanelAbierto] = useState(false)
+  const [portales, setPortales] = useState<PortalesVisor | null>(null)
+  const escena = useRef<EscenaVisor | null>(null)
 
   useEffect(() => {
     setSoporte(puedeMostrar3d())
   }, [])
 
+  useEffect(() => {
+    const visor = document.createElement('div')
+    visor.className = claseColumnaVisor
+    const controles = document.createElement('aside')
+    controles.className = `${claseColumnaControles} min-w-0`
+    controles.setAttribute('aria-label', 'Panel de controles')
+    let ultimoFocoControles: HTMLElement | null = null
+
+    const alEnfocar = (evento: FocusEvent) => {
+      const objetivo = evento.target
+      if (!(objetivo instanceof HTMLElement)) return
+      if (controles.contains(objetivo)) {
+        ultimoFocoControles = objetivo
+      } else {
+        ultimoFocoControles = null
+      }
+    }
+    const alInteractuarFueraDePortales = (evento: PointerEvent) => {
+      const objetivo = evento.target
+      if (
+        objetivo instanceof Node &&
+        !controles.contains(objetivo) &&
+        !visor.contains(objetivo)
+      ) {
+        ultimoFocoControles = null
+      }
+    }
+    document.addEventListener('focusin', alEnfocar, true)
+    document.addEventListener('pointerdown', alInteractuarFueraDePortales, true)
+
+    const consulta = window.matchMedia(`(min-width: ${CORTE_TRES_COLUMNAS_REM}rem)`)
+    const reubicar = (escritorio: boolean) => {
+      const destinos = destinosVisor(escritorio)
+      const destinoVisor = document.getElementById(destinos.visor)
+      const destinoControles = document.getElementById(destinos.controles)
+      if (destinoVisor === null || destinoControles === null) return
+
+      const focoVisor = visor.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : null
+      const focoActivoEnControles = controles.contains(document.activeElement)
+      const focoControles = debeRecuperarFocoControles(
+        focoActivoEnControles,
+        ultimoFocoControles !== null,
+        document.hasFocus(),
+      )
+        ? focoActivoEnControles
+          ? (document.activeElement as HTMLElement)
+          : ultimoFocoControles
+        : null
+      destinoVisor.appendChild(visor)
+      destinoControles.appendChild(controles)
+      if (focoVisor instanceof HTMLElement) focoVisor.focus({ preventScroll: true })
+      if (focoControles !== null) {
+        const esToggle = focoControles.matches('.armador-controles-toggle')
+        const focoSustituto = escritorio
+          ? esToggle
+            ? controles.querySelector<HTMLElement>('input, button:not(.armador-controles-toggle)')
+            : focoControles
+          : esToggle
+            ? focoControles
+            : controles.querySelector<HTMLElement>('.armador-controles-toggle')
+        focoSustituto?.focus({ preventScroll: true })
+      }
+    }
+    const alCambiarAncho = (evento: MediaQueryListEvent) => reubicar(evento.matches)
+
+    reubicar(consulta.matches)
+    consulta.addEventListener('change', alCambiarAncho)
+    setPortales({ visor, controles })
+
+    return () => {
+      consulta.removeEventListener('change', alCambiarAncho)
+      document.removeEventListener('focusin', alEnfocar, true)
+      document.removeEventListener('pointerdown', alInteractuarFueraDePortales, true)
+      visor.remove()
+      controles.remove()
+    }
+  }, [])
+
+  useEffect(() => {
+    setControles(controlesIniciales(calidad.cables))
+    setAnimaciones(calidad.animaciones)
+  }, [calidad])
+
   const alFallarWebgl = useCallback(() => setFalloWebgl(true), [])
   const alFallarPieza = useCallback(() => setFalloPieza(true), [])
   const alRecuperarPieza = useCallback(() => setFalloPieza(false), [])
+  const registrarEscena = useCallback((api: EscenaVisor | null) => {
+    escena.current = api
+  }, [])
+  const elegirCamara = (vista: VistaCamaraId) => {
+    aplicarVistaCamaraSiRepetida(vistaActiva, vista, (elegida) =>
+      escena.current?.aplicarVista(elegida),
+    )
+    setVistaActiva(vista)
+  }
+
   const resolucion = resolverVisor(piezas)
   const compatibles = aplicarCompatibilidad(resolucion.piezas, informe)
+  const puedeAislar = compatibles.some((pieza) => typeof pieza.componenteId === 'number')
 
-  return (
+  const cambiarVista = (vista: VistaMontaje) => {
+    if (vista === 'pieza') {
+      const colocadas = escena.current?.seleccionables() ?? []
+      if (seleccion === null || !colocadas.includes(seleccion)) {
+        const primera =
+          colocadas[0] ??
+          compatibles.find((pieza) => typeof pieza.componenteId === 'number')?.componenteId
+        if (primera === undefined) {
+          return
+        }
+        setSeleccion(primera)
+      }
+    }
+    setControles((previos) => elegirVistaMontaje(previos, vista))
+  }
+
+  const capturar = () => {
+    const resultado: ResultadoCaptura =
+      escena.current?.capturar() ?? { estado: 'fallo', motivo: 'navegador' }
+    if (resultado.estado === 'fallo') {
+      setMensajeCaptura(mensajeCapturaFallida(resultado.motivo))
+      return
+    }
+    const enlace = document.createElement('a')
+    enlace.href = resultado.dataUrl
+    enlace.download = nombreCaptura()
+    document.body.appendChild(enlace)
+    enlace.click()
+    enlace.remove()
+    setMensajeCaptura('Captura descargada.')
+  }
+
+  const contenidoVisor = (
     <ContenidoVisor
       piezas={compatibles}
       avisos={resolucion.avisos}
@@ -81,7 +301,63 @@ export function Visor({ piezas, informe = null }: VisorProps) {
       alFallarWebgl={alFallarWebgl}
       alFallarPieza={alFallarPieza}
       alRecuperarPieza={alRecuperarPieza}
+      seleccion={seleccion}
+      alSeleccionar={setSeleccion}
+      calidad={calidad}
+      controles={controles}
+      animaciones={animaciones}
+      vistaActiva={vistaActiva}
+      alRegistrarEscena={registrarEscena}
     />
+  )
+
+  const panelControles = (
+    <>
+      <button
+        type="button"
+        aria-expanded={panelAbierto}
+        aria-controls="controles-vista"
+        onClick={() => setPanelAbierto((abierto) => !abierto)}
+        className="armador-controles-toggle mb-gutter-sm min-h-11 w-full items-center justify-between border border-outline-variant px-gutter-sm text-label-sm text-on-surface"
+      >
+        Controles de vista
+        <Icono nombre={panelAbierto ? 'chevronLeft' : 'chevronRight'} className="size-4" />
+      </button>
+      <div id="controles-vista" data-abierto={panelAbierto} className="armador-controles-panel">
+        <PanelControlesVista
+          estado={controles}
+          puedeAislar={puedeAislar}
+          alAlternar={(control: ControlVista) =>
+            setControles((previos) => alternarControl(previos, control))
+          }
+          alElegirVista={cambiarVista}
+          alCapturar={capturar}
+          mensajeCaptura={mensajeCaptura}
+          vistaCamara={vistaActiva}
+          alElegirCamara={elegirCamara}
+          animaciones={animaciones}
+          alAlternarAnimaciones={setAnimaciones}
+        />
+      </div>
+    </>
+  )
+
+  if (portales === null) {
+    return (
+      <>
+        <div className={claseColumnaVisor}>{contenidoVisor}</div>
+        <aside className={`${claseColumnaControles} min-w-0`} aria-label="Panel de controles">
+          {panelControles}
+        </aside>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {createPortal(contenidoVisor, portales.visor)}
+      {createPortal(panelControles, portales.controles)}
+    </>
   )
 }
 
@@ -99,6 +375,13 @@ interface ContenidoVisorProps {
   alFallarWebgl: () => void
   alFallarPieza: () => void
   alRecuperarPieza: () => void
+  seleccion?: number | null
+  alSeleccionar?: (id: number | null) => void
+  calidad?: AjustesCalidad
+  controles?: EstadoControlesVista
+  animaciones?: boolean
+  vistaActiva?: VistaCamaraId
+  alRegistrarEscena?: (escena: EscenaVisor | null) => void
 }
 
 /** Renderiza el estado elegido; separado para probar cada caso sin navegador. */
@@ -112,22 +395,35 @@ export function ContenidoVisor({
   alFallarWebgl,
   alFallarPieza,
   alRecuperarPieza,
+  seleccion,
+  alSeleccionar,
+  calidad,
+  controles = CONTROLES_INICIALES,
+  animaciones = true,
+  vistaActiva = VISTA_INICIAL,
+  alRegistrarEscena,
 }: ContenidoVisorProps) {
   const vista = elegirVista(soporte, falloWebgl)
-  const [seleccion, setSeleccion] = useState<number | null>(null)
+  const [seleccionInterna, setSeleccionInterna] = useState<number | null>(null)
+  const seleccionEfectiva = seleccion === undefined ? seleccionInterna : seleccion
+  const seleccionar = alSeleccionar ?? setSeleccionInterna
+  const calidadEfectiva = useMemo(
+    () => calidad ?? ajustesDelDispositivo(),
+    [calidad],
+  )
 
   useEffect(() => {
     if (
-      seleccion !== null &&
-      !piezas.some((pieza) => pieza.componenteId === seleccion)
+      seleccionEfectiva !== null &&
+      !piezas.some((pieza) => pieza.componenteId === seleccionEfectiva)
     ) {
-      setSeleccion(null)
+      seleccionar(null)
     }
-  }, [piezas, seleccion])
+  }, [piezas, seleccionEfectiva, seleccionar])
 
   if (vista === 'preparando') {
     return (
-      <p role="status" className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
+      <p role="status" className="rounded border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
         Preparando el visor 3D…
       </p>
     )
@@ -137,11 +433,22 @@ export function ContenidoVisor({
     return <AvisoSinVisor />
   }
 
+  if (piezas.length === 0) {
+    return (
+      <div className="flex min-h-80 flex-col justify-center gap-gutter-xs rounded border border-dashed border-outline bg-surface-container-low p-gutter-lg">
+        <p className="text-title-md text-on-surface">Aún no hay piezas para montar</p>
+        <p className="text-body-sm text-on-surface-variant">
+          Elige una pieza en los espacios y el montaje aparecerá aquí.
+        </p>
+      </div>
+    )
+  }
+
   const excesoGpu = excesoGpuMm(informe)
   const piezaSeleccionada =
-    seleccion === null
+    seleccionEfectiva === null
       ? undefined
-      : piezas.find((pieza) => pieza.componenteId === seleccion)
+      : piezas.find((pieza) => pieza.componenteId === seleccionEfectiva)
 
   return (
     <div>
@@ -151,18 +458,23 @@ export function ContenidoVisor({
       <LimiteVisor fallback={<AvisoSinVisor />}>
         <Suspense
           fallback={
-            <p role="status" className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
+            <p role="status" className="rounded border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant">
               Cargando visor 3D…
             </p>
           }
         >
           <Visor3D
             piezas={piezas}
-            seleccion={seleccion}
+            seleccion={seleccionEfectiva}
+            calidad={calidadEfectiva}
+            controles={controles}
+            animaciones={animaciones}
+            vistaActiva={vistaActiva}
             alFallarWebgl={alFallarWebgl}
             alFallarPieza={alFallarPieza}
             alRecuperarPieza={alRecuperarPieza}
-            alSeleccionar={setSeleccion}
+            alSeleccionar={seleccionar}
+            alRegistrarEscena={alRegistrarEscena}
           />
         </Suspense>
       </LimiteVisor>
@@ -184,7 +496,7 @@ export function AvisoExcesoGpu({ excesoMm }: { excesoMm: number | null }) {
   return texto === null ? null : (
     <p
       role="status"
-      className="mb-gutter-sm rounded-xl border border-error bg-surface-container-low p-gutter-md text-body-sm text-error"
+      className="mb-gutter-sm rounded border border-error bg-surface-container-low p-gutter-md text-body-sm text-error"
     >
       {texto}
     </p>
@@ -220,9 +532,9 @@ export function DetalleCompatibilidad({
   return (
     <section
       aria-live="polite"
-      className="mt-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md"
+      className="mt-gutter-sm rounded border border-outline-variant bg-surface-container-low p-gutter-md"
     >
-      <h3 className="text-title-sm text-on-surface">{titulo}</h3>
+      <h3 className="text-title-md text-on-surface">{titulo}</h3>
       {exceso !== null ? <p className="mt-gutter-xs text-body-sm text-error">{exceso}</p> : null}
       {informe === null || informe === undefined ? (
         <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
@@ -261,7 +573,7 @@ export function AvisoPiezaNoCargada() {
   return (
     <div
       role="alert"
-      className="mb-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md"
+      className="mb-gutter-sm rounded border border-outline-variant bg-surface-container-low p-gutter-md"
     >
       <p className="text-body-sm text-on-surface">
         No se pudo cargar una pieza en el visor 3D. Quita esa pieza para recuperar la escena.
@@ -279,7 +591,7 @@ export function AvisosRam({ avisos }: { avisos: readonly AvisoVisor[] }) {
   return (
     <ul
       role="status"
-      className="mb-gutter-sm space-y-gutter-xs rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant"
+      className="mb-gutter-sm space-y-gutter-xs rounded border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant"
     >
       {avisos.map((aviso) => (
         <li key={aviso.tipo}>
@@ -297,7 +609,7 @@ export function AvisoSinVisor() {
   return (
     <div
       role="alert"
-      className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md"
+      className="rounded border border-outline-variant bg-surface-container-low p-gutter-md"
     >
       <p className="text-title-md text-on-surface">Visor 3D no disponible</p>
       <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
