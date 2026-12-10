@@ -61,6 +61,7 @@ async function comprobarModalMovil(page: Page, dialogo: Locator) {
   await expect(
     dialogo.getByRole('button', { name: 'Cerrar el selector' }),
   ).toBeInViewport()
+  await expect(dialogo.locator('li')).toHaveCount(8)
 
   const desplazamiento = await dialogo.evaluate((panel) => {
     const contenedor = Array.from(panel.querySelectorAll<HTMLElement>('div')).find(
