@@ -35,10 +35,11 @@ describe('disposición del armador', () => {
     })
   })
 
-  test('tres columnas solo cuando el visor conserva el 60 %', () => {
-    expect(tresColumnasPara(1280)).toBe(false)
-    expect(tresColumnasPara(1439)).toBe(false)
+  test('mantiene tres columnas y controles visibles en los anchos de escritorio', () => {
+    expect(tresColumnasPara(1024)).toBe(true)
+    expect(tresColumnasPara(1280)).toBe(true)
     expect(tresColumnasPara(1440)).toBe(true)
+    expect(visorProporcion(1024)).toBeLessThan(0.6)
     expect(visorProporcion(1280)).toBeLessThan(0.6)
     expect(visorProporcion(1440)).toBeGreaterThanOrEqual(0.6)
   })
@@ -48,7 +49,7 @@ describe('disposición del armador', () => {
     const visor = await Bun.file(new URL('../visor/visor.tsx', import.meta.url)).text()
 
     expect(css).toContain(`@media (min-width: ${CORTE_TRES_COLUMNAS_REM}rem)`)
-    expect(css).not.toContain('@media (min-width: 80rem)')
+    expect(css).not.toContain('@media (min-width: 90rem)')
     expect(css).toContain('.armador-controles-toggle')
     expect(css).toContain('.armador-controles-panel')
     expect(visor).not.toContain('lg:hidden')

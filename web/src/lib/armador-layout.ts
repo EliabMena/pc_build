@@ -6,8 +6,8 @@
  * el resumen no se fija al borde inferior de la ventana.
  */
 
-/** Corte único de escritorio: rejilla de tres columnas y panel visible. */
-export const CORTE_TRES_COLUMNAS_REM = 90
+/** Corte único: en escritorio siempre se muestran las tres columnas. */
+export const CORTE_TRES_COLUMNAS_REM = 64
 
 /** Ancho extendido y raíles que usa la rejilla. */
 const ANCHO_ARMADOR_PX = 1440
@@ -21,8 +21,8 @@ export const claseArmadorAncho = 'armador-ancho'
 /**
  * Proporción del visor entre los raíles fijos.
  *
- * Solo hay tres columnas cuando esta proporción llega al 60 %; por debajo el
- * panel se pliega y la rejilla pasa a dos columnas.
+ * La proporción es informativa: los raíles fijos impiden llegar al 60 % antes
+ * de 1400px. Las tres columnas siguen visibles desde el corte de escritorio.
  */
 export function visorProporcion(anchoVista: number): number {
   const ancho = Math.min(Math.max(anchoVista, 0), ANCHO_ARMADOR_PX)

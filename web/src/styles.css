@@ -372,7 +372,7 @@
     min-width: 0;
   }
 
-  /* El mismo corte gobierna la rejilla y la visibilidad del panel. */
+  /* En móvil el panel se pliega bajo visor y espacios. */
   .armador-controles-toggle {
     display: inline-flex;
   }
@@ -387,23 +387,14 @@
 
   @media (min-width: 64rem) {
     .armador-grilla {
-      grid-template-columns: var(--spacing-rail-espacios) minmax(0, 1fr);
-      grid-template-areas:
-        'espacios visor'
-        'espacios controles';
-    }
-
-    .armador-espacios {
-      padding-right: var(--spacing-gutter-md);
-    }
-  }
-
-  @media (min-width: 90rem) {
-    .armador-grilla {
       grid-template-columns:
         var(--spacing-rail-espacios) minmax(0, 1fr)
         var(--spacing-rail-controles);
       grid-template-areas: 'espacios visor controles';
+    }
+
+    .armador-espacios {
+      padding-right: var(--spacing-gutter-md);
     }
 
     .armador-controles {
