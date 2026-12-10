@@ -49,6 +49,18 @@ describe('especificaciones clave del listado', () => {
     ])
   })
 
+  test('las listas vacías se omiten y no crean chips vacíos', () => {
+    const specs = especificacionesClave([
+      { field: 'supported_sockets', value: [] },
+      { field: 'supported_radiators_mm', value: [] },
+      { field: 'supported_motherboard_form_factors', value: ['', '  '] },
+      { field: 'cooler_type', value: 'Aire' },
+    ])
+
+    expect(specs).toEqual([{ campo: 'cooler_type', etiqueta: 'Tipo', valor: 'Aire' }])
+    expect(specs.every((spec) => spec.valor.trim() !== '')).toBe(true)
+  })
+
   test('una respuesta sin key_specs no produce chips', () => {
     expect(especificacionesClave(undefined)).toEqual([])
     expect(especificacionesClave(null)).toEqual([])

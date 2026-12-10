@@ -123,6 +123,30 @@ async function comprobarTarjetaEspecificaciones(
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+async function comprobarSubtituloUnaLinea(dialogo: Locator) {
+  const subtitulo = dialogo.getByText('Datos y precios vienen del dataset.', {
+    exact: true,
+  })
+  await expect(subtitulo).toBeVisible()
+
+  const medidas = await subtitulo.evaluate((elemento) => {
+    const estilo = getComputedStyle(elemento)
+    return {
+      whiteSpace: estilo.whiteSpace,
+      rects: elemento.getClientRects().length,
+      scrollHeight: elemento.scrollHeight,
+      clientHeight: elemento.clientHeight,
+      scrollWidth: elemento.scrollWidth,
+      clientWidth: elemento.clientWidth,
+    }
+  })
+
+  expect(medidas.whiteSpace).toBe('nowrap')
+  expect(medidas.rects).toBe(1)
+  expect(medidas.scrollHeight).toBeLessThanOrEqual(medidas.clientHeight + 1)
+  expect(medidas.scrollWidth).toBeLessThanOrEqual(medidas.clientWidth + 1)
+}
+
 async function leerConfiguracion(page: Page) {
   return page.evaluate(
     (clave) => JSON.parse(window.localStorage.getItem(clave) ?? '[]'),
@@ -174,6 +198,9 @@ test('escritorio: lista y visor lado a lado, modal de elegir/cambiar/quitar y 3D
     'TDP 65 W',
     'Gráficos Radeon',
   ])
+  await comprobarSubtituloUnaLinea(dialogoCpu)
+  // Captura posterior a la carga: tarjetas con chips y badge visibles.
+  await page.screenshot({ path: testInfo.outputPath('armador-modal-specs-escritorio.png') })
   await page.screenshot({ path: testInfo.outputPath('armador-modal.png') })
   await elegirEnDialogo(dialogoCpu, 'AMD 2650', 'AMD 2650')
 
@@ -266,12 +293,15 @@ test('móvil: lista y visor apilados sin pestañas, modal cabe y 3D presente', a
   await preparar(page)
 
   const dialogo = await abrirSelectorCategoria(page, 'Procesador')
-  await comprobarModalMovil(page, dialogo)
   await comprobarTarjetaEspecificaciones(page, dialogo, 'AMD 1000', [
     'Socket AM4',
     'TDP 65 W',
     'Gráficos Radeon',
   ])
+  await comprobarSubtituloUnaLinea(dialogo)
+  // Captura superior, después de la carga: chips, badge y subtítulo visibles.
+  await page.screenshot({ path: testInfo.outputPath('armador-modal-specs-movil.png') })
+  await comprobarModalMovil(page, dialogo)
   await page.screenshot({ path: testInfo.outputPath('armador-movil-modal-scroll.png') })
   await expect(dialogo.getByLabel(/^Buscar /)).toBeFocused()
   await dialogo.getByRole('button', { name: 'Cerrar el selector' }).click()

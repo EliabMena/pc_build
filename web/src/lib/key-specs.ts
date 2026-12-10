@@ -70,13 +70,16 @@ function textoDe(valor: KeySpec['value']): string | null {
   if (typeof valor === 'number') {
     return Number.isFinite(valor) ? String(valor) : null
   }
-  if (!Array.isArray(valor)) {
+  if (!Array.isArray(valor) || valor.length === 0) {
     return null
   }
 
   const partes = valor.flatMap((item) => {
     if (typeof item === 'number') {
       return Number.isFinite(item) ? [String(item)] : []
+    }
+    if (typeof item !== 'string') {
+      return []
     }
     const limpio = item.trim()
     return limpio === '' ? [] : [limpio]
