@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('./');
 
 /*
  * Tokens de diseño (DESIGN.md). Los valores claros viven en `:root` y los
