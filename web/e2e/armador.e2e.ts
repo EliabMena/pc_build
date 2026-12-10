@@ -49,6 +49,40 @@ async function abrirUnidad(page: Page): Promise<Locator> {
   return dialogo
 }
 
+async function comprobarModalMovil(page: Page, dialogo: Locator) {
+  const caja = await dialogo.boundingBox()
+  const ventana = page.viewportSize()
+  expect(caja).not.toBeNull()
+  expect(ventana).not.toBeNull()
+  expect(caja!.y).toBeGreaterThanOrEqual(0)
+  expect(caja!.y + caja!.height).toBeLessThanOrEqual(ventana!.height + 1)
+  expect(caja!.height).toBeLessThanOrEqual(ventana!.height)
+  await expect(dialogo.getByLabel(/^Buscar /)).toBeInViewport()
+  await expect(
+    dialogo.getByRole('button', { name: 'Cerrar el selector' }),
+  ).toBeInViewport()
+
+  const desplazamiento = await dialogo.evaluate((panel) => {
+    const contenedor = Array.from(panel.querySelectorAll<HTMLElement>('div')).find(
+      (elemento) => {
+        const estilo = getComputedStyle(elemento)
+        return estilo.overflowY === 'auto' && elemento.scrollHeight > elemento.clientHeight
+      },
+    )
+    if (contenedor === undefined) {
+      return null
+    }
+    contenedor.scrollTop = contenedor.scrollHeight
+    return {
+      scrollTop: contenedor.scrollTop,
+      scrollHeight: contenedor.scrollHeight,
+      clientHeight: contenedor.clientHeight,
+    }
+  })
+  expect(desplazamiento).not.toBeNull()
+  expect(desplazamiento!.scrollTop).toBeGreaterThan(0)
+}
+
 async function leerConfiguracion(page: Page) {
   return page.evaluate(
     (clave) => JSON.parse(window.localStorage.getItem(clave) ?? '[]'),
@@ -180,14 +214,21 @@ test('móvil: lista y visor apilados sin pestañas, modal cabe y 3D presente', a
   await preparar(page)
 
   const dialogo = await abrirSelectorCategoria(page, 'Procesador')
-  const cajaDialogo = await dialogo.boundingBox()
-  const ventana = page.viewportSize()
-  expect(ventana).not.toBeNull()
-  expect(cajaDialogo).not.toBeNull()
-  expect(cajaDialogo!.width).toBeLessThanOrEqual(ventana!.width)
-  expect(cajaDialogo!.x).toBeGreaterThanOrEqual(0)
+  await comprobarModalMovil(page, dialogo)
+  await page.screenshot({ path: testInfo.outputPath('armador-movil-modal-scroll.png') })
+  await expect(dialogo.getByLabel(/^Buscar /)).toBeFocused()
+  await dialogo.getByRole('button', { name: 'Cerrar el selector' }).click()
+  await expect(dialogo).toBeHidden()
+  const disparador = tarjetaCategoria(page, 'Procesador').getByRole('button', {
+    name: 'Elegir',
+    exact: true,
+  })
+  await expect(disparador).toBeFocused()
+
+  const dialogoReabierto = await abrirSelectorCategoria(page, 'Procesador')
+  await comprobarModalMovil(page, dialogoReabierto)
   await page.screenshot({ path: testInfo.outputPath('armador-movil-modal.png') })
-  await elegirEnDialogo(dialogo, 'AMD 2650', 'AMD 2650')
+  await elegirEnDialogo(dialogoReabierto, 'AMD 2650', 'AMD 2650')
 
   expect(await page.getByRole('tablist').count()).toBe(0)
   const lista = await page.locator('section[aria-labelledby="espacios"]').boundingBox()
@@ -216,4 +257,34 @@ test('móvil: lista y visor apilados sin pestañas, modal cabe y 3D presente', a
 
   await page.screenshot({ path: testInfo.outputPath('armador-movil-visor.png') })
   await page.screenshot({ path: testInfo.outputPath('armador-movil.png'), fullPage: true })
+})
+
+test('sin WebGL: aviso de visor no disponible y resto del armador intacto', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'escritorio', 'solo escritorio')
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      tipo: string,
+      ...argumentos: unknown[]
+    ) {
+      if (tipo === 'webgl' || tipo === 'webgl2' || tipo === 'experimental-webgl') {
+        return null
+      }
+      return original.apply(this, [tipo, ...argumentos] as never)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  await preparar(page)
+  await elegirEnDialogo(
+    await abrirSelectorCategoria(page, 'Procesador'),
+    'AMD 2650',
+    'AMD 2650',
+  )
+
+  await expect(page.getByText('Visor 3D no disponible')).toBeVisible()
+  await expect(page.locator('#visor-3d canvas')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ocultar vista 3D' })).toBeVisible()
+  await expect(tarjetaCategoria(page, 'Procesador')).toContainText('AMD 2650')
 })

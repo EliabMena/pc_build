@@ -22,6 +22,15 @@ interface LineaEntrada {
 }
 
 const PIEZAS: readonly PiezaPrueba[] = [
+  // Fixtures extra para que la lista del modal tenga desplazamiento interno.
+  ...Array.from({ length: 8 }, (_, indice) => ({
+    id: 1001 + indice,
+    category: 'cpu',
+    brand: 'AMD',
+    name: `AMD ${1000 + indice}`,
+    reference_price: null,
+    model_key: 'cpu_amd',
+  })),
   {
     id: 187,
     category: 'cpu',
