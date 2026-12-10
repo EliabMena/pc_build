@@ -22,12 +22,17 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
   type CompatibilityReport,
   type Severity,
   etiquetaSeveridad,
 } from '../lib/compatibilidad'
-import { claseColumnaControles, claseColumnaVisor } from '../lib/armador-layout'
+import {
+  CORTE_TRES_COLUMNAS_REM,
+  claseColumnaControles,
+  claseColumnaVisor,
+} from '../lib/armador-layout'
 import { Icono } from '../components/icon'
 import {
   MAX_MODULOS_RAM,
@@ -64,6 +69,29 @@ import { PanelControlesVista } from './controles-vista-panel'
 import type { EscenaVisor } from './visor-3d'
 
 const Visor3D = lazy(() => import('./visor-3d'))
+
+interface DestinosVisor {
+  visor: string
+  controles: string
+}
+
+interface PortalesVisor {
+  visor: HTMLElement
+  controles: HTMLElement
+}
+
+/** Selecciona anclajes con el mismo corte CSS, sin consultar el viewport en SSR. */
+export function destinosVisor(escritorio: boolean): DestinosVisor {
+  return escritorio
+    ? {
+        visor: 'armador-slot-visor-escritorio',
+        controles: 'armador-slot-controles-escritorio',
+      }
+    : {
+        visor: 'armador-slot-visor-movil',
+        controles: 'armador-slot-controles-movil',
+      }
+}
 
 interface VisorProps {
   /** Piezas de la configuración en curso; cada una aporta su `model_key`. */
@@ -112,10 +140,59 @@ export function Visor({ piezas, informe = null }: VisorProps) {
   const [seleccion, setSeleccion] = useState<number | null>(null)
   const [mensajeCaptura, setMensajeCaptura] = useState<string | null>(null)
   const [panelAbierto, setPanelAbierto] = useState(false)
+  const [portales, setPortales] = useState<PortalesVisor | null>(null)
   const escena = useRef<EscenaVisor | null>(null)
 
   useEffect(() => {
     setSoporte(puedeMostrar3d())
+  }, [])
+
+  useEffect(() => {
+    const visor = document.createElement('div')
+    visor.className = claseColumnaVisor
+    const controles = document.createElement('aside')
+    controles.className = `${claseColumnaControles} min-w-0`
+    controles.setAttribute('aria-label', 'Panel de controles')
+
+    const consulta = window.matchMedia(`(min-width: ${CORTE_TRES_COLUMNAS_REM}rem)`)
+    const reubicar = (escritorio: boolean) => {
+      const destinos = destinosVisor(escritorio)
+      const destinoVisor = document.getElementById(destinos.visor)
+      const destinoControles = document.getElementById(destinos.controles)
+      if (destinoVisor === null || destinoControles === null) return
+
+      const focoVisor = visor.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : null
+      const focoControles = controles.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : null
+      destinoVisor.appendChild(visor)
+      destinoControles.appendChild(controles)
+      if (focoVisor instanceof HTMLElement) focoVisor.focus({ preventScroll: true })
+      if (focoControles !== null) {
+        const esToggle = focoControles.matches('.armador-controles-toggle')
+        const focoSustituto = escritorio
+          ? esToggle
+            ? controles.querySelector<HTMLElement>('input, button:not(.armador-controles-toggle)')
+            : focoControles
+          : esToggle
+            ? focoControles
+            : controles.querySelector<HTMLElement>('.armador-controles-toggle')
+        focoSustituto?.focus({ preventScroll: true })
+      }
+    }
+    const alCambiarAncho = (evento: MediaQueryListEvent) => reubicar(evento.matches)
+
+    reubicar(consulta.matches)
+    consulta.addEventListener('change', alCambiarAncho)
+    setPortales({ visor, controles })
+
+    return () => {
+      consulta.removeEventListener('change', alCambiarAncho)
+      visor.remove()
+      controles.remove()
+    }
   }, [])
 
   useEffect(() => {
@@ -172,57 +249,73 @@ export function Visor({ piezas, informe = null }: VisorProps) {
     setMensajeCaptura('Captura descargada.')
   }
 
-  return (
+  const contenidoVisor = (
+    <ContenidoVisor
+      piezas={compatibles}
+      avisos={resolucion.avisos}
+      informe={informe}
+      soporte={soporte}
+      falloWebgl={falloWebgl}
+      falloPieza={falloPieza}
+      alFallarWebgl={alFallarWebgl}
+      alFallarPieza={alFallarPieza}
+      alRecuperarPieza={alRecuperarPieza}
+      seleccion={seleccion}
+      alSeleccionar={setSeleccion}
+      calidad={calidad}
+      controles={controles}
+      animaciones={animaciones}
+      vistaActiva={vistaActiva}
+      alRegistrarEscena={registrarEscena}
+    />
+  )
+
+  const panelControles = (
     <>
-      <div className={claseColumnaVisor}>
-        <ContenidoVisor
-          piezas={compatibles}
-          avisos={resolucion.avisos}
-          informe={informe}
-          soporte={soporte}
-          falloWebgl={falloWebgl}
-          falloPieza={falloPieza}
-          alFallarWebgl={alFallarWebgl}
-          alFallarPieza={alFallarPieza}
-          alRecuperarPieza={alRecuperarPieza}
-          seleccion={seleccion}
-          alSeleccionar={setSeleccion}
-          calidad={calidad}
-          controles={controles}
+      <button
+        type="button"
+        aria-expanded={panelAbierto}
+        aria-controls="controles-vista"
+        onClick={() => setPanelAbierto((abierto) => !abierto)}
+        className="armador-controles-toggle mb-gutter-sm min-h-11 w-full items-center justify-between border border-outline-variant px-gutter-sm text-label-sm text-on-surface"
+      >
+        Controles de vista
+        <Icono nombre={panelAbierto ? 'chevronLeft' : 'chevronRight'} className="size-4" />
+      </button>
+      <div id="controles-vista" data-abierto={panelAbierto} className="armador-controles-panel">
+        <PanelControlesVista
+          estado={controles}
+          puedeAislar={puedeAislar}
+          alAlternar={(control: ControlVista) =>
+            setControles((previos) => alternarControl(previos, control))
+          }
+          alElegirVista={cambiarVista}
+          alCapturar={capturar}
+          mensajeCaptura={mensajeCaptura}
+          vistaCamara={vistaActiva}
+          alElegirCamara={elegirCamara}
           animaciones={animaciones}
-          vistaActiva={vistaActiva}
-          alRegistrarEscena={registrarEscena}
+          alAlternarAnimaciones={setAnimaciones}
         />
       </div>
+    </>
+  )
 
-      <aside className={`${claseColumnaControles} min-w-0`} aria-label="Panel de controles">
-        <button
-          type="button"
-          aria-expanded={panelAbierto}
-          aria-controls="controles-vista"
-          onClick={() => setPanelAbierto((abierto) => !abierto)}
-          className="armador-controles-toggle mb-gutter-sm min-h-11 w-full items-center justify-between border border-outline-variant px-gutter-sm text-label-sm text-on-surface"
-        >
-          Controles de vista
-          <Icono nombre={panelAbierto ? 'chevronLeft' : 'chevronRight'} className="size-4" />
-        </button>
-        <div id="controles-vista" data-abierto={panelAbierto} className="armador-controles-panel">
-          <PanelControlesVista
-            estado={controles}
-            puedeAislar={puedeAislar}
-            alAlternar={(control: ControlVista) =>
-              setControles((previos) => alternarControl(previos, control))
-            }
-            alElegirVista={cambiarVista}
-            alCapturar={capturar}
-            mensajeCaptura={mensajeCaptura}
-            vistaCamara={vistaActiva}
-            alElegirCamara={elegirCamara}
-            animaciones={animaciones}
-            alAlternarAnimaciones={setAnimaciones}
-          />
-        </div>
-      </aside>
+  if (portales === null) {
+    return (
+      <>
+        <div className={claseColumnaVisor}>{contenidoVisor}</div>
+        <aside className={`${claseColumnaControles} min-w-0`} aria-label="Panel de controles">
+          {panelControles}
+        </aside>
+      </>
+    )
+  }
+
+  return (
+    <>
+      {createPortal(contenidoVisor, portales.visor)}
+      {createPortal(panelControles, portales.controles)}
     </>
   )
 }

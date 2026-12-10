@@ -348,7 +348,6 @@
 
   .armador-grilla {
     display: grid;
-    reading-flow: grid-rows;
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'visor'
@@ -357,6 +356,10 @@
     row-gap: var(--spacing-gutter-lg);
     column-gap: 0;
     align-items: start;
+  }
+
+  .armador-slot {
+    display: contents;
   }
 
   .armador-espacios {

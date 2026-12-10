@@ -69,9 +69,11 @@ describe('disposición del armador', () => {
     expect(css).toContain('.armador-controles-panel {\n    display: none;')
     expect(css).toContain('.armador-controles-panel[data-abierto=\'true\'] {\n    display: block;')
     expect(css).toContain('.armador-controles-panel {\n      display: block;')
-    expect(css).toContain('reading-flow: grid-rows;')
+    expect(css).not.toContain('reading-flow: grid-rows;')
     expect(visor).toContain('const [panelAbierto, setPanelAbierto] = useState(false)')
     expect(visor).toContain('aria-expanded={panelAbierto}')
+    expect(visor).toContain("window.matchMedia(`(min-width: ${CORTE_TRES_COLUMNAS_REM}rem)`)")
+    expect(visor).toContain("consulta.addEventListener('change', alCambiarAncho)")
   })
 
   test('expone las áreas de cada columna sin ocultar el visor', () => {
@@ -101,9 +103,21 @@ describe('disposición del armador', () => {
     expect(fuente).not.toContain('Ocultar vista 3D')
     expect(fuente).not.toContain('Elegir pieza')
     expect(fuente).not.toContain('text-headline-md')
-    expect(fuente.indexOf('<Visor piezas=')).toBeLessThan(
+    expect(fuente).toContain('id="armador-slot-visor-movil"')
+    expect(fuente.indexOf('id="armador-slot-visor-movil"')).toBeLessThan(
       fuente.indexOf('<section className={claseColumnaEspacios}'),
     )
+    expect(fuente.indexOf('<section className={claseColumnaEspacios}')).toBeLessThan(
+      fuente.indexOf('id="armador-slot-controles-movil"'),
+    )
+    expect(fuente.indexOf('<section className={claseColumnaEspacios}')).toBeLessThan(
+      fuente.indexOf('id="armador-slot-visor-escritorio"'),
+    )
+    expect(fuente.indexOf('id="armador-slot-visor-escritorio"')).toBeLessThan(
+      fuente.indexOf('id="armador-slot-controles-escritorio"'),
+    )
+    expect(fuente).toContain('id="armador-slot-visor-escritorio"')
+    expect(fuente).toContain('id="armador-slot-controles-escritorio"')
     expect(fuente).not.toMatch(/tabIndex=\{[1-9]/)
   })
 })

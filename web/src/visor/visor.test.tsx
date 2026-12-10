@@ -9,6 +9,7 @@ import {
   Visor,
   elegirVista,
   aplicarVistaCamaraSiRepetida,
+  destinosVisor,
 } from './visor'
 import { piezasEnVisor } from './configuracion'
 
@@ -28,6 +29,17 @@ test('en el servidor el visor no renderiza la escena: solo prepara la carga', ()
   expect(html).toContain('role="status"')
   expect(html).not.toContain('<canvas')
   expect(html).not.toContain('Cargando visor 3D')
+})
+
+test('los portales cambian entre anclajes móviles y de escritorio', () => {
+  expect(destinosVisor(false)).toEqual({
+    visor: 'armador-slot-visor-movil',
+    controles: 'armador-slot-controles-movil',
+  })
+  expect(destinosVisor(true)).toEqual({
+    visor: 'armador-slot-visor-escritorio',
+    controles: 'armador-slot-controles-escritorio',
+  })
 })
 
 test('volver a elegir la cámara activa la restablece aunque el estado no cambie', () => {

@@ -346,7 +346,9 @@ function Armador() {
       </header>
 
       <div className={claseRejillaArmador}>
-        <Visor piezas={piezasVisor} informe={informeApi} />
+        <div id="armador-slot-visor-movil" className="armador-slot">
+          <Visor piezas={piezasVisor} informe={informeApi} />
+        </div>
 
         <section className={claseColumnaEspacios} aria-labelledby="espacios">
           <h2
@@ -452,6 +454,10 @@ function Armador() {
             ) : null}
           </div>
         </section>
+
+        <div id="armador-slot-controles-movil" className="armador-slot" />
+        <div id="armador-slot-visor-escritorio" className="armador-slot" />
+        <div id="armador-slot-controles-escritorio" className="armador-slot" />
 
       </div>
 
