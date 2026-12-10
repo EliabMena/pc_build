@@ -7,30 +7,20 @@ import {
   verificarCompatibilidad,
 } from '../api/server'
 import { useMutation } from '@tanstack/react-query'
-import { EstadoVacio } from '../components/data-state'
 import { CampoEnlace } from '../components/campo-enlace'
-import { Icono } from '../components/icon'
-import { PageHeader } from '../components/page-header'
-import { ResumenConfiguracion } from '../components/config-summary'
+import { FilaEspacio } from '../components/fila-espacio'
 import { InformeCompatibilidad } from '../components/compatibility-report'
+import { ResumenArmador } from '../components/resumen-armador'
 import { SelectorPieza } from '../components/selector-pieza'
 import type { components } from '../api/schema'
-import {
-  claseBotonPrimario,
-  claseBotonSecundario,
-  claseTarjeta,
-} from '../components/ui'
+import { claseBotonPrimario, claseBotonSecundario } from '../components/ui'
 import { CATEGORIAS, type Categoria } from '../lib/categories'
 import {
-  claseResaltado,
-  etiquetaSeveridad,
-  iconoSeveridad,
   lineasConfiguracion,
   severidadPorPieza,
   type CompatibilityReport,
   type Severity,
 } from '../lib/compatibilidad'
-import { formatearPrecio } from '../lib/format'
 import {
   aplicarErrorSiRevisionActual,
   aplicarSiRevisionActual,
@@ -49,10 +39,10 @@ import {
   type PiezaElegida,
 } from '../lib/mi-configuracion'
 import {
-  claseArmadorConResumen,
-  claseDisposicionArmador,
+  claseArmadorAncho,
+  claseColumnaEspacios,
+  claseRejillaArmador,
   claseResumenArmador,
-  claseVisorArmador,
 } from '../lib/armador-layout'
 import { copiarEnlaceSiVigente } from '../lib/share'
 import { Visor } from '../visor/visor'
@@ -74,11 +64,22 @@ interface SeleccionModal {
   piezaActualId?: number
 }
 
-const TEXTO_RESALTADO: Record<Severity, string> = {
-  error: 'text-error',
-  advertencia: 'text-warning',
-  no_verificable: 'text-unverified',
-  informacion: 'text-on-surface-variant',
+interface FilaArmador {
+  clave: string
+  categoria: string
+  pieza?: PiezaElegida
+}
+
+/** Etiquetas cortas para las filas de 340px; el nombre completo sigue en el modal. */
+const ETIQUETA_ESPACIO: Record<Categoria, string> = {
+  cpu: 'Procesador',
+  motherboard: 'Placa',
+  memory: 'RAM',
+  gpu: 'GPU',
+  storage: 'Unidad',
+  psu: 'Fuente',
+  case: 'Gabinete',
+  cooler: 'Cooler',
 }
 
 function Armador() {
@@ -95,7 +96,6 @@ function Armador() {
   const [cargandoCompat, setCargandoCompat] = useState(false)
   const [errorCompat, setErrorCompat] = useState(false)
   const [revalidaciones, setRevalidaciones] = useState(0)
-  const [visorAbierto, setVisorAbierto] = useState(true)
   const [seleccion, setSeleccion] = useState<SeleccionModal | null>(null)
   const [focoPendiente, setFocoPendiente] = useState<number | null>(null)
   const [medidasPiezas, setMedidasPiezas] = useState<Map<number, MedidasPieza>>(new Map())
@@ -310,7 +310,8 @@ function Armador() {
   if (!listo) return <p role="status" className="text-body-md text-on-surface-variant">Cargando configuración…</p>
 
   const porCategoria = new Map(piezas.filter((pieza) => pieza.category !== 'storage').map((pieza) => [pieza.category, pieza]))
-  const severidadPiezas = informeApi === null ? new Map<number, Severity>() : severidadPorPieza(informeApi.results)
+  const severidadPiezas: Map<number, Severity> =
+    informeApi === null ? new Map() : severidadPorPieza(informeApi.results)
   const piezasVisor = piezasConModulos(
     piezas.map((pieza) => ({
       ...pieza,
@@ -320,336 +321,116 @@ function Armador() {
     modulosDeVistaPrevia(componentesPreview),
   )
 
-  const primeraVacia =
-    CATEGORIAS.find(
-      (categoria) => categoria.id !== 'storage' && !porCategoria.has(categoria.id),
-    )?.id ?? 'cpu'
+  const filas: FilaArmador[] = CATEGORIAS.filter(
+    (categoria) => categoria.id !== 'storage',
+  ).map((categoria) => ({
+    clave: categoria.id,
+    categoria: ETIQUETA_ESPACIO[categoria.id],
+    pieza: porCategoria.get(categoria.id),
+  }))
+  for (const pieza of piezas.filter((pieza) => pieza.category === 'storage')) {
+    filas.push({ clave: `storage-${pieza.id}`, categoria: ETIQUETA_ESPACIO.storage, pieza })
+  }
+  filas.push({ clave: 'storage-suma', categoria: 'Almacenamiento' })
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Armador"
-        titulo="Arma tu configuración"
-        descripcion="Elige cada pieza sin salir del armador. Tu avance queda guardado en este navegador; al guardar, obtendrás un enlace público de solo lectura."
-        acciones={
-          <button
-            type="button"
-            className={claseBotonPrimario}
-            aria-haspopup="dialog"
-            onClick={() => abrirSelector(primeraVacia)}
+    <div className={claseArmadorAncho}>
+      <header className="mb-gutter-md sm:mb-gutter-lg">
+        <h1 className="text-headline-lg-mobile text-on-surface md:text-headline-lg">
+          Arma tu configuración
+        </h1>
+        <p className="mt-gutter-xs max-w-2xl text-body-sm text-on-surface-variant">
+          Elige cada pieza sin salir del armador. Al guardar obtendrás un enlace público de solo
+          lectura.
+        </p>
+      </header>
+
+      <div className={claseRejillaArmador}>
+        <section className={claseColumnaEspacios} aria-labelledby="espacios">
+          <h2
+            id="espacios"
+            className="mb-gutter-sm border-b-2 border-outline pb-gutter-xs text-label-xs tracking-widest text-on-surface-variant uppercase"
           >
-            <Icono nombre="search" className="size-5" />
-            Elegir pieza
-          </button>
-        }
-      />
-
-      <div className={claseArmadorConResumen}>
-        <div className="min-w-0">
-          <div className={claseDisposicionArmador}>
-            <div className="min-w-0">
-              <section aria-labelledby="espacios" className="mb-section">
-                <h2 id="espacios" className="mb-gutter-md text-headline-md text-on-surface">
-                  Espacios de la configuración
-                </h2>
-                <ul className="grid gap-gutter-md sm:grid-cols-2">
-                  {CATEGORIAS.filter((categoria) => categoria.id !== 'storage').map(
-                    (categoria) => {
-                      const pieza = porCategoria.get(categoria.id)
-                      const severidad =
-                        pieza === undefined ? undefined : severidadPiezas.get(pieza.id)
-                      return (
-                        <li
-                          key={categoria.id}
-                          className={`${claseTarjeta} flex flex-col gap-gutter-sm ${
-                            severidad === undefined ? '' : claseResaltado(severidad)
-                          }`}
-                        >
-                          <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
-                            {categoria.nombre}
-                          </p>
-                          {pieza ? (
-                            <>
-                              <h3 className="text-title-md text-on-surface">{pieza.name}</h3>
-                              <p className="text-body-sm text-on-surface-variant">
-                                {pieza.brand} · {formatearPrecio(pieza.reference_price)}
-                              </p>
-                              {severidad !== undefined ? (
-                                <p
-                                  className={`flex items-center gap-gutter-xs text-label-sm ${
-                                    TEXTO_RESALTADO[severidad]
-                                  }`}
-                                >
-                                  <Icono
-                                    nombre={iconoSeveridad(severidad)}
-                                    className="size-4"
-                                  />
-                                  {etiquetaSeveridad(severidad)}
-                                </p>
-                              ) : null}
-                              {pieza.category === 'memory' ? (
-                                <label className="text-body-sm text-on-surface">
-                                  Kits de memoria
-                                  <input
-                                    aria-label="Cantidad de kits de memoria"
-                                    type="number"
-                                    min="1"
-                                    max="32767"
-                                    value={pieza.quantity}
-                                    onChange={(evento) =>
-                                      actualizar((almacen) =>
-                                        actualizarCantidad(
-                                          almacen,
-                                          pieza.id,
-                                          Number(evento.target.value),
-                                        ),
-                                      )
-                                    }
-                                    className="mt-gutter-xs min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm"
-                                  />
-                                </label>
-                              ) : null}
-                              <div className="mt-auto flex flex-wrap gap-gutter-xs">
-                                <button
-                                  type="button"
-                                  className={claseBotonSecundario}
-                                  aria-haspopup="dialog"
-                                  data-foco-pieza={pieza.id}
-                                  onClick={() => abrirSelector(categoria.id, pieza.id)}
-                                >
-                                  Cambiar
-                                </button>
-                                <button
-                                  type="button"
-                                  className={claseBotonSecundario}
-                                  onClick={() =>
-                                    actualizar((almacen) => quitarPieza(almacen, pieza.id))
-                                  }
-                                >
-                                  Quitar
-                                </button>
-                              </div>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`${claseBotonSecundario} mt-auto self-start`}
-                              aria-haspopup="dialog"
-                              onClick={() => abrirSelector(categoria.id)}
-                            >
-                              Elegir
-                              <Icono nombre="chevronRight" className="size-4" />
-                            </button>
-                          )}
-                        </li>
-                      )
-                    },
-                  )}
-                </ul>
-              </section>
-
-              <section aria-labelledby="almacenamiento" className="mb-section">
-                <div className="mb-gutter-md flex flex-wrap items-end justify-between gap-gutter-sm">
-                  <div>
-                    <h2 id="almacenamiento" className="text-headline-md text-on-surface">
-                      Almacenamiento
-                    </h2>
-                    <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-                      Puedes agregar varias unidades y cambiar cada una por separado.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className={claseBotonSecundario}
-                    aria-haspopup="dialog"
-                    onClick={() => abrirSelector('storage')}
-                  >
-                    <Icono nombre="box" className="size-4" />
-                    Agregar unidad
-                  </button>
-                </div>
-                {piezas.filter((pieza) => pieza.category === 'storage').length === 0 ? (
-                  <EstadoVacio
-                    titulo="Sin unidades elegidas"
-                    detalle="Agrega una o varias unidades sin salir del armador."
-                  />
-                ) : (
-                  <ul className="grid gap-gutter-sm">
-                    {piezas
-                      .filter((pieza) => pieza.category === 'storage')
-                      .map((pieza) => {
-                        const severidad = severidadPiezas.get(pieza.id)
-                        return (
-                          <li
-                            key={pieza.id}
-                            className={`${claseTarjeta} flex flex-col gap-gutter-sm sm:flex-row sm:items-center sm:justify-between ${
-                              severidad === undefined ? '' : claseResaltado(severidad)
-                            }`}
-                          >
-                            <div>
-                              <p className="text-title-md text-on-surface">{pieza.name}</p>
-                              <p className="text-body-sm text-on-surface-variant">
-                                {pieza.brand} · {formatearPrecio(pieza.reference_price)}
-                              </p>
-                              {severidad !== undefined ? (
-                                <p
-                                  className={`flex items-center gap-gutter-xs text-label-sm ${
-                                    TEXTO_RESALTADO[severidad]
-                                  }`}
-                                >
-                                  <Icono
-                                    nombre={iconoSeveridad(severidad)}
-                                    className="size-4"
-                                  />
-                                  {etiquetaSeveridad(severidad)}
-                                </p>
-                              ) : null}
-                              <label className="mt-gutter-sm block text-body-sm text-on-surface">
-                                Unidades
-                                <input
-                                  aria-label={`Cantidad de ${pieza.name}`}
-                                  type="number"
-                                  min="1"
-                                  max="32767"
-                                  value={pieza.quantity}
-                                  onChange={(evento) =>
-                                    actualizar((almacen) =>
-                                      actualizarCantidad(
-                                        almacen,
-                                        pieza.id,
-                                        Number(evento.target.value),
-                                      ),
-                                    )
-                                  }
-                                  className="mt-gutter-xs min-h-11 w-28 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm"
-                                />
-                              </label>
-                            </div>
-                            <div className="flex flex-wrap gap-gutter-xs">
-                              <button
-                                type="button"
-                                className={claseBotonSecundario}
-                                aria-haspopup="dialog"
-                                data-foco-pieza={pieza.id}
-                                onClick={() => abrirSelector('storage', pieza.id)}
-                              >
-                                Cambiar
-                              </button>
-                              <button
-                                type="button"
-                                className={claseBotonSecundario}
-                                onClick={() =>
-                                  actualizar((almacen) => quitarPieza(almacen, pieza.id))
-                                }
-                              >
-                                Quitar
-                              </button>
-                            </div>
-                          </li>
+            Espacios <span className="font-mono tabular-nums">· {filas.length}</span>
+          </h2>
+          <ul aria-label="Espacios de la configuración">
+            {filas.map((fila, indice) => (
+              <FilaEspacio
+                key={fila.clave}
+                indice={indice + 1}
+                categoria={fila.categoria}
+                pieza={fila.pieza}
+                severidad={
+                  fila.pieza === undefined ? undefined : severidadPiezas.get(fila.pieza.id)
+                }
+                alAbrir={() => {
+                  const categoria =
+                    fila.pieza?.category ??
+                    (fila.clave === 'storage-suma' ? 'storage' : (fila.clave as Categoria))
+                  if (categoria === 'storage' && fila.pieza === undefined) {
+                    abrirSelector('storage')
+                    return
+                  }
+                  abrirSelector(categoria, fila.pieza?.id)
+                }}
+                alQuitar={
+                  fila.pieza === undefined
+                    ? undefined
+                    : () => actualizar((almacen) => quitarPieza(almacen, fila.pieza!.id))
+                }
+                alCambiarCantidad={
+                  fila.pieza === undefined
+                    ? undefined
+                    : (cantidad) =>
+                        actualizar((almacen) =>
+                          actualizarCantidad(almacen, fila.pieza!.id, cantidad),
                         )
-                      })}
-                  </ul>
-                )}
-              </section>
-            </div>
+                }
+              />
+            ))}
+          </ul>
 
-            <div className={claseVisorArmador}>
-              <section aria-labelledby="visor">
-                <div className="mb-gutter-md flex flex-wrap items-end justify-between gap-gutter-sm">
-                  <div>
-                    <h2 id="visor" className="text-headline-md text-on-surface">
-                      Vista 3D
-                    </h2>
-                    <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-                      La escena se carga en tu navegador y muestra las piezas de tu configuración
-                      actual. Se actualiza al agregar, cambiar o quitar piezas.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className={claseBotonSecundario}
-                    aria-expanded={visorAbierto}
-                    aria-controls="visor-3d"
-                    onClick={() => setVisorAbierto((abierto) => !abierto)}
-                  >
-                    <Icono nombre="box" className="size-4" />
-                    {visorAbierto ? 'Ocultar vista 3D' : 'Abrir vista 3D'}
-                  </button>
-                </div>
-                <div id="visor-3d">
-                  {visorAbierto ? (
-                    piezas.length === 0 ? (
-                      <EstadoVacio
-                        titulo="Aún no hay piezas para montar"
-                        detalle="Elige piezas con el botón Elegir y el montaje 3D se actualizará aquí automáticamente."
-                      />
-                    ) : (
-                      <Visor piezas={piezasVisor} informe={informeApi} />
-                    )
-                  ) : (
-                    <EstadoVacio
-                      titulo="Vista 3D cerrada"
-                      detalle="Ábrela para cargar el visor. Mientras tanto, el resto de la aplicación funciona igual."
-                    />
-                  )}
-                </div>
-              </section>
-            </div>
+          <div className={claseResumenArmador}>
+            <ResumenArmador
+              resumen={resumenApi}
+              piezasCount={piezas.length}
+              estado={cargandoPreview ? 'cargando' : errorPreview ? 'error' : undefined}
+              informe={informeApi}
+              estadoCompat={cargandoCompat ? 'cargando' : errorCompat ? 'error' : undefined}
+            />
           </div>
 
-          <section aria-labelledby="compatibilidad" className="mt-section">
-            <h2 id="compatibilidad" className="mb-gutter-md text-headline-md text-on-surface">
-              Compatibilidad
-            </h2>
-            <InformeCompatibilidad
-              informe={informeApi}
-              piezasCount={piezas.length}
-              estado={cargandoCompat ? 'cargando' : errorCompat ? 'error' : undefined}
-            />
-          </section>
-        </div>
-
-        <aside aria-labelledby="resumen" className={claseResumenArmador}>
-          <h2 id="resumen" className="mb-gutter-sm text-title-md text-on-surface">
-            Resumen de la configuración
-          </h2>
-          <ResumenConfiguracion
-            resumen={resumenApi}
-            piezasCount={piezas.length}
-            estado={cargandoPreview ? 'cargando' : errorPreview ? 'error' : undefined}
-            columnas={1}
-          />
-          <div className="mt-gutter-sm flex flex-wrap items-center gap-gutter-sm">
+          <div className="mt-gutter-md flex flex-col gap-gutter-sm">
             <button
               type="button"
               disabled={piezas.length === 0 || guardar.isPending}
               onClick={guardarBorrador}
-              className={claseBotonPrimario}
+              className={`${claseBotonPrimario} w-full`}
             >
               {guardar.isPending ? 'Guardando…' : 'Guardar y crear enlace'}
             </button>
             {enlace ? (
-              <a href={enlace} className={claseBotonSecundario}>
-                Abrir configuración compartida
-              </a>
-            ) : null}
-            {enlace ? (
-              <button
-                type="button"
-                className={claseBotonSecundario}
-                onClick={() => {
-                  const revision = revisiones.current.guardado
-                  void copiarEnlaceSiVigente(
-                    enlace,
-                    (texto) => navigator.clipboard.writeText(texto),
-                    revision,
-                    () => revisiones.current.guardado,
-                    (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error'),
-                  )
-                }}
-              >
-                Copiar enlace
-              </button>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <a href={enlace} className={claseBotonSecundario}>
+                  Abrir configuración compartida
+                </a>
+                <button
+                  type="button"
+                  className={claseBotonSecundario}
+                  onClick={() => {
+                    const revision = revisiones.current.guardado
+                    void copiarEnlaceSiVigente(
+                      enlace,
+                      (texto) => navigator.clipboard.writeText(texto),
+                      revision,
+                      () => revisiones.current.guardado,
+                      (copiado) => setEstadoCopia(copiado ? 'copiado' : 'error'),
+                    )
+                  }}
+                >
+                  Copiar enlace
+                </button>
+              </div>
             ) : null}
             {estadoCopia === 'copiado' ? (
               <p role="status" className="text-body-sm text-success">
@@ -668,8 +449,24 @@ function Armador() {
               </p>
             ) : null}
           </div>
-        </aside>
+        </section>
+
+        <Visor piezas={piezasVisor} informe={informeApi} />
       </div>
+
+      <section aria-labelledby="compatibilidad" className="mt-section">
+        <h2
+          id="compatibilidad"
+          className="mb-gutter-sm border-b-2 border-outline pb-gutter-xs text-label-xs tracking-widest text-on-surface-variant uppercase"
+        >
+          Mensajes de compatibilidad
+        </h2>
+        <InformeCompatibilidad
+          informe={informeApi}
+          piezasCount={piezas.length}
+          estado={cargandoCompat ? 'cargando' : errorCompat ? 'error' : undefined}
+        />
+      </section>
 
       {seleccion !== null ? (
         <SelectorPieza

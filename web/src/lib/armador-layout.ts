@@ -1,30 +1,28 @@
 /**
- * Disposición del armador (spec 4.2).
+ * Disposición del armador (ui/l3).
  *
- * El resumen de la configuración no se fija al borde inferior de la ventana:
- * en pantallas estrechas queda al final del flujo y en pantallas anchas ocupa
- * su propia columna, así nunca cubre el visor ni sus controles.
+ * Tres columnas en escritorio: espacios (340px) con el resumen debajo, visor
+ * flexible al centro y panel de controles (220px). El visor nunca se oculta y
+ * el resumen no se fija al borde inferior de la ventana.
  */
 
-/** Contenido principal y resumen en columnas solo cuando hay ancho de sobra. */
-export const claseArmadorConResumen =
-  'grid items-start gap-gutter-lg xl:grid-cols-[minmax(0,1fr)_20rem]'
+/** Ancho extendido del armador, sin superar el contenedor del sistema. */
+export const claseArmadorAncho = 'armador-ancho'
 
-/**
- * Lista de componentes y visor 3D lado a lado desde escritorio.
- *
- * En móvil se apilan en el orden del documento, sin pestañas ni vistas
- * alternativas: el visor queda siempre presente.
- */
-export const claseDisposicionArmador =
-  'grid items-start gap-gutter-lg lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'
+/** Rejilla de tres columnas; en móvil ordena visor, espacios y controles. */
+export const claseRejillaArmador = 'armador-grilla'
 
-/** El visor acompaña el desplazamiento de la lista en pantallas anchas. */
-export const claseVisorArmador = 'min-w-0 lg:sticky lg:top-20'
+/** Columna de espacios y total. */
+export const claseColumnaEspacios = 'armador-espacios'
 
-/** El resumen se fija dentro de su columna, no sobre el contenido. */
-export const claseResumenArmador =
-  'rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md xl:sticky xl:top-20'
+/** Columna flexible del visor 3D, siempre presente. */
+export const claseColumnaVisor = 'armador-visor'
+
+/** Columna del panel de controles, plegable en móvil. */
+export const claseColumnaControles = 'armador-controles'
+
+/** Resumen bajo la tabla: regla de 2px, nunca fijo ni superpuesto. */
+export const claseResumenArmador = 'mt-gutter-lg border-t-2 border-outline pt-gutter-sm'
 
 /** Clases que volverían a superponer el resumen al visor y sus controles. */
 const CLASES_SUPERPUESTAS = [

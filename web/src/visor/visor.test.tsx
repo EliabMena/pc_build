@@ -29,6 +29,20 @@ test('en el servidor el visor no renderiza la escena: solo prepara la carga', ()
   expect(html).not.toContain('Cargando visor 3D')
 })
 
+test('el panel de controles acompaña al visor sin ocultarlo', () => {
+  const html = renderToStaticMarkup(
+    createElement(Visor, {
+      piezas: [{ category: 'case', quantity: 1, model_key: 'case_midtower' }],
+    }),
+  )
+
+  expect(html).toContain('armador-visor')
+  expect(html).toContain('armador-controles')
+  expect(html).toContain('Controles de vista')
+  expect(html).toContain('Cámara')
+  expect(html).not.toContain('Ocultar')
+})
+
 test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa', () => {
   const html = renderToStaticMarkup(
     createElement(ContenidoVisor, {
@@ -64,6 +78,24 @@ test('si el renderizador 3D falla, muestra el mismo aviso sin listar piezas', ()
   expect(html).toContain('Visor 3D no disponible')
   expect(html).not.toContain('Cargando visor 3D')
   expect(html).not.toContain('<canvas')
+})
+
+test('sin piezas el visor conserva su área y explica el vacío', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoVisor, {
+      piezas: [],
+      soporte: true,
+      falloWebgl: false,
+      falloPieza: false,
+      alFallarWebgl: () => {},
+      alFallarPieza: () => {},
+      alRecuperarPieza: () => {},
+    }),
+  )
+
+  expect(html).toContain('Aún no hay piezas para montar')
+  expect(html).toContain('Elige una pieza en los espacios')
+  expect(html).not.toContain('visible')
 })
 
 test('un fallo de carga de pieza avisa sin desmontar el visor', () => {

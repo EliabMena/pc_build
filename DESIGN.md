@@ -204,6 +204,12 @@ typography:
     fontWeight: 600
     lineHeight: 18px
     letterSpacing: 0.8px
+  label-xs:
+    fontFamily: "IBM Plex Sans"
+    fontSize: 11px
+    fontWeight: 600
+    lineHeight: 16px
+    letterSpacing: 0.8px
   mono-md:
     fontFamily: "IBM Plex Mono"
     fontSize: 14px
@@ -231,7 +237,12 @@ spacing:
   gutter-xl: 32px
   section: 64px
   page-margin: 32px
+  rail-espacios: 340px
+  rail-controles: 220px
+  fila-espacio: 56px
 ```
+
+El **armador** usa un ancho extendido de `1440px` (`container-armador`) para que el visor central conserve al menos el 60 % del ancho entre los raíles fijos.
 
 ## Elevation & Depth
 
@@ -289,7 +300,7 @@ Los tokens de arriba son la única fuente. Cómo se aplican en `web/`:
 
 ## Iconografía
 
-Material Symbols Outlined, peso 300, tamaño 18px. Siempre con `aria-hidden="true"` y acompañado de texto. Íconos fijos:
+Material Symbols Outlined, peso 300, tamaño 18px. Siempre con `aria-hidden="true"` y acompañado de texto. En las filas densas del armador el estado puede ir solo con ícono, siempre con `title` y `aria-label`; la etiqueta visible acompaña en el panel de mensajes y en el resumen. Íconos fijos:
 
 | Significado | Ícono |
 | :--- | :--- |

@@ -257,6 +257,11 @@
   --spacing-gutter-xl: 32px;
   --spacing-section: 64px;
   --spacing-page-margin: 32px;
+  --spacing-rail-espacios: 340px;
+  --spacing-rail-controles: 220px;
+  --spacing-fila-espacio: 56px;
+
+  --container-armador: 1440px;
 
   --radius-xs: 0px;
   --radius-sm: 0px;
@@ -302,6 +307,10 @@
   --text-label-sm--line-height: 18px;
   --text-label-sm--letter-spacing: 0.8px;
   --text-label-sm--font-weight: 600;
+  --text-label-xs: 11px;
+  --text-label-xs--line-height: 16px;
+  --text-label-xs--letter-spacing: 0.8px;
+  --text-label-xs--font-weight: 600;
   --text-mono-md: 14px;
   --text-mono-md--line-height: 20px;
   --text-mono-md--font-weight: 600;
@@ -320,6 +329,73 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/*
+ * Armador (ui/l3): ancho extendido y rejilla de tres columnas. El visor
+ * flexible conserva al menos el 60 % del contenido entre los raíles fijos.
+ */
+@layer components {
+  .armador-ancho {
+    position: relative;
+    left: 50%;
+    width: min(100vw, var(--container-armador));
+    transform: translateX(-50%);
+    padding-inline: var(--spacing-gutter-md);
+  }
+
+  .armador-grilla {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'visor'
+      'espacios'
+      'controles';
+    row-gap: var(--spacing-gutter-lg);
+    column-gap: 0;
+    align-items: start;
+  }
+
+  .armador-espacios {
+    grid-area: espacios;
+    min-width: 0;
+  }
+
+  .armador-visor {
+    grid-area: visor;
+    min-width: 0;
+  }
+
+  .armador-controles {
+    grid-area: controles;
+    min-width: 0;
+  }
+
+  @media (min-width: 64rem) {
+    .armador-grilla {
+      grid-template-columns: var(--spacing-rail-espacios) minmax(0, 1fr);
+      grid-template-areas:
+        'espacios visor'
+        'espacios controles';
+    }
+
+    .armador-espacios {
+      padding-right: var(--spacing-gutter-md);
+    }
+
+    .armador-controles {
+      padding-left: var(--spacing-gutter-md);
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .armador-grilla {
+      grid-template-columns:
+        var(--spacing-rail-espacios) minmax(0, 1fr)
+        var(--spacing-rail-controles);
+      grid-template-areas: 'espacios visor controles';
+    }
   }
 }
 

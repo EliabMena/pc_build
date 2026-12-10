@@ -38,6 +38,17 @@ test('el panel muestra todos los controles de la spec en español', () => {
   expect(html).toContain('aria-label="Modo de vista"')
 })
 
+test('el panel se divide en Cámara, Modo, Capas y Acciones con regla de 2px', () => {
+  const html = panel()
+
+  for (const seccion of ['Cámara', 'Modo', 'Capas', 'Acciones']) {
+    expect(html).toContain(seccion)
+  }
+  expect(html).toContain('border-t-2')
+  expect(html).not.toContain('rounded-full')
+  expect(html).not.toContain('aria-label="Controles de vista" class="rounded')
+})
+
 test('los interruptores reflejan su estado y usan área táctil de 44 px', () => {
   const html = panel({
     estado: elegirVistaMontaje(
