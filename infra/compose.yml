@@ -26,6 +26,9 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-pc_builder}:${POSTGRES_PASSWORD:-pc_builder_dev}@db:5432/${POSTGRES_DB:-pc_builder}
       API_PORT: 8080
       RUST_LOG: ${RUST_LOG:-info}
+      FPS_MODEL_PATH: /usr/share/pc-builder/modelo_fps.json
+    volumes:
+      - ../datos/modelo_fps.json:/usr/share/pc-builder/modelo_fps.json:ro
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
