@@ -35,16 +35,16 @@ import {
 import { montarPiezas, type ResultadoMontaje } from './montaje'
 
 /** Duración de la entrada de una pieza, en segundos. */
-export const DURACION_ENTRADA = 0.45
+export const DURACION_ENTRADA = 0.9
 
 /** Duración de la salida de una pieza, en segundos. */
-export const DURACION_SALIDA = 0.35
+export const DURACION_SALIDA = 0.7
 
 /** Duración del ajuste cuando otra pieza cambia la posición de una ya montada. */
-export const DURACION_AJUSTE = 0.22
+export const DURACION_AJUSTE = 0.45
 
 /** Duración de la transición a la vista de despiece, en segundos. */
-export const DURACION_DESPIECE = 0.3
+export const DURACION_DESPIECE = 0.6
 
 /** Ángulo de apertura de la palanca y la placa del socket, en radianes. */
 const GIRO_PALANCA = 1.6
