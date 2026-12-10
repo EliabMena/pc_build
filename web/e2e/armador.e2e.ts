@@ -36,7 +36,7 @@ async function elegirEnDialogo(
   accion: 'Elegir' | 'Cambiar' = 'Elegir',
 ) {
   await dialogo.getByLabel(/^Buscar /).fill(consulta)
-  const fila = dialogo.locator('li').filter({ hasText: nombrePieza })
+  const fila = dialogo.locator('li[data-pieza-id]').filter({ hasText: nombrePieza })
   await expect(fila).toBeVisible()
   await fila.getByRole('button', { name: accion, exact: true }).click()
   await expect(dialogo).toBeHidden()
@@ -61,7 +61,7 @@ async function comprobarModalMovil(page: Page, dialogo: Locator) {
   await expect(
     dialogo.getByRole('button', { name: 'Cerrar el selector' }),
   ).toBeInViewport()
-  await expect(dialogo.locator('li')).toHaveCount(8)
+  await expect(dialogo.locator('li[data-pieza-id]')).toHaveCount(8)
 
   const desplazamiento = await dialogo.evaluate((panel) => {
     const contenedor = Array.from(panel.querySelectorAll<HTMLElement>('div')).find(
@@ -82,6 +82,45 @@ async function comprobarModalMovil(page: Page, dialogo: Locator) {
   })
   expect(desplazamiento).not.toBeNull()
   expect(desplazamiento!.scrollTop).toBeGreaterThan(0)
+}
+
+async function comprobarTarjetaEspecificaciones(
+  page: Page,
+  dialogo: Locator,
+  nombrePieza: string,
+  chips: readonly string[],
+) {
+  const fila = dialogo.locator('li[data-pieza-id]').filter({ hasText: nombrePieza }).first()
+  await expect(fila).toBeVisible()
+
+  const lista = fila.getByRole('list', { name: 'Especificaciones clave' })
+  await expect(lista).toBeVisible()
+  await expect(lista.getByRole('listitem')).toHaveCount(chips.length)
+  for (const chip of chips) {
+    await expect(fila.getByText(chip, { exact: true })).toBeVisible()
+  }
+
+  const nombre = fila.getByText(nombrePieza, { exact: true })
+  const precio = fila.getByText('Precio N/D', { exact: true })
+  await expect(precio).toBeVisible()
+  await expect(fila).not.toContainText('$0')
+
+  const cajaNombre = await nombre.boundingBox()
+  const cajaPrecio = await precio.boundingBox()
+  const cajaChips = await lista.boundingBox()
+  expect(cajaNombre).not.toBeNull()
+  expect(cajaPrecio).not.toBeNull()
+  expect(cajaChips).not.toBeNull()
+  expect(cajaPrecio!.x).toBeGreaterThan(cajaNombre!.x + 40)
+  expect(cajaChips!.y).toBeGreaterThan(cajaNombre!.y + cajaNombre!.height - 1)
+
+  const boton = fila.getByRole('button', { name: 'Elegir', exact: true })
+  const cajaBoton = await boton.boundingBox()
+  expect(cajaBoton).not.toBeNull()
+  expect(cajaBoton!.height).toBeGreaterThanOrEqual(44)
+  expect(cajaBoton!.width).toBeGreaterThanOrEqual(44)
+
+  await expect(page.getByRole('dialog')).toBeVisible()
 }
 
 async function leerConfiguracion(page: Page) {
@@ -130,6 +169,11 @@ test('escritorio: lista y visor lado a lado, modal de elegir/cambiar/quitar y 3D
   const dialogoCpu = await abrirSelectorCategoria(page, 'Procesador')
   await expect(dialogoCpu).toHaveAttribute('aria-modal', 'true')
   await expect(dialogoCpu.getByLabel(/^Buscar /)).toBeFocused()
+  await comprobarTarjetaEspecificaciones(page, dialogoCpu, 'AMD 1000', [
+    'Socket AM4',
+    'TDP 65 W',
+    'Gráficos Radeon',
+  ])
   await page.screenshot({ path: testInfo.outputPath('armador-modal.png') })
   await elegirEnDialogo(dialogoCpu, 'AMD 2650', 'AMD 2650')
 
@@ -157,7 +201,14 @@ test('escritorio: lista y visor lado a lado, modal de elegir/cambiar/quitar y 3D
   await expect(cambiarCpu).toBeFocused()
 
   await cambiarCpu.click()
-  await elegirEnDialogo(page.getByRole('dialog'), 'AMD 3850', 'AMD 3850', 'Cambiar')
+  const dialogoCambioPrecio = page.getByRole('dialog')
+  await expect(dialogoCambioPrecio).toBeVisible()
+  await dialogoCambioPrecio.getByLabel(/^Buscar /).fill('AMD 3850')
+  const fila3850 = dialogoCambioPrecio.locator('li[data-pieza-id]').filter({ hasText: 'AMD 3850' })
+  await expect(fila3850.getByText('$149.90', { exact: true })).toBeVisible()
+  await expect(fila3850.getByText('Socket AM5', { exact: true })).toBeVisible()
+  await expect(fila3850.getByText('TDP 105 W', { exact: true })).toBeVisible()
+  await elegirEnDialogo(dialogoCambioPrecio, 'AMD 3850', 'AMD 3850', 'Cambiar')
   await expect(tarjetaCpu).toContainText('AMD 3850')
   await expect(cambiarCpu).toBeFocused()
 
@@ -216,6 +267,11 @@ test('móvil: lista y visor apilados sin pestañas, modal cabe y 3D presente', a
 
   const dialogo = await abrirSelectorCategoria(page, 'Procesador')
   await comprobarModalMovil(page, dialogo)
+  await comprobarTarjetaEspecificaciones(page, dialogo, 'AMD 1000', [
+    'Socket AM4',
+    'TDP 65 W',
+    'Gráficos Radeon',
+  ])
   await page.screenshot({ path: testInfo.outputPath('armador-movil-modal-scroll.png') })
   await expect(dialogo.getByLabel(/^Buscar /)).toBeFocused()
   await dialogo.getByRole('button', { name: 'Cerrar el selector' }).click()

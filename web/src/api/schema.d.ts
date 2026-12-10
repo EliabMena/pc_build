@@ -469,6 +469,8 @@ export interface components {
              * @description Identificador de la pieza.
              */
             id: number;
+            /** @description Especificaciones clave de la categoría; solo campos con dato real. */
+            key_specs: components["schemas"]["KeySpec"][];
             /** @description Modelo 3D asignado; `null` hasta que se cierre el spec 1.7. */
             model_key?: string | null;
             /** @description Nombre comercial. */
@@ -794,6 +796,15 @@ export interface components {
             /** @description Estado general del servicio. */
             status: string;
         };
+        /** @description Especificación clave de una pieza para el listado. */
+        KeySpec: {
+            /** @description Campo de la especificación, con el mismo nombre que usa el detalle. */
+            field: string;
+            /** @description Valor real de la pieza para ese campo. */
+            value: components["schemas"]["KeySpecValue"];
+        };
+        /** @description Valor de una especificación clave, tal como lo entrega la fuente. */
+        KeySpecValue: string | number | string[] | number[];
         /** @description Especificaciones de un kit de memoria. */
         MemorySpecs: {
             /**

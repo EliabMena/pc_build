@@ -15,6 +15,11 @@ const procesador: ComponentSummary = {
   name: 'AMD 2650',
   reference_price: 129.9,
   model_key: 'cpu_amd',
+  key_specs: [
+    { field: 'socket', value: 'AM5' },
+    { field: 'tdp_w', value: 105 },
+    { field: 'integrated_graphics', value: 'Radeon' },
+  ],
 }
 
 const procesadorNuevo: ComponentSummary = {
@@ -24,6 +29,10 @@ const procesadorNuevo: ComponentSummary = {
   name: 'AMD 3850',
   reference_price: null,
   model_key: 'cpu_amd_nuevo',
+  key_specs: [
+    { field: 'socket', value: 'AM5' },
+    { field: 'tdp_w', value: 65 },
+  ],
 }
 
 function renderizar(piezaActualId?: number, items: ComponentSummary[] = [procesador, procesadorNuevo]) {
@@ -68,13 +77,43 @@ test('al cambiar una pieza el título lo indica y marca la pieza actual', () => 
   expect(html).toContain('disabled')
 })
 
-test('muestra las piezas de la categoría con su precio', () => {
+test('muestra las piezas con sus especificaciones clave y precio', () => {
   const html = renderizar()
 
   expect(html).toContain('AMD 2650')
   expect(html).toContain('AMD 3850')
+  expect(html).toContain('Socket')
+  expect(html).toContain('AM5')
+  expect(html).toContain('TDP')
+  expect(html).toContain('105 W')
+  expect(html).toContain('Gráficos')
   expect(html).toContain('$129.90')
-  expect(html).toContain('Sin precio')
+})
+
+test('un precio ausente usa la insignia Precio N/D y nunca $0', () => {
+  const html = renderizar()
+
+  expect(html).toContain('Precio N/D')
+  expect(html).not.toContain('Sin precio')
+  expect(html).not.toContain('$0.00')
+})
+
+test('una respuesta sin key_specs se muestra sin chips', () => {
+  const sinSpecs = {
+    ...procesador,
+    key_specs: undefined,
+  } as unknown as ComponentSummary
+  const html = renderizar(undefined, [sinSpecs])
+
+  expect(html).toContain('AMD 2650')
+  expect(html).not.toContain('Especificaciones clave')
+})
+
+test('el subtítulo del selector ocupa una sola línea', () => {
+  const html = renderizar()
+
+  expect(html).toContain('Datos y precios vienen del dataset.')
+  expect(html).toContain('truncate')
 })
 
 test('sin resultados explica que no hay piezas y permite cerrar', () => {

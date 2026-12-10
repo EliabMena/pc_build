@@ -6,6 +6,11 @@
  * de forma determinista, para no depender de una API externa ni de sus límites
  * de peticiones.
  */
+interface KeySpecPrueba {
+  field: string
+  value: string | number | string[] | number[]
+}
+
 interface PiezaPrueba {
   id: number
   category: string
@@ -13,6 +18,7 @@ interface PiezaPrueba {
   name: string
   reference_price: number | null
   model_key: string | null
+  key_specs?: KeySpecPrueba[]
 }
 
 interface LineaEntrada {
@@ -30,6 +36,11 @@ const PIEZAS: readonly PiezaPrueba[] = [
     name: `AMD ${1000 + indice}`,
     reference_price: null,
     model_key: 'cpu_amd',
+    key_specs: [
+      { field: 'socket', value: indice % 2 === 0 ? 'AM4' : 'AM5' },
+      { field: 'tdp_w', value: 65 },
+      { field: 'integrated_graphics', value: 'Radeon' },
+    ],
   })),
   {
     id: 187,
@@ -38,6 +49,11 @@ const PIEZAS: readonly PiezaPrueba[] = [
     name: 'AMD 2650',
     reference_price: null,
     model_key: 'cpu_amd',
+    key_specs: [
+      { field: 'socket', value: 'AM5' },
+      { field: 'tdp_w', value: 105 },
+      { field: 'integrated_graphics', value: 'Radeon' },
+    ],
   },
   {
     id: 657,
@@ -46,6 +62,10 @@ const PIEZAS: readonly PiezaPrueba[] = [
     name: 'AMD 3850',
     reference_price: 149.9,
     model_key: 'cpu_amd',
+    key_specs: [
+      { field: 'socket', value: 'AM5' },
+      { field: 'tdp_w', value: 105 },
+    ],
   },
   {
     id: 19999,
@@ -54,6 +74,11 @@ const PIEZAS: readonly PiezaPrueba[] = [
     name: 'Asus Dual GeForce RTX 3060 V2 OC Edition',
     reference_price: 329.97,
     model_key: 'gpu_nvidia',
+    key_specs: [
+      { field: 'chip_manufacturer', value: 'NVIDIA' },
+      { field: 'length_mm', value: 200 },
+      { field: 'power_consumption_w', value: 170 },
+    ],
   },
   {
     id: 41588,
@@ -62,6 +87,10 @@ const PIEZAS: readonly PiezaPrueba[] = [
     name: 'AMD RADEON-R7SSD-120G',
     reference_price: null,
     model_key: 'ssd_sata_25',
+    key_specs: [
+      { field: 'interface', value: 'SATA' },
+      { field: 'form_factor', value: '2.5"' },
+    ],
   },
   {
     id: 42017,
@@ -78,6 +107,10 @@ const PIEZAS: readonly PiezaPrueba[] = [
     name: 'AMD RADEON-R7SSD-480G',
     reference_price: null,
     model_key: 'ssd_sata_25',
+    key_specs: [
+      { field: 'interface', value: 'SATA' },
+      { field: 'form_factor', value: '2.5"' },
+    ],
   },
 ]
 
@@ -111,7 +144,7 @@ function lineasDelCuerpo(cuerpo: unknown): LineaEntrada[] | null {
 }
 
 function resumenDe(pieza: PiezaPrueba) {
-  return {
+  const resumen = {
     id: pieza.id,
     category: pieza.category,
     brand: pieza.brand,
@@ -119,6 +152,8 @@ function resumenDe(pieza: PiezaPrueba) {
     reference_price: pieza.reference_price,
     model_key: pieza.model_key,
   }
+  // Una pieza sin key_specs simula una respuesta antigua del listado.
+  return pieza.key_specs === undefined ? resumen : { ...resumen, key_specs: pieza.key_specs }
 }
 
 function referenciaDe(pieza: PiezaPrueba) {

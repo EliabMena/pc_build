@@ -9,6 +9,17 @@ import { esCategoria, type Categoria } from './categories'
 
 type ComponentSummary = components['schemas']['ComponentSummary']
 
+/**
+ * Datos del resumen que sí se guardan en el navegador.
+ *
+ * `key_specs` solo decora el listado del modal; no se persiste ni hace falta
+ * para agregar una pieza desde la ficha de detalle, que no lo incluye.
+ */
+type ResumenPieza = Pick<
+  ComponentSummary,
+  'id' | 'category' | 'brand' | 'name' | 'reference_price' | 'model_key'
+>
+
 /** Pieza elegida dentro de la configuración en curso. */
 export interface PiezaElegida {
   id: number
@@ -90,7 +101,7 @@ export function leerPiezas(almacen: Almacen): PiezaElegida[] {
  *
  * Una pieza por categoría: elegir otra del mismo tipo reemplaza la anterior.
  */
-export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaElegida[] {
+export function agregarPieza(almacen: Almacen, pieza: ResumenPieza): PiezaElegida[] {
   const elegida = piezaDesdeResumen(pieza)
   const actuales = leerPiezas(almacen)
   const repetida = pieza.category === 'storage'
@@ -116,7 +127,7 @@ export function agregarPieza(almacen: Almacen, pieza: ComponentSummary): PiezaEl
   return piezas
 }
 
-function piezaDesdeResumen(pieza: ComponentSummary): PiezaElegida {
+function piezaDesdeResumen(pieza: ResumenPieza): PiezaElegida {
   return {
     id: pieza.id,
     category: pieza.category,
@@ -138,7 +149,7 @@ function piezaDesdeResumen(pieza: ComponentSummary): PiezaElegida {
 export function reemplazarPieza(
   almacen: Almacen,
   idAnterior: number,
-  pieza: ComponentSummary,
+  pieza: ResumenPieza,
 ): PiezaElegida[] {
   const actuales = leerPiezas(almacen)
   const indice = actuales.findIndex((existente) => existente.id === idAnterior)

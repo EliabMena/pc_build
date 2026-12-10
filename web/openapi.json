@@ -1714,7 +1714,8 @@
           "id",
           "category",
           "brand",
-          "name"
+          "name",
+          "key_specs"
         ],
         "properties": {
           "brand": {
@@ -1729,6 +1730,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Identificador de la pieza."
+          },
+          "key_specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeySpec"
+            },
+            "description": "Especificaciones clave de la categoría; solo campos con dato real."
           },
           "model_key": {
             "type": [
@@ -2471,6 +2479,53 @@
             "description": "Estado general del servicio."
           }
         }
+      },
+      "KeySpec": {
+        "type": "object",
+        "description": "Especificación clave de una pieza para el listado.",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Campo de la especificación, con el mismo nombre que usa el detalle."
+          },
+          "value": {
+            "$ref": "#/components/schemas/KeySpecValue",
+            "description": "Valor real de la pieza para ese campo."
+          }
+        }
+      },
+      "KeySpecValue": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Texto."
+          },
+          {
+            "type": "integer",
+            "format": "int64",
+            "description": "Número entero."
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lista de textos."
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Lista de números enteros."
+          }
+        ],
+        "description": "Valor de una especificación clave, tal como lo entrega la fuente."
       },
       "MemorySpecs": {
         "type": "object",

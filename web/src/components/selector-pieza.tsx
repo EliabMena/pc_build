@@ -20,6 +20,7 @@ import {
 import { nombreCategoria, type Categoria } from '../lib/categories'
 import { siguienteIndiceFoco } from '../lib/foco-modal'
 import { formatearEntero, formatearPrecio } from '../lib/format'
+import { especificacionesClave } from '../lib/key-specs'
 
 type ComponentSummary = components['schemas']['ComponentSummary']
 
@@ -180,10 +181,13 @@ export function SelectorPieza({
               className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest pr-gutter-sm pl-gutter-xl text-body-md text-on-surface placeholder:text-on-surface-variant"
             />
           </div>
-          <p id={descripcionId} className="mt-gutter-sm text-body-sm text-on-surface-variant">
+          <p
+            id={descripcionId}
+            className="mt-gutter-sm truncate text-body-sm text-on-surface-variant"
+          >
             {cambiando
-              ? 'Al elegir otra pieza, se reemplaza solo este espacio o unidad. Los informes se recalculan con la API.'
-              : 'Al elegir, la pieza se agrega a tu configuración. Los datos y precios vienen del dataset.'}
+              ? 'Se reemplaza solo esta pieza.'
+              : 'Datos y precios vienen del dataset.'}
           </p>
         </div>
 
@@ -218,40 +222,84 @@ export function SelectorPieza({
                   <ul className="flex flex-col gap-gutter-sm">
                     {resultado.items.map((pieza) => {
                       const actual = pieza.id === piezaActualId
+                      const especificaciones = especificacionesClave(pieza.key_specs)
+                      const precio =
+                        typeof pieza.reference_price === 'number' &&
+                        Number.isFinite(pieza.reference_price)
+                          ? formatearPrecio(pieza.reference_price)
+                          : null
+
                       return (
                         <li
                           key={pieza.id}
-                          className={`${claseTarjeta} flex flex-col gap-gutter-sm sm:flex-row sm:items-center sm:justify-between`}
+                          data-pieza-id={pieza.id}
+                          className={`${claseTarjeta} flex items-start gap-gutter-md`}
                         >
-                          <div>
-                            <div className="flex flex-wrap items-center gap-gutter-xs">
-                              <span
-                                className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
-                              >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-gutter-xs">
+                              <span className="truncate text-label-sm text-on-surface-variant">
                                 {pieza.brand}
                               </span>
                               {actual ? (
                                 <span
-                                  className={`${claseInsignia} bg-success-container text-on-success-container`}
+                                  className={`${claseInsignia} shrink-0 bg-success-container text-on-success-container`}
                                 >
                                   Pieza actual
                                 </span>
                               ) : null}
                             </div>
-                            <p className="mt-gutter-xs text-title-md text-on-surface">{pieza.name}</p>
-                            <p className="text-body-sm text-on-surface tabular-nums">
-                              {formatearPrecio(pieza.reference_price)}
+                            <p
+                              className="mt-gutter-xs truncate text-title-md text-on-surface"
+                              title={pieza.name}
+                            >
+                              {pieza.name}
                             </p>
+                            {especificaciones.length > 0 ? (
+                              <ul
+                                aria-label="Especificaciones clave"
+                                className="mt-gutter-sm flex flex-wrap gap-gutter-xs"
+                              >
+                                {especificaciones.map((especificacion) => (
+                                  <li
+                                    key={especificacion.campo}
+                                    aria-label={`${especificacion.etiqueta} ${especificacion.valor}`}
+                                    className={`${claseInsignia} max-w-full break-words bg-surface-container text-on-surface-variant`}
+                                  >
+                                    <span>{especificacion.etiqueta}</span>{' '}
+                                    <span className="font-semibold text-on-surface">
+                                      {especificacion.valor}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                           </div>
-                          <button
-                            type="button"
-                            disabled={actual}
-                            className={claseBotonSecundario}
-                            onClick={() => alElegir(pieza)}
-                          >
-                            <Icono nombre={actual ? 'check' : 'box'} className="size-4" />
-                            {actual ? 'Ya está elegida' : cambiando ? 'Cambiar' : 'Elegir'}
-                          </button>
+                          <div className="flex shrink-0 flex-col items-end gap-gutter-sm">
+                            {/* La revisión de UI pidió «Precio N/D» en este modal;
+                                el resto de la app conserva «Sin precio». */}
+                            {precio === null ? (
+                              <span
+                                className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
+                              >
+                                Precio N/D
+                              </span>
+                            ) : (
+                              <span className="text-label-lg text-on-surface tabular-nums">
+                                {precio}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              disabled={actual}
+                              className="group inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-on-surface transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              onClick={() => alElegir(pieza)}
+                            >
+                              <span className="inline-flex h-8 items-center justify-center gap-gutter-xs rounded-full border border-outline-variant bg-surface-container-lowest px-gutter-sm text-label-sm transition-colors duration-150 group-hover:bg-surface-container">
+                                <Icono nombre={actual ? 'check' : 'box'} className="size-4" />
+                                {actual ? 'Ya está elegida' : cambiando ? 'Cambiar' : 'Elegir'}
+                              </span>
+                            </button>
+                          </div>
                         </li>
                       )
                     })}
