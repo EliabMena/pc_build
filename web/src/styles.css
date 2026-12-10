@@ -334,7 +334,8 @@
 
 /*
  * Armador (ui/l3): ancho extendido y rejilla de tres columnas. El visor
- * flexible conserva al menos el 60 % del contenido entre los raíles fijos.
+ * flexible conserva al menos el 60 % del ancho disponible cuando el espacio
+ * lo permite; las tres columnas permanecen visibles en ventanas más estrechas.
  */
 @layer components {
   .armador-ancho {
