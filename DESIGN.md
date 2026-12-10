@@ -1,24 +1,39 @@
 ---
-name: "PC Builder — MiniMax Design System"
-description: "Sistema de diseño monocromático de alto contraste con tipografía DM Sans, botones tipo píldora (rounded-full) y tarjetas vibrantes de 32px para PC Builder."
+name: "PC Builder — Hoja de especificaciones"
+description: "Dirección estética de datasheet industrial: papel y tinta, líneas de 1px, esquinas rectas, IBM Plex, datos en monoespaciada, tablas densas y layouts asimétricos. Sin sombras, degradados ni píldoras."
 ---
 
 ## Overview
 
-**PC Builder** adopta el lenguaje visual **MiniMax**: una base monocromática nítida en blanco puro (`#FFFFFF`) y negro profundo (`#0A0A0A`) con énfasis tipográfico editorial en **DM Sans**, interrumpida únicamente por tarjetas de producto vibrantes (`brand-coral`, `brand-magenta`, `brand-blue`, `brand-purple`) con esquinas redondeadas de `32px` (`rounded-hero`), en contraste con tarjetas técnicas blancas de `16px` (`rounded-xl`) y bordes finos de `1px`.
+**PC Builder** parece una **hoja de especificaciones técnica**: papel cálido, tinta negra, líneas finas y datos. La estructura la dan la tipografía, las reglas de 1px y las columnas, no las tarjetas. Un solo acento (`brand-coral`) marca lo activo.
 
-Todos los botones, pestañas tipo píldora e insignias usan `rounded-full`. El modo oscuro conserva una superficie neutra profunda (`#0B0B0D`) con texto de alto contraste.
+## Dirección estética (obligatoria)
 
+**Referencia:** datasheet industrial / ficha técnica de hardware. Denso, preciso, legible.
+
+**Hacer**
+- Estructurar con líneas: hairline 1px (`outline-variant`) y regla de 2px en tinta (`outline`) para énfasis y elemento activo.
+- Datos en monoespaciada y tabulares: precios, vatios, FPS, medidas. Números alineados a la derecha, unidades en gris.
+- Etiquetas en mayúsculas pequeñas con tracking, numeración (`01`, `02`…) para listas de espacios y categorías.
+- Tablas densas en lugar de tarjetas cuando se comparan piezas.
+- Layouts asimétricos: riel izquierdo estrecho y fijo (filtros, resumen, metadatos) + área de trabajo ancha.
+- Selección = relleno de tinta invertido o subrayado de 2px.
+
+**Prohibido**
+- Píldoras (`rounded-full`) en botones, pestañas e insignias. Solo se permite para puntos indicadores.
+- Radios grandes. Máximo 4px.
+- Sombras, degradados, blur, transparencias decorativas.
+- Cuadrículas bento, tres tarjetas iguales en fila, hero centrado, íconos dentro de círculos de color.
+- Colores de marca distintos de `brand-coral`.
+- Tarjetas flotantes anidadas dentro de tarjetas.
+- Chips o globos para agrupar controles (ver Visor 3D).
 ## Colors
 
-Los colores de marca (`brand-coral`, `brand-magenta`, `brand-blue`, `brand-purple`) se reservan exclusivamente para tarjetas de exhibición de configuraciones destacadas e insignias de lanzamiento; las acciones principales usan `primary` (negro en modo claro, blanco en modo oscuro).
+`brand-coral` es el **único acento**: estado activo, enlace principal y un máximo de un uso destacado por vista. No se usa para estados de compatibilidad ni para acciones secundarias. Las acciones principales usan `primary` (tinta en modo claro, blanco en modo oscuro).
 
 ```yaml
 colors:
   brand-coral: "#F25F3A"
-  brand-magenta: "#A21CAF"
-  brand-blue: "#1D4ED8"
-  brand-purple: "#6D28D9"
   light:
     primary: "#0A0A0A"
     on-primary: "#FFFFFF"
@@ -52,21 +67,21 @@ colors:
     on-unverified: "#FFFFFF"
     unverified-container: "#F4F4F5"
     on-unverified-container: "#27272A"
-    background: "#FFFFFF"
+    background: "#F4F3EE"
     on-background: "#0A0A0A"
-    surface: "#FFFFFF"
-    surface-dim: "#F4F4F5"
-    surface-bright: "#FFFFFF"
-    surface-container-lowest: "#FFFFFF"
-    surface-container-low: "#F7F7F8"
-    surface-container: "#F1F2F4"
-    surface-container-high: "#E4E4E7"
-    surface-container-highest: "#D4D4D8"
+    surface: "#F4F3EE"
+    surface-dim: "#EAE8E0"
+    surface-bright: "#FBFAF7"
+    surface-container-lowest: "#FBFAF7"
+    surface-container-low: "#EFEDE6"
+    surface-container: "#E8E6DE"
+    surface-container-high: "#DDDAD0"
+    surface-container-highest: "#CFCBBF"
     on-surface: "#0A0A0A"
-    surface-variant: "#F4F4F5"
-    on-surface-variant: "#52525B"
-    outline: "#71717A"
-    outline-variant: "#E4E4E7"
+    surface-variant: "#EAE8E0"
+    on-surface-variant: "#5C5A52"
+    outline: "#0A0A0A"
+    outline-variant: "#CFCBBF"
     inverse-surface: "#0A0A0A"
     inverse-on-surface: "#FFFFFF"
     inverse-primary: "#FFFFFF"
@@ -116,7 +131,7 @@ colors:
     on-surface: "#F4F4F5"
     surface-variant: "#18181B"
     on-surface-variant: "#A1A1AA"
-    outline: "#71717A"
+    outline: "#F4F4F5"
     outline-variant: "#27272A"
     inverse-surface: "#F4F4F5"
     inverse-on-surface: "#0A0A0A"
@@ -125,78 +140,78 @@ colors:
 
 ## Typography
 
-**DM Sans** es la única familia tipográfica de la interfaz, escalando desde titulares `display-lg` (`56px`, tracking `-1.5px`, leading `1.10`) hasta etiquetas técnicas de `12px`. Los datos numéricos (precios USD, vatios, FPS) usan `tabular-nums` con respaldo monoespaciado del sistema cuando aplica.
+Tres voces de una misma superfamilia: **IBM Plex Sans Condensed** para titulares y etiquetas, **IBM Plex Sans** para lectura y **IBM Plex Mono** para todo dato técnico (precios USD, vatios, FPS, medidas, SKU). `label-*` va en **mayúsculas** con tracking. Cifras siempre `tabular-nums`.
 
 ```yaml
 typography:
   display-lg:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans Condensed"
     fontSize: 56px
     fontWeight: 600
     lineHeight: 62px
-    letterSpacing: -1.5px
+    letterSpacing: -0.5px
   display-lg-mobile:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans Condensed"
     fontSize: 32px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.5px
   headline-lg:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans Condensed"
     fontSize: 40px
     fontWeight: 600
     lineHeight: 48px
-    letterSpacing: -1px
+    letterSpacing: -0.5px
   headline-lg-mobile:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans Condensed"
     fontSize: 28px
     fontWeight: 600
     lineHeight: 34px
     letterSpacing: -0.5px
   headline-md:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans Condensed"
     fontSize: 32px
     fontWeight: 600
     lineHeight: 40px
     letterSpacing: -0.5px
   title-md:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans Condensed"
     fontSize: 20px
     fontWeight: 600
     lineHeight: 28px
     letterSpacing: 0px
   body-md:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans"
     fontSize: 16px
     fontWeight: 400
     lineHeight: 24px
     letterSpacing: 0px
   body-sm:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans"
     fontSize: 14px
     fontWeight: 400
     lineHeight: 21px
     letterSpacing: 0px
   label-lg:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans"
     fontSize: 14px
     fontWeight: 600
     lineHeight: 20px
     letterSpacing: 0px
   label-sm:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Sans"
     fontSize: 12px
     fontWeight: 600
     lineHeight: 18px
-    letterSpacing: 0px
+    letterSpacing: 0.8px
   mono-md:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Mono"
     fontSize: 14px
     fontWeight: 600
     lineHeight: 20px
     letterSpacing: 0px
   mono-sm:
-    fontFamily: "DM Sans"
+    fontFamily: "IBM Plex Mono"
     fontSize: 12px
     fontWeight: 500
     lineHeight: 18px
@@ -220,26 +235,24 @@ spacing:
 
 ## Elevation & Depth
 
-Diseño predominantemente plano con bordes de `1px` (`outline-variant`). Las tarjetas de exhibición vibrantes obtienen profundidad mediante su color saturado y radio `hero` (`32px`).
-
+Plano total. Sin sombras ni degradados. La jerarquía se logra con líneas: 1px `outline-variant` para separar, 2px `outline` (tinta) para énfasis, elemento activo o cabecera de tabla.
 ## Shapes
 
-Contraste intencional entre tarjetas vibrantes (`hero: 32px`), tarjetas blancas técnicas (`xl: 16px`), controles de formulario (`DEFAULT: 8px`) y botones/pestañas/insignias siempre en píldora (`full: 9999px`).
+Esquinas casi rectas. `DEFAULT` y superiores van de 2px a 4px; `full` solo para puntos indicadores. Botones, pestañas e insignias son rectángulos (`rounded`), no píldoras.
 
 ```yaml
 rounded:
-  xs: 4px
-  sm: 6px
-  DEFAULT: 8px
-  md: 12px
-  lg: 12px
-  xl: 16px
-  xxl: 20px
-  xxxl: 24px
-  hero: 32px
+  xs: 0px
+  sm: 0px
+  DEFAULT: 2px
+  md: 2px
+  lg: 2px
+  xl: 2px
+  xxl: 4px
+  xxxl: 4px
+  hero: 4px
   full: 9999px
 ```
-
 ## Motion & Micro-interaction
 
 Transiciones rápidas y sobrias (`150ms` para cambios de estado, `200ms` para entrada de paneles).
@@ -262,8 +275,7 @@ motion:
 
 ## Voice & Content Strategy
 
-Tono técnico, seguro y directo en español. Cifras tabulares en USD, vatios y rangos de FPS con etiqueta **Estimado** siempre visible.
-
+Tono técnico, seguro y directo en español. Cifras tabulares en USD, vatios y rangos de FPS con etiqueta **Estimado** siempre visible. Etiquetas cortas. Sin signos de exclamación ni frases de marketing.
 ## Implementación de tokens (obligatorio)
 
 Los tokens de arriba son la única fuente. Cómo se aplican en `web/`:
@@ -273,11 +285,11 @@ Los tokens de arriba son la única fuente. Cómo se aplican en `web/`:
 - **Tema:** clase `dark` en `<html>`. Por defecto sigue la preferencia del sistema; la elección del usuario se guarda en el navegador.
 - **Radios, espacios y tamaños de texto:** se mapean 1:1 a `rounded`, `spacing` y `fontSize` de Tailwind, con los nombres exactos de este archivo (`rounded-hero`, `p-gutter-md`, `text-body-sm`).
 - **Prohibido** en componentes: hex, `px` y valores arbitrarios entre corchetes (`[1024px]`). Si falta un token, se agrega aquí primero.
-- **Tipografía:** DM Sans variable. `tabular-nums` en precios, vatios y FPS.
+- **Tipografía:** IBM Plex Sans Condensed, IBM Plex Sans e IBM Plex Mono (Google Fonts, con respaldo del sistema). `tabular-nums` en precios, vatios y FPS.
 
 ## Iconografía
 
-Material Symbols Outlined. Siempre con `aria-hidden="true"` y acompañado de texto. Íconos fijos:
+Material Symbols Outlined, peso 300, tamaño 18px. Siempre con `aria-hidden="true"` y acompañado de texto. Íconos fijos:
 
 | Significado | Ícono |
 | :--- | :--- |
@@ -296,15 +308,26 @@ Material Symbols Outlined. Siempre con `aria-hidden="true"` y acompañado de tex
 
 | Componente | Forma |
 | :--- | :--- |
-| Tarjeta de pieza | `rounded-xl`, borde 1px `outline-variant`, fondo `surface-container-lowest`, padding `gutter-md`, botón "Agregar" en píldora |
-| Tarjeta de exhibición | `rounded-hero`, fondo de color de marca. Solo en Inicio |
-| Espacio del armador | Pieza elegida o "Elegir". Misma forma que tarjeta de pieza |
-| Fila de compatibilidad | Borde + fondo + texto del par de colores de su gravedad. Ícono, etiqueta, explicación y piezas afectadas |
-| Tarjeta de FPS | Rango, chip "Estimado", confianza, cuello de botella, barra de clasificación |
-| Tabla comparativa | Hasta 3 configuraciones. Diferencias resaltadas |
-| Panel de error | `rounded-xl`, borde `error`, fondo `error-container`, mensaje en español y acción de reintento |
-| Botones, pestañas, insignias | Siempre `rounded-full`. Un solo botón primario por vista |
-| Campos de formulario | `rounded` (DEFAULT, 8px) |
+| Fila de pieza (catálogo, modal) | Fila de tabla con hairline inferior. Nombre y marca, especificaciones clave en mono, precio a la derecha, indicador de datos. Hover = relleno tinta con texto invertido. Sin tarjeta |
+| Indicador de datos | Segmentos cuadrados de 6px, uno por campo requerido, más "N/M" en mono. Segmento lleno = dato presente |
+| Espacio del armador | Fila numerada (`01 PROCESADOR`) con pieza elegida o "Elegir", precio y estado de compatibilidad a la derecha |
+| Fila de compatibilidad | Borde izquierdo de 2px + fondo del par de colores de su gravedad. Ícono, etiqueta, explicación y piezas afectadas |
+| Tarjeta de FPS | Cabecera con regla de 2px. Rango en mono grande, chip "Estimado", confianza, cuello de botella, barra de clasificación segmentada |
+| Tabla comparativa | Hasta 3 configuraciones en columnas. Diferencias resaltadas con regla de 2px |
+| Panel de error | Borde `error` de 1px y borde izquierdo de 2px, fondo `error-container`, mensaje en español y acción de reintento |
+| Botón primario | Rectángulo `rounded`, relleno `primary`. Uno por vista |
+| Botón secundario | Rectángulo `rounded`, borde 1px `outline`, sin relleno |
+| Pestañas | Texto con subrayado de 2px en la activa. Sin fondo |
+| Insignias y etiquetas | Rectángulo `rounded` con borde 1px, texto mono en mayúsculas de 11px |
+| Campos de formulario | `rounded`, borde 1px, fondo `surface-container-lowest`, foco con borde 2px `outline` |
+## Layouts (asimétricos)
+
+- **Estructura general:** riel izquierdo fijo de 240–280px (filtros, resumen o metadatos) + área de trabajo ancha. Cabeceras de sección con regla de 2px y número (`01 — Procesador`).
+- **Inicio:** titular grande alineado a la izquierda. A la derecha, una columna estrecha tipo registro (clave–valor en mono): piezas del catálogo, categorías, fecha del dato más reciente, estado del servicio. Categorías como índice numerado con conteo. Sin trío de tarjetas ni hero centrado.
+- **Catálogo:** riel de filtros a la izquierda (búsqueda, marca, precio mín–máx, solo con precio, solo datos completos). Los filtros cambian la lista al instante y se reflejan en la URL; sin botón "Aplicar". A la derecha, tabla densa con orden por columna. Orden por defecto: datos completos.
+- **Modal "Cambiar pieza":** la misma tabla con filtros arriba en una sola fila. Insignia "N de M datos".
+- **Armador:** a la izquierda los espacios como tabla numerada; el resto es el visor 3D, siempre visible, con su panel de controles. Resumen de precio, consumo y estado de compatibilidad fijo en una barra superior de datos.
+- **Panel de FPS, Comparar y Dashboard:** misma estructura de riel + área de trabajo. Tablas y rangos en mono en lugar de tarjetas.
 
 ## Reglas de uso (dominio)
 
@@ -316,7 +339,7 @@ Material Symbols Outlined. Siempre con `aria-hidden="true"` y acompañado de tex
 6. **Clasificación de FPS:** colores `error` / `warning` / `success` / `info`. La etiqueta y los umbrales vienen de la API. Los umbrales del mockup (30, 60, 120) son ilustrativos y no se copian al código.
 7. **Nota fija en el panel de FPS:** "Los valores son aproximados y provienen de datasets públicos." Las fuentes se nombran solo como "dataset".
 8. **Precio faltante:** se muestra "Sin precio", nunca `$0`.
-9. **Colores de marca:** solo tarjetas de exhibición e insignias de lanzamiento. Nunca para estados ni acciones.
+9. **Acento:** `brand-coral` solo para estado activo, enlace principal y un uso destacado por vista. Nunca para estados de compatibilidad ni acciones secundarias.
 
 ## Estados
 
@@ -324,7 +347,7 @@ Toda pantalla define tres: **cargando** (indicador visible), **vacío** (qué pa
 
 ## Responsive
 
-Puntos de quiebre de Tailwind por defecto (`sm`, `md`, `lg`). Contenedor `max-w-7xl` (1280px). En móvil usar `display-lg-mobile` y `headline-lg-mobile`. Escritorio y móvil, tema claro y oscuro, en todas las pantallas.
+Puntos de quiebre de Tailwind por defecto (`sm`, `md`, `lg`). Contenedor `max-w-7xl` (1280px). En móvil, el riel izquierdo pasa arriba y se pliega en secciones; las tablas conservan sus columnas con desplazamiento horizontal dentro de su contenedor. En móvil usar `display-lg-mobile` y `headline-lg-mobile`. Escritorio y móvil, tema claro y oscuro, en todas las pantallas.
 
 ## Gráficas (dashboard)
 
@@ -332,8 +355,7 @@ Solo tokens: `primary`, `secondary`, `tertiary` y `surface-container-*`. Sin col
 
 ## Visor 3D
 
-Contenedor `rounded-xl` con borde 1px. Controles como píldoras con ícono y texto. Pieza con error resaltada con `error` y mensaje al tocarla. Fondo según el tema. Vista 2D alternativa si no hay soporte 3D.
-
+Siempre visible en el armador. Canvas con borde 1px. Controles en un **panel integrado** junto al canvas, en secciones tituladas con regla de 2px: Cámara, Modo, Capas, Acciones. Opciones como lista de filas o grupos segmentados rectangulares; la activa va con relleno de tinta. Casillas de verificación para las capas. **Sin chips, globos, popovers ni píldoras.** En móvil, las secciones se pliegan en línea bajo el canvas. Pieza con error resaltada con `error` y mensaje al tocarla. Fondo según el tema. Vista 2D alternativa si no hay soporte 3D.
 ## Accesibilidad
 
 - Contraste AA como mínimo.
@@ -343,4 +365,4 @@ Contenedor `rounded-xl` con borde 1px. Controles como píldoras con ícono y tex
 
 ## Referencia visual
 
-`design/mockups/*.html`: siete pantallas de referencia (inicio, catálogo, armador, panel de FPS, comparar, dashboard, configuración compartida). Solo referencia. No se copian ni forman parte del producto: usan CDN y datos simulados.
+`design/mockups/*.html`: siete pantallas. **Solo referencia de estructura y funciones**, no de estilo. Si algo contradice este archivo, manda este archivo. Usan CDN y datos simulados.
