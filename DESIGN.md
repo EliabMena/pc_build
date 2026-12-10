@@ -242,7 +242,7 @@ spacing:
   fila-espacio: 56px
 ```
 
-El **armador** usa un ancho extendido de `1440px` (`container-armador`) para que el visor central conserve al menos el 60 % del ancho entre los raíles fijos.
+El **armador** usa un ancho extendido de `1440px` (`container-armador`). El visor central conserva al menos el 60 % del ancho disponible cuando el espacio lo permite; las tres columnas permanecen visibles aunque los raíles fijos reduzcan esa proporción en ventanas más estrechas.
 
 ## Elevation & Depth
 
