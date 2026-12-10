@@ -3,11 +3,12 @@
  *
  * En escritorio la pantalla se reparte en tres columnas: la lista vertical de
  * espacios con el almacenamiento (30 %), el visor 3D con sus controles
- * (45 %) y el resumen con la compatibilidad (25 %). Las columnas viven en el
- * flujo del documento: el lateral nunca se fija a la ventana, así que un
- * informe de compatibilidad extenso se alcanza desplazando la página y jamás
- * queda recortado. En pantallas estrechas las columnas se apilan en el orden
- * del documento (espacios, visor, resumen).
+ * (45 %) y el resumen con la compatibilidad (25 %). El lateral queda fijo en
+ * su propia columna por debajo de la cabecera, con una altura máxima igual a
+ * la ventana y desplazamiento interno: así un informe de compatibilidad
+ * extenso se recorre dentro del panel sin tapar el visor ni recortarse. En
+ * pantallas estrechas las columnas se apilan en el orden del documento
+ * (espacios, visor, resumen) y el lateral vuelve al flujo.
  */
 
 /**
@@ -27,11 +28,13 @@ export const claseListaEspacios = 'flex flex-col gap-gutter-sm'
 export const claseVisorArmador = 'min-w-0 lg:col-span-9'
 
 /**
- * Columna derecha: resumen y compatibilidad en su columna (25 %), sin altura
- * máxima. Sigue el desplazamiento de la página para no ocultar compatibilidad.
+ * Columna derecha: resumen y compatibilidad fijos en su columna (25 %) desde
+ * escritorio. La altura máxima es la ventana y el desplazamiento interno
+ * mantiene accesible un informe extenso; el relleno inferior iguala el
+ * desplazamiento de la cabecera para que la última fila nunca quede cortada.
  */
 export const claseLateralArmador =
-  'flex min-w-0 flex-col gap-gutter-lg lg:col-span-5'
+  'flex min-w-0 flex-col gap-gutter-lg lg:col-span-5 lg:sticky lg:top-section lg:max-h-screen lg:overflow-y-auto lg:pb-section'
 
 /** Tarjeta del resumen, sin posicionamiento propio. */
 export const claseResumenArmador =

@@ -41,12 +41,14 @@ describe('disposición del armador', () => {
     expect(claseListaEspacios).not.toContain('grid-cols')
   })
 
-  test('el lateral acompaña su columna sin tapar el visor ni ocultar compatibilidad', () => {
+  test('el lateral se fija en escritorio y su contenido extenso sigue accesible', () => {
     expect(claseLateralArmador).toContain('flex-col')
-    expect(claseLateralArmador).not.toContain('sticky')
+    expect(claseLateralArmador).toContain('lg:sticky')
+    expect(claseLateralArmador).toContain('lg:top-section')
+    expect(claseLateralArmador).toContain('lg:max-h-screen')
+    expect(claseLateralArmador).toContain('lg:overflow-y-auto')
+    expect(claseLateralArmador).toContain('lg:pb-section')
     expect(claseLateralArmador).not.toContain('fixed')
-    expect(claseLateralArmador).not.toContain('max-h-')
-    expect(claseLateralArmador).not.toContain('overflow-y-auto')
     expect(resumenSeSuperpone(claseLateralArmador)).toBe(false)
     expect(resumenSeSuperpone(claseResumenArmador)).toBe(false)
     expect(claseResumenArmador).not.toContain('bottom-0')
