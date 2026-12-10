@@ -5,7 +5,7 @@
  * reales, contorno rojo para error y desplazamiento de la GPU que sobresale.
  * No evalúa reglas ni conoce el informe de la API.
  */
-import { expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import type { PiezaEnVisor } from './configuracion'
 import type { ModeloCargado } from './carga'
@@ -20,9 +20,20 @@ function contextoFalso(): CanvasRenderingContext2D {
   }) as unknown as CanvasRenderingContext2D
 }
 
+const documentoOriginal = Object.getOwnPropertyDescriptor(globalThis, 'document')
+
 Object.defineProperty(globalThis, 'document', {
   value: { createElement: () => ({ width: 1, height: 1, getContext: () => contextoFalso() }) },
   configurable: true,
+  writable: true,
+})
+
+afterAll(() => {
+  if (documentoOriginal) {
+    Object.defineProperty(globalThis, 'document', documentoOriginal)
+  } else {
+    Reflect.deleteProperty(globalThis, 'document')
+  }
 })
 
 const { buildCase } = await import('./modelos/case.js')
