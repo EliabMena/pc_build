@@ -26,6 +26,7 @@ function configuracion(parcial: Partial<Configuration> = {}): Configuration {
           model_key: null,
           name: 'Procesador sintético',
           reference_price: 300,
+          key_specs: [],
         },
       },
       {
@@ -39,6 +40,7 @@ function configuracion(parcial: Partial<Configuration> = {}): Configuration {
           model_key: null,
           name: 'Gráfica sintética',
           reference_price: 745.6,
+          key_specs: [],
         },
       },
     ],

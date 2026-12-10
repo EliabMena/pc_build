@@ -288,6 +288,29 @@ fn clean(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
+/// Especificación clave de una pieza para el listado.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct KeySpec {
+    /// Campo de la especificación, con el mismo nombre que usa el detalle.
+    pub field: String,
+    /// Valor real de la pieza para ese campo.
+    pub value: KeySpecValue,
+}
+
+/// Valor de una especificación clave, tal como lo entrega la fuente.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[serde(untagged)]
+pub enum KeySpecValue {
+    /// Texto.
+    Text(String),
+    /// Número entero.
+    Integer(i64),
+    /// Lista de textos.
+    Texts(Vec<String>),
+    /// Lista de números enteros.
+    Integers(Vec<i32>),
+}
+
 /// Pieza resumida para las páginas del listado.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ComponentSummary {
@@ -303,6 +326,8 @@ pub struct ComponentSummary {
     pub reference_price: Option<f64>,
     /// Modelo 3D asignado; `null` hasta que se cierre el spec 1.7.
     pub model_key: Option<String>,
+    /// Especificaciones clave de la categoría; solo campos con dato real.
+    pub key_specs: Vec<KeySpec>,
 }
 
 /// Página del listado del catálogo.

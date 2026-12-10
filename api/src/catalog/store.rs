@@ -6,8 +6,8 @@ use sqlx::{PgPool, Postgres, QueryBuilder, Row, postgres::PgRow};
 
 use super::model::{
     CaseSpecs, Category, ComponentDetail, ComponentSpecs, ComponentSummary, CoolerSpecs, CpuSpecs,
-    GpuSpecs, ListRequest, MemorySpecs, MissingFields, MotherboardSpecs, Order, PowerConnector,
-    PsuSpecs, Sort, StorageSpecs,
+    GpuSpecs, KeySpec, KeySpecValue, ListRequest, MemorySpecs, MissingFields, MotherboardSpecs,
+    Order, PowerConnector, PsuSpecs, Sort, StorageSpecs,
 };
 
 /// Falla al leer el catálogo.
@@ -69,8 +69,9 @@ async fn summaries(
 ) -> Result<Vec<ComponentSummary>, StoreError> {
     let mut query = QueryBuilder::<Postgres>::new(
         "SELECT c.id, c.category, c.brand, c.name, \
-         c.reference_price::double precision AS reference_price, c.model_key",
+         c.reference_price::double precision AS reference_price, c.model_key, ",
     );
+    query.push(key_columns(request.category));
     push_filters(&mut query, request);
     push_order(&mut query, request);
 
@@ -94,14 +95,13 @@ fn summary_from_row(row: &PgRow) -> Result<ComponentSummary, StoreError> {
         name: row.try_get("name")?,
         reference_price: row.try_get("reference_price")?,
         model_key: row.try_get("model_key")?,
+        key_specs: key_specs_from_row(row, category)?,
     })
 }
 
 fn push_filters(query: &mut QueryBuilder<Postgres>, request: &ListRequest) {
     query.push(" FROM components c");
-    if let Some(join) = join_clause(request) {
-        query.push(join);
-    }
+    query.push(specs_join(request.category));
     query.push(" WHERE c.category = ");
     query.push_bind(request.category.as_str());
 
@@ -143,18 +143,189 @@ fn push_filters(query: &mut QueryBuilder<Postgres>, request: &ListRequest) {
     }
 }
 
-fn join_clause(request: &ListRequest) -> Option<&'static str> {
-    match request.category {
-        Category::Cpu if request.socket.is_some() => {
-            Some(" JOIN cpu_specs sp ON sp.component_id = c.id")
+/// Une la tabla de especificaciones de la categoría en la misma consulta.
+fn specs_join(category: Category) -> &'static str {
+    match category {
+        Category::Cpu => " LEFT JOIN cpu_specs sp ON sp.component_id = c.id",
+        Category::Motherboard => " LEFT JOIN motherboard_specs sp ON sp.component_id = c.id",
+        Category::Memory => " LEFT JOIN memory_specs sp ON sp.component_id = c.id",
+        Category::Gpu => " LEFT JOIN gpu_specs sp ON sp.component_id = c.id",
+        Category::Case => " LEFT JOIN case_specs sp ON sp.component_id = c.id",
+        Category::Psu => " LEFT JOIN psu_specs sp ON sp.component_id = c.id",
+        Category::Cooler => " LEFT JOIN cooler_specs sp ON sp.component_id = c.id",
+        Category::Storage => " LEFT JOIN storage_specs sp ON sp.component_id = c.id",
+    }
+}
+
+/// Columnas de las especificaciones clave que se piden al listado.
+fn key_columns(category: Category) -> &'static str {
+    match category {
+        Category::Cpu => "sp.socket, sp.tdp_w, sp.integrated_graphics",
+        Category::Motherboard => "sp.socket, sp.memory_type, sp.form_factor, sp.memory_slots",
+        Category::Memory => "sp.memory_type, sp.capacity_gb, sp.speed_mhz, sp.module_count",
+        Category::Gpu => "sp.chip_manufacturer, sp.length_mm, sp.power_consumption_w",
+        Category::Case => {
+            "sp.supported_motherboard_form_factors, sp.max_gpu_length_mm, \
+             sp.max_cooler_height_mm, sp.supported_radiators_mm"
         }
-        Category::Motherboard if request.socket.is_some() || request.memory_type.is_some() => {
-            Some(" JOIN motherboard_specs sp ON sp.component_id = c.id")
+        Category::Psu => "sp.wattage_w, sp.efficiency_certification",
+        Category::Cooler => {
+            "sp.cooler_type, sp.air_height_mm, sp.radiator_size_mm, sp.supported_sockets"
         }
-        Category::Memory if request.memory_type.is_some() => {
-            Some(" JOIN memory_specs sp ON sp.component_id = c.id")
+        Category::Storage => "sp.interface, sp.form_factor",
+    }
+}
+
+fn key_specs_from_row(row: &PgRow, category: Category) -> Result<Vec<KeySpec>, StoreError> {
+    let mut specs = Vec::with_capacity(4);
+    match category {
+        Category::Cpu => {
+            push_text(&mut specs, "socket", row.try_get("socket")?);
+            push_integer(&mut specs, "tdp_w", row.try_get::<Option<i32>, _>("tdp_w")?);
+            push_text(
+                &mut specs,
+                "integrated_graphics",
+                row.try_get("integrated_graphics")?,
+            );
         }
-        _ => None,
+        Category::Motherboard => {
+            push_text(&mut specs, "socket", row.try_get("socket")?);
+            push_text(&mut specs, "memory_type", row.try_get("memory_type")?);
+            push_text(&mut specs, "form_factor", row.try_get("form_factor")?);
+            push_integer(
+                &mut specs,
+                "memory_slots",
+                row.try_get::<Option<i16>, _>("memory_slots")?,
+            );
+        }
+        Category::Memory => {
+            push_text(&mut specs, "memory_type", row.try_get("memory_type")?);
+            push_integer(
+                &mut specs,
+                "capacity_gb",
+                row.try_get::<Option<i32>, _>("capacity_gb")?,
+            );
+            push_integer(
+                &mut specs,
+                "speed_mhz",
+                row.try_get::<Option<i32>, _>("speed_mhz")?,
+            );
+            push_integer(
+                &mut specs,
+                "module_count",
+                row.try_get::<Option<i16>, _>("module_count")?,
+            );
+        }
+        Category::Gpu => {
+            push_text(
+                &mut specs,
+                "chip_manufacturer",
+                row.try_get("chip_manufacturer")?,
+            );
+            push_integer(
+                &mut specs,
+                "length_mm",
+                row.try_get::<Option<i32>, _>("length_mm")?,
+            );
+            push_integer(
+                &mut specs,
+                "power_consumption_w",
+                row.try_get::<Option<i32>, _>("power_consumption_w")?,
+            );
+        }
+        Category::Case => {
+            push_texts(
+                &mut specs,
+                "supported_motherboard_form_factors",
+                row.try_get::<Option<Vec<String>>, _>("supported_motherboard_form_factors")?,
+            );
+            push_integer(
+                &mut specs,
+                "max_gpu_length_mm",
+                row.try_get::<Option<i32>, _>("max_gpu_length_mm")?,
+            );
+            push_integer(
+                &mut specs,
+                "max_cooler_height_mm",
+                row.try_get::<Option<i32>, _>("max_cooler_height_mm")?,
+            );
+            push_integers(
+                &mut specs,
+                "supported_radiators_mm",
+                row.try_get::<Option<Vec<i32>>, _>("supported_radiators_mm")?,
+            );
+        }
+        Category::Psu => {
+            push_integer(
+                &mut specs,
+                "wattage_w",
+                row.try_get::<Option<i32>, _>("wattage_w")?,
+            );
+            push_text(
+                &mut specs,
+                "efficiency_certification",
+                row.try_get("efficiency_certification")?,
+            );
+        }
+        Category::Cooler => {
+            push_text(&mut specs, "cooler_type", row.try_get("cooler_type")?);
+            push_integer(
+                &mut specs,
+                "air_height_mm",
+                row.try_get::<Option<i32>, _>("air_height_mm")?,
+            );
+            push_integer(
+                &mut specs,
+                "radiator_size_mm",
+                row.try_get::<Option<i32>, _>("radiator_size_mm")?,
+            );
+            push_texts(
+                &mut specs,
+                "supported_sockets",
+                row.try_get::<Option<Vec<String>>, _>("supported_sockets")?,
+            );
+        }
+        Category::Storage => {
+            push_text(&mut specs, "interface", row.try_get("interface")?);
+            push_text(&mut specs, "form_factor", row.try_get("form_factor")?);
+        }
+    }
+    Ok(specs)
+}
+
+fn push_text(specs: &mut Vec<KeySpec>, field: &str, value: Option<String>) {
+    if let Some(value) = value {
+        specs.push(KeySpec {
+            field: field.to_owned(),
+            value: KeySpecValue::Text(value),
+        });
+    }
+}
+
+fn push_integer<T: Into<i64>>(specs: &mut Vec<KeySpec>, field: &str, value: Option<T>) {
+    if let Some(value) = value {
+        specs.push(KeySpec {
+            field: field.to_owned(),
+            value: KeySpecValue::Integer(value.into()),
+        });
+    }
+}
+
+fn push_texts(specs: &mut Vec<KeySpec>, field: &str, value: Option<Vec<String>>) {
+    if let Some(value) = value {
+        specs.push(KeySpec {
+            field: field.to_owned(),
+            value: KeySpecValue::Texts(value),
+        });
+    }
+}
+
+fn push_integers(specs: &mut Vec<KeySpec>, field: &str, value: Option<Vec<i32>>) {
+    if let Some(value) = value {
+        specs.push(KeySpec {
+            field: field.to_owned(),
+            value: KeySpecValue::Integers(value),
+        });
     }
 }
 
