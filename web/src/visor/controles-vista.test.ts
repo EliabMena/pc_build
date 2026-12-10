@@ -19,7 +19,7 @@ import {
   nombreCaptura,
   piezasVisibles,
 } from './controles-vista'
-import { crearMontajeAnimado, type MontajeAnimado } from './montaje-animado'
+import { crearMontajeAnimado, DURACION_DESPIECE, type MontajeAnimado } from './montaje-animado'
 import type { ClaveModelo } from './registro'
 
 function pieza(
@@ -376,7 +376,7 @@ describe('controles aplicados al montaje (4.6)', () => {
       elegirVistaMontaje(CONTROLES_INICIALES, 'despiece'),
       null,
     )
-    montado.montaje.actualizar(0.15)
+    montado.montaje.actualizar(DURACION_DESPIECE / 2)
     const durante = gpu.position.z
     expect(durante).toBeGreaterThan(gpuBase.z + 3)
     expect(durante).toBeLessThan(gpuBase.z + 12)

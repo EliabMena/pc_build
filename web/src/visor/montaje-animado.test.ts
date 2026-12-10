@@ -12,6 +12,8 @@ import type { ModeloCargado } from './carga'
 import type { Anclaje, PiezaEnVisor } from './configuracion'
 import { avisoRepresentacion, identificadorPieza } from './configuracion'
 import {
+  DURACION_AJUSTE,
+  DURACION_DESPIECE,
   DURACION_ENTRADA,
   DURACION_SALIDA,
   crearMontajeAnimado,
@@ -163,6 +165,85 @@ describe('trayectorias del montaje (4.4)', () => {
     asentar(montaje)
     expect(grupo.children).not.toContain(cpu.modelo)
     expect(liberados).toContain(cpu.modelo)
+  })
+})
+
+describe('ritmo del montaje (4.4)', () => {
+  test('la entrada se aprecia: a la mitad sigue fuera de su anclaje', () => {
+    const { montaje } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+
+    montaje.actualizar(0.5)
+    expect(cpu.modelo.position.z).toBeGreaterThan(1)
+
+    asentar(montaje)
+    expect(cpu.modelo.position.z).toBeCloseTo(0.42, 6)
+  })
+
+  test('la salida se aprecia antes de retirar y liberar el modelo', () => {
+    const { grupo, montaje, liberados } = banco()
+    const cpu = cargado(CPU, 'cpu')
+    montaje.agregar([cpu])
+    asentar(montaje)
+
+    montaje.retirar([])
+    montaje.actualizar(0.5)
+    expect(grupo.children).toContain(cpu.modelo)
+    expect(liberados).not.toContain(cpu.modelo)
+
+    asentar(montaje)
+    expect(grupo.children).not.toContain(cpu.modelo)
+    expect(liberados).toContain(cpu.modelo)
+  })
+
+  test('el ajuste de una pieza ya montada también se aprecia', () => {
+    const { montaje } = banco()
+    const placa = cargado(PLACA, 'placa')
+    const cpu = cargado(CPU, 'cpu')
+    const cooler = cargado(pieza('cooler', { tipo: 'cpu' }, 'cooler_air'), 'cooler')
+    montaje.agregar([placa, cpu, cooler])
+    asentar(montaje)
+    const alturaConCpu = cooler.modelo.position.z
+
+    montaje.retirar([placa.pieza, cooler.pieza])
+    montaje.actualizar(0.3)
+    const aMitad = cooler.modelo.position.z
+    expect(aMitad).toBeLessThan(alturaConCpu)
+
+    asentar(montaje)
+    const asentado = cooler.modelo.position.z
+    expect(aMitad).toBeGreaterThan(asentado + 0.05)
+  })
+
+  test('el despiece también acompaña con un ritmo visible', () => {
+    const { montaje } = banco()
+    const gpu = cargado({ ...GPU, componenteId: 7 }, 'gpu')
+    montaje.agregar([gpu])
+    asentar(montaje)
+
+    montaje.aplicarControles(
+      {
+        vidrio: true,
+        cables: false,
+        ventiladores: true,
+        rgb: true,
+        giroAutomatico: false,
+        vista: 'despiece',
+      },
+      7,
+    )
+    montaje.actualizar(0.5)
+    const aMitad = gpu.modelo.position.z
+
+    asentar(montaje)
+    expect(aMitad).toBeLessThan(gpu.modelo.position.z - 0.1)
+  })
+
+  test('el ritmo conserva la jerarquía entrada, salida y ajuste', () => {
+    expect(DURACION_ENTRADA).toBeGreaterThan(DURACION_SALIDA)
+    expect(DURACION_SALIDA).toBeGreaterThan(DURACION_AJUSTE)
+    expect(DURACION_DESPIECE).toBeGreaterThan(DURACION_AJUSTE)
   })
 })
 
