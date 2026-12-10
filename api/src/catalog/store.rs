@@ -330,14 +330,18 @@ fn push_integers(specs: &mut Vec<KeySpec>, field: &str, value: Option<Vec<i32>>)
 }
 
 fn push_order(query: &mut QueryBuilder<Postgres>, request: &ListRequest) {
+    // Las piezas con precio siempre van primero y las que no lo tienen al
+    // final, sea cual sea el orden elegido. `NULL` es ausencia de dato; un
+    // precio 0 es válido y cuenta como precio.
+    query.push(" ORDER BY (c.reference_price IS NULL) ASC");
     match (request.sort, request.order) {
-        (Sort::Name, Order::Asc) => query.push(" ORDER BY lower(c.name) ASC, c.id ASC"),
-        (Sort::Name, Order::Desc) => query.push(" ORDER BY lower(c.name) DESC, c.id DESC"),
+        (Sort::Name, Order::Asc) => query.push(", lower(c.name) ASC, c.id ASC"),
+        (Sort::Name, Order::Desc) => query.push(", lower(c.name) DESC, c.id DESC"),
         (Sort::Price, Order::Asc) => {
-            query.push(" ORDER BY c.reference_price ASC NULLS LAST, lower(c.name) ASC, c.id ASC")
+            query.push(", c.reference_price ASC, lower(c.name) ASC, c.id ASC")
         }
         (Sort::Price, Order::Desc) => {
-            query.push(" ORDER BY c.reference_price DESC NULLS LAST, lower(c.name) ASC, c.id ASC")
+            query.push(", c.reference_price DESC, lower(c.name) ASC, c.id ASC")
         }
     };
 
