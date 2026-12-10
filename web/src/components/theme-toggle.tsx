@@ -53,7 +53,7 @@ export function ThemeToggle() {
       onClick={alternar}
       aria-label={etiqueta}
       title={etiqueta}
-      className="inline-flex size-11 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface transition-colors duration-150 hover:bg-surface-container"
+      className="inline-flex size-11 items-center justify-center rounded border border-outline-variant bg-surface-container-lowest text-on-surface transition-colors duration-150 hover:bg-surface-container"
     >
       <Icono nombre={tema === 'dark' ? 'sun' : 'moon'} className="size-5" />
     </button>

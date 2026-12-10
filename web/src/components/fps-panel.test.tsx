@@ -105,6 +105,8 @@ test('mientras estima lo dice como estado y no como resultado', () => {
 
   expect(html).toContain('Estimando FPS…')
   expect(html).toContain('role="status"')
+  expect(html).toContain('size-2 shrink-0 rounded-full bg-primary')
+  expect(html).not.toContain('animate-spin')
 })
 
 test('si la estimación falla lo informa sin detalle técnico', () => {

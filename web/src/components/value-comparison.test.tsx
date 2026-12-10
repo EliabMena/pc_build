@@ -262,6 +262,8 @@ test('muestra estado de compatibilidad, precios faltantes y notas del informe', 
   )
 
   expect(html).toContain('Incompatible')
+  expect(html).toContain('bg-error-container')
+  expect(html).toContain('text-on-error-container')
   expect(html).toContain('Precios parciales')
   expect(html).toContain('Gráfica sin precio')
   expect(html).toContain('Los precios son de referencia y provienen del dataset.')

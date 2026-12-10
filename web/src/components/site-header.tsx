@@ -15,13 +15,13 @@ const ENLACES = [
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-outline-variant bg-background/95 backdrop-blur print:hidden">
+    <header className="sticky top-0 z-40 border-b border-outline-variant bg-background print:hidden">
       <div
         className={`${claseContenedor} flex flex-wrap items-center gap-gutter-sm py-gutter-sm`}
       >
         <Link
           to="/"
-          className="inline-flex min-h-11 items-center gap-gutter-sm rounded-full text-title-md text-on-surface"
+          className="inline-flex min-h-11 items-center gap-gutter-sm rounded text-title-md text-on-surface"
           aria-label={`${APP_NAME}, ir al inicio`}
         >
           <span
@@ -37,16 +37,16 @@ export function SiteHeader() {
 
         <nav
           aria-label="Secciones"
-          className="order-3 w-full overflow-x-auto md:order-none md:ml-auto md:w-auto"
+          className="order-3 w-full md:order-none md:ml-auto md:w-auto"
         >
-          <ul className="flex items-center gap-gutter-xs">
+          <ul className="flex flex-wrap items-center gap-gutter-xs">
             {ENLACES.map((enlace) => (
               <li key={enlace.to}>
                 <Link
                   to={enlace.to}
                   className={claseEnlaceNav}
                   activeOptions={{ exact: enlace.to === '/' }}
-                  activeProps={{ className: 'bg-primary text-on-primary' }}
+                  activeProps={{ className: 'border-primary text-on-surface' }}
                   inactiveProps={{
                     className:
                       'text-on-surface-variant hover:bg-surface-container hover:text-on-surface',

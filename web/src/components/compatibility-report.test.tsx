@@ -106,6 +106,9 @@ test('muestra estado global, mensaje y pieza afectada de la API', () => {
   )
 
   expect(html).toContain('Incompatible')
+  expect(html).toContain('bg-error-container')
+  expect(html).toContain('text-on-error-container')
+  expect(html).toContain('<svg aria-hidden="true" class="size-4"')
   expect(html).toContain('El socket del CPU no coincide con la placa.')
   expect(html).toContain('Ryzen sintético')
   expect(html).toContain('Error')
@@ -141,4 +144,19 @@ test('una configuración compatible muestra su estado y las reglas cumplidas', (
   expect(html).toContain('>Compatible<')
   expect(html).toContain('El socket coincide.')
   expect(html).not.toContain('No verificable')
+})
+
+test('la severidad informativa usa token e icono de información, no éxito', () => {
+  const html = renderToStaticMarkup(
+    createElement(InformeCompatibilidad, {
+      informe: informe('compatible', [
+        resultado(1, 'informacion', 'Ryzen sintético', 'El socket coincide.'),
+      ]),
+      piezasCount: 1,
+    }),
+  )
+
+  expect(html).toContain('text-info')
+  expect(html).toContain('M12 11v5.5M12 7.5h.01')
+  expect(html).not.toContain('text-success')
 })

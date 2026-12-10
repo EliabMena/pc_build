@@ -17,6 +17,7 @@ import {
 } from '../lib/fps'
 import { formatearConsumo, formatearPrecio } from '../lib/format'
 import { InformeCompatibilidad } from './compatibility-report'
+import { Icono } from './icon'
 import { claseInsignia, claseTarjeta } from './ui'
 
 type ConfigurationReport = components['schemas']['ConfigurationReport']
@@ -163,6 +164,18 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
             Compatibilidad
           </h2>
           <span className={`${claseInsignia} bg-surface-container text-on-surface`}>
+            <Icono
+              nombre={
+                compatibility.status === 'compatible'
+                  ? 'check'
+                  : compatibility.status === 'compatible_con_advertencias'
+                    ? 'warning'
+                    : compatibility.status === 'incompatible'
+                      ? 'error'
+                      : 'help'
+              }
+              className="size-4"
+            />
             {etiquetaEstado(compatibility.status)}
           </span>
         </div>

@@ -315,7 +315,7 @@ export default function Visor3D({
                   type="button"
                   aria-pressed={activa}
                   onClick={() => irA(vista.id)}
-                  className={`inline-flex min-h-11 items-center justify-center rounded-full border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 sm:min-h-9 ${
+                  className={`inline-flex min-h-11 items-center justify-center rounded border px-gutter-sm py-gutter-xs text-label-sm transition-colors duration-150 sm:min-h-9 ${
                     activa
                       ? 'border-primary bg-primary text-on-primary'
                       : 'border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container'

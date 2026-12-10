@@ -13,7 +13,7 @@ import {
   type Severity,
 } from '../lib/compatibilidad'
 import { Icono } from './icon'
-import { claseBotonSecundario } from './ui'
+import { claseBotonSecundario, claseInsignia } from './ui'
 
 type EstadoInforme = 'cargando' | 'error'
 
@@ -35,14 +35,14 @@ const CLASE_GRUPO: Record<Severity, string> = {
   error: 'text-error',
   advertencia: 'text-warning',
   no_verificable: 'text-unverified',
-  informacion: 'text-success',
+  informacion: 'text-info',
 }
 
-const ICONO_GRUPO: Record<Severity, 'error' | 'warning' | 'help' | 'check'> = {
+const ICONO_GRUPO: Record<Severity, 'error' | 'warning' | 'help' | 'info'> = {
   error: 'error',
   advertencia: 'warning',
   no_verificable: 'help',
-  informacion: 'check',
+  informacion: 'info',
 }
 
 interface InformeCompatibilidadProps {
@@ -114,10 +114,22 @@ export function InformeCompatibilidad({
           {DESCRIPCION_ESTADO[informe.status]}
         </p>
         <span
-          className={`inline-flex items-center gap-gutter-xs rounded-full px-gutter-md py-gutter-xs text-label-lg ${
+          className={`${claseInsignia} text-label-lg ${
             CLASE_ESTADO[informe.status]
           }`}
         >
+          <Icono
+            nombre={
+              informe.status === 'compatible'
+                ? 'check'
+                : informe.status === 'compatible_con_advertencias'
+                  ? 'warning'
+                  : informe.status === 'incompatible'
+                    ? 'error'
+                    : 'help'
+            }
+            className="size-4"
+          />
           {etiquetaEstado(informe.status)}
         </span>
       </div>
@@ -156,7 +168,7 @@ export function InformeCompatibilidad({
                         {resultado.components.map((pieza) => (
                           <li
                             key={`${pieza.category}-${pieza.component_id}`}
-                            className="inline-flex items-center rounded-full bg-surface-container px-gutter-sm py-gutter-xs text-label-sm text-on-surface"
+                            className="inline-flex items-center rounded bg-surface-container px-gutter-sm py-gutter-xs text-label-sm text-on-surface"
                           >
                             {pieza.name}
                           </li>
