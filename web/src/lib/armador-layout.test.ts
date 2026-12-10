@@ -5,16 +5,34 @@ import {
   claseLateralArmador,
   claseListaEspacios,
   claseResumenArmador,
+  claseVisorArmador,
   resumenSeSuperpone,
 } from './armador-layout'
 
+const CLASES_DEL_ARMADOR = [
+  claseArmador,
+  claseColumnaEspacios,
+  claseListaEspacios,
+  claseVisorArmador,
+  claseLateralArmador,
+  claseResumenArmador,
+]
+
 describe('disposición del armador', () => {
-  test('en escritorio reparte espacios, visor y lateral en 30/45/25', () => {
-    expect(claseArmador).toContain(
-      'lg:grid-cols-[minmax(0,3fr)_minmax(0,4.5fr)_minmax(0,2.5fr)]',
-    )
+  test('en escritorio reparte espacios, visor y lateral en 30/45/25 con tokens', () => {
+    expect(claseArmador).toContain('lg:grid-cols-20')
+    expect(claseColumnaEspacios).toContain('lg:col-span-6')
+    expect(claseVisorArmador).toContain('lg:col-span-9')
+    expect(claseLateralArmador).toContain('lg:col-span-5')
     expect(claseArmador).not.toContain('flex')
     expect(claseArmador).not.toContain('hidden')
+  })
+
+  test('solo usa tokens: sin valores arbitrarios entre corchetes', () => {
+    for (const clase of CLASES_DEL_ARMADOR) {
+      expect(clase).not.toContain('[')
+      expect(clase).not.toContain(']')
+    }
   })
 
   test('los espacios y el almacenamiento forman una lista vertical compacta', () => {
@@ -23,9 +41,12 @@ describe('disposición del armador', () => {
     expect(claseListaEspacios).not.toContain('grid-cols')
   })
 
-  test('el lateral se fija solo en escritorio, dentro de su propia columna', () => {
-    expect(claseLateralArmador).toContain('lg:sticky')
-    expect(claseLateralArmador).toContain('lg:top-section')
+  test('el lateral acompaña su columna sin tapar el visor ni ocultar compatibilidad', () => {
+    expect(claseLateralArmador).toContain('flex-col')
+    expect(claseLateralArmador).not.toContain('sticky')
+    expect(claseLateralArmador).not.toContain('fixed')
+    expect(claseLateralArmador).not.toContain('max-h-')
+    expect(claseLateralArmador).not.toContain('overflow-y-auto')
     expect(resumenSeSuperpone(claseLateralArmador)).toBe(false)
     expect(resumenSeSuperpone(claseResumenArmador)).toBe(false)
     expect(claseResumenArmador).not.toContain('bottom-0')
@@ -36,10 +57,10 @@ describe('disposición del armador', () => {
   test('detecta las clases que volverían a tapar el visor', () => {
     expect(resumenSeSuperpone('fixed inset-x-0 bottom-0 z-10')).toBe(true)
     expect(resumenSeSuperpone('-mx-gutter-md bg-surface/95')).toBe(true)
-    expect(resumenSeSuperpone('lg:sticky lg:top-section')).toBe(false)
+    expect(resumenSeSuperpone('lg:col-span-5 flex-col')).toBe(false)
   })
 
-  test('la ruta del armador usa las tres columnas y el lateral sin superposición', async () => {
+  test('la ruta del armador usa las tres columnas sin superposición', async () => {
     const fuente = await Bun.file(new URL('../routes/armador.tsx', import.meta.url)).text()
 
     expect(fuente).toContain('claseArmador')
