@@ -20,11 +20,11 @@ const CLASES_DEL_ARMADOR = [
 
 describe('disposición del armador', () => {
   test('en escritorio reparte espacios, visor y lateral en 30/45/25 con tokens', () => {
-    expect(claseArmador).toContain('lg:grid-cols-20')
-    expect(claseColumnaEspacios).toContain('lg:col-span-6')
-    expect(claseVisorArmador).toContain('lg:col-span-9')
-    expect(claseLateralArmador).toContain('lg:col-span-5')
-    expect(claseArmador).not.toContain('flex')
+    expect(claseArmador).toContain('lg:flex')
+    expect(claseColumnaEspacios).toContain('lg:flex-6')
+    expect(claseVisorArmador).toContain('lg:flex-9')
+    expect(claseLateralArmador).toContain('lg:flex-5')
+    expect(claseArmador).not.toContain('grid-cols')
     expect(claseArmador).not.toContain('hidden')
   })
 

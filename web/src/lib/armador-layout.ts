@@ -12,20 +12,20 @@
  */
 
 /**
- * Rejilla de escritorio de 20 columnas: espacios 6 (30 %), visor 9 (45 %) y
- * lateral 5 (25 %), solo con tokens de Tailwind.
+ * En escritorio, el espacio restante se reparte con flex 6:9:5 (30/45/25 %),
+ * después de descontar los dos gaps; solo usa tokens de Tailwind.
  */
-export const claseArmador = 'grid items-start gap-gutter-lg lg:grid-cols-20'
+export const claseArmador = 'flex flex-col items-start gap-gutter-lg lg:flex-row'
 
 /** Columna izquierda: espacios y almacenamiento en una lista vertical (30 %). */
 export const claseColumnaEspacios =
-  'flex min-w-0 flex-col gap-gutter-lg lg:col-span-6'
+  'flex min-w-0 flex-col gap-gutter-lg lg:flex-6'
 
 /** Lista vertical compacta de espacios, también en escritorio. */
 export const claseListaEspacios = 'flex flex-col gap-gutter-sm'
 
 /** Columna central: el visor 3D y sus controles forman una sola superficie (45 %). */
-export const claseVisorArmador = 'min-w-0 lg:col-span-9'
+export const claseVisorArmador = 'min-w-0 lg:flex-9'
 
 /**
  * Columna derecha: resumen y compatibilidad fijos en su columna (25 %) desde
@@ -34,7 +34,7 @@ export const claseVisorArmador = 'min-w-0 lg:col-span-9'
  * desplazamiento de la cabecera para que la última fila nunca quede cortada.
  */
 export const claseLateralArmador =
-  'flex min-w-0 flex-col gap-gutter-lg lg:col-span-5 lg:sticky lg:top-section lg:max-h-screen lg:overflow-y-auto lg:pb-section'
+  'flex min-w-0 flex-col gap-gutter-lg lg:flex-5 lg:sticky lg:top-section lg:max-h-screen lg:overflow-y-auto lg:pb-section'
 
 /** Tarjeta del resumen, sin posicionamiento propio. */
 export const claseResumenArmador =
