@@ -184,15 +184,12 @@ export function Visor({ piezas, informe = null }: VisorProps) {
           aria-expanded={panelAbierto}
           aria-controls="controles-vista"
           onClick={() => setPanelAbierto((abierto) => !abierto)}
-          className="mb-gutter-sm inline-flex min-h-11 w-full items-center justify-between border border-outline-variant px-gutter-sm text-label-sm text-on-surface lg:hidden"
+          className="armador-controles-toggle mb-gutter-sm min-h-11 w-full items-center justify-between border border-outline-variant px-gutter-sm text-label-sm text-on-surface"
         >
           Controles de vista
           <Icono nombre={panelAbierto ? 'chevronLeft' : 'chevronRight'} className="size-4" />
         </button>
-        <div
-          id="controles-vista"
-          className={`${panelAbierto ? 'block' : 'hidden'} lg:block lg:sticky lg:top-20`}
-        >
+        <div id="controles-vista" data-abierto={panelAbierto} className="armador-controles-panel">
           <PanelControlesVista
             estado={controles}
             puedeAislar={puedeAislar}

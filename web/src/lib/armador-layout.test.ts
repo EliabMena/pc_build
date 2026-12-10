@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  CORTE_TRES_COLUMNAS_REM,
   claseArmadorAncho,
   claseColumnaControles,
   claseColumnaEspacios,
@@ -7,6 +8,8 @@ import {
   claseRejillaArmador,
   claseResumenArmador,
   resumenSeSuperpone,
+  tresColumnasPara,
+  visorProporcion,
 } from './armador-layout'
 
 describe('disposición del armador', () => {
@@ -30,6 +33,28 @@ describe('disposición del armador', () => {
       expect(css).toContain("grid-template-areas: 'espacios visor controles'")
       expect(css).toContain('minmax(0, 1fr)')
     })
+  })
+
+  test('tres columnas solo cuando el visor conserva el 60 %', () => {
+    expect(tresColumnasPara(1280)).toBe(false)
+    expect(tresColumnasPara(1439)).toBe(false)
+    expect(tresColumnasPara(1440)).toBe(true)
+    expect(visorProporcion(1280)).toBeLessThan(0.6)
+    expect(visorProporcion(1440)).toBeGreaterThanOrEqual(0.6)
+  })
+
+  test('la rejilla y la visibilidad de controles comparten el mismo corte', async () => {
+    const css = await Bun.file(new URL('../styles.css', import.meta.url)).text()
+    const visor = await Bun.file(new URL('../visor/visor.tsx', import.meta.url)).text()
+
+    expect(css).toContain(`@media (min-width: ${CORTE_TRES_COLUMNAS_REM}rem)`)
+    expect(css).not.toContain('@media (min-width: 80rem)')
+    expect(css).toContain('.armador-controles-toggle')
+    expect(css).toContain('.armador-controles-panel')
+    expect(visor).not.toContain('lg:hidden')
+    expect(visor).not.toContain('lg:block')
+    expect(visor).toContain('armador-controles-toggle')
+    expect(visor).toContain('armador-controles-panel')
   })
 
   test('expone las áreas de cada columna sin ocultar el visor', () => {

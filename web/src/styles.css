@@ -372,6 +372,19 @@
     min-width: 0;
   }
 
+  /* El mismo corte gobierna la rejilla y la visibilidad del panel. */
+  .armador-controles-toggle {
+    display: inline-flex;
+  }
+
+  .armador-controles-panel {
+    display: none;
+  }
+
+  .armador-controles-panel[data-abierto='true'] {
+    display: block;
+  }
+
   @media (min-width: 64rem) {
     .armador-grilla {
       grid-template-columns: var(--spacing-rail-espacios) minmax(0, 1fr);
@@ -383,18 +396,28 @@
     .armador-espacios {
       padding-right: var(--spacing-gutter-md);
     }
-
-    .armador-controles {
-      padding-left: var(--spacing-gutter-md);
-    }
   }
 
-  @media (min-width: 80rem) {
+  @media (min-width: 90rem) {
     .armador-grilla {
       grid-template-columns:
         var(--spacing-rail-espacios) minmax(0, 1fr)
         var(--spacing-rail-controles);
       grid-template-areas: 'espacios visor controles';
+    }
+
+    .armador-controles {
+      padding-left: var(--spacing-gutter-md);
+    }
+
+    .armador-controles-toggle {
+      display: none;
+    }
+
+    .armador-controles-panel {
+      display: block;
+      position: sticky;
+      top: calc(var(--spacing-section) + var(--spacing-gutter-md));
     }
   }
 }

@@ -41,6 +41,9 @@ test('el panel de controles acompaña al visor sin ocultarlo', () => {
   expect(html).toContain('Controles de vista')
   expect(html).toContain('Cámara')
   expect(html).not.toContain('Ocultar')
+  expect(html).toContain('armador-controles-toggle')
+  expect(html).toContain('armador-controles-panel')
+  expect(html).toContain('data-abierto="false"')
 })
 
 test('sin WebGL el visor avisa que no está disponible y no dibuja alternativa', () => {
