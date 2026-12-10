@@ -367,7 +367,7 @@ function Armador() {
                   return (
                     <li
                       key={categoria.id}
-                      className={`${claseTarjeta} flex flex-col gap-gutter-sm p-gutter-sm ${
+                      className={`${claseTarjeta} flex flex-col gap-gutter-sm ${
                         severidad === undefined ? '' : claseResaltado(severidad)
                       }`}
                     >
@@ -505,7 +505,7 @@ function Armador() {
                   return (
                     <li
                       key={pieza.id}
-                      className={`${claseTarjeta} flex flex-col gap-gutter-sm p-gutter-sm ${
+                      className={`${claseTarjeta} flex flex-col gap-gutter-sm ${
                         severidad === undefined ? '' : claseResaltado(severidad)
                       }`}
                     >
