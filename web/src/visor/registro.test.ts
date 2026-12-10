@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { MODELOS_3D, cargarModelo, esClaveModelo, resolverClave } from './registro'
 import type { Categoria } from '../lib/categories'
 
-const documentoOriginal = globalThis.document
+const descriptorDocumento = Object.getOwnPropertyDescriptor(globalThis, 'document')
 
 /** Canvas falso suficiente para construir las texturas procedurales. */
 function instalarDocumentoFalso() {
@@ -25,15 +25,23 @@ function instalarDocumentoFalso() {
       },
     },
   )
-  globalThis.document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => contexto }),
-  } as unknown as Document
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    writable: true,
+    value: {
+      createElement: () => ({ width: 0, height: 0, getContext: () => contexto }),
+    } as unknown as Document,
+  })
 }
 
 beforeAll(instalarDocumentoFalso)
 
 afterAll(() => {
-  globalThis.document = documentoOriginal
+  if (descriptorDocumento) {
+    Object.defineProperty(globalThis, 'document', descriptorDocumento)
+  } else {
+    Reflect.deleteProperty(globalThis, 'document')
+  }
 })
 
 test('el registro publica las 29 claves del paquete sin duplicados', () => {
