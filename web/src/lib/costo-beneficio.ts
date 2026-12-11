@@ -67,6 +67,34 @@ export function mejoresIndices(valores: readonly (number | null | undefined)[]):
     .map((entrada) => entrada.indice)
 }
 
+/**
+ * Índices con el menor precio por FPS, solo si la comparación es válida.
+ *
+ * `Mejor` no se marca con precios parciales, valores ausentes ni una sola
+ * configuración: la API no determinó una base comparable y la web no la
+ * inventa.
+ */
+export function mejoresPrecioPorFps(
+  reportes: readonly ValueReport[],
+  indiceJuego: number,
+): number[] {
+  if (reportes.length < 2) {
+    return []
+  }
+  if (reportes.some((reporte) => reporte.price_status !== 'completo')) {
+    return []
+  }
+  const precios = reportes.map((reporte) => reporte.games[indiceJuego]?.price_per_fps)
+  if (
+    precios.some(
+      (precio) => typeof precio !== 'number' || !Number.isFinite(precio),
+    )
+  ) {
+    return []
+  }
+  return mejoresIndices(precios)
+}
+
 /** `true` si la fila muestra valores distintos entre configuraciones. */
 export function hayDiferencia(valores: readonly unknown[]): boolean {
   const normalizados = valores.map((valor) =>

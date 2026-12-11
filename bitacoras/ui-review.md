@@ -1,33 +1,29 @@
 # Revisión UI
 
-Base: `origin/main` 3904fa7. L0, L1 Dashboard y L2 FPS aplicados; catálogo/modal, L3–L5 pendientes.
+Base: `origin/main` df2b1c4. L0, L1 Dashboard, L2 FPS y L3 Comparar hechos; catálogo/modal, L3 Armador/visor, L4 y L5 Compartida pendientes.
 
 ## L0 — Base (hecho)
-IBM Plex local (Sans, Condensed, Mono), radios 0–2 px, controles rectangulares, sin sombras, degradados, blur ni brand-magenta/blue/purple. Foco global 2 px; objetivos de 44 px; deshabilitados legibles. Carga, vacío y error en español con reintento.
+IBM Plex local, radios 0–2 px, controles rectangulares, sin sombras/degradados/blur. Foco global 2 px; objetivos 44 px; deshabilitados legibles. Carga, vacío y error en español con reintento.
 
 ## L1 — Dashboard (hecho)
-Registro horizontal bajo cabecera compacta con consultas y cobertura de la API. Encabezados `title-md`; paneles `surface-container-lowest` con reglas de 2 px; vacíos por gráfica; vacío global solo si todo está vacío. Errores primero, luego gráficas, piezas y juegos. Cifras mono tabulares; sin tarjetas anidadas ni cifras inventadas. Solo tokens.
-
-Criterios:
-1. Con piezas y errores y gráficas vacías, cada vacío nombra su métrica; con todo vacío, el global. Pruebas simuladas, sin BD.
-2. Datos, carga y error conservan valores, notas, español y reintento; gráficas con lista accesible; sin datos personales.
-3. En 390 y 1440 px, claro y oscuro: sin desbordamiento, registro adaptable, foco visible; `bun run typecheck`, `bun test` y `bun run build` verdes.
-
-Reproducción sin BD: `bun web/scripts/mock-api-dashboard.ts --port 8082 --mode data|parcial|vacio`; `API_URL=http://localhost:8082 bunx vite dev --port 3101`; abrir `/dashboard` con `playwright-cli -s=l1`.
-
-No sustituye al L1 de contrato.
+Registro horizontal bajo cabecera compacta. Encabezados `title-md`; paneles `surface-container-lowest` con reglas de 2 px; vacíos por gráfica y global. Errores primero. Cifras mono tabulares; solo tokens.
+Criterios: vacíos nombran su métrica; datos, carga y error con notas y reintento; 390/1440 claro/oscuro sin desbordamiento. Pruebas simuladas sin BD; `typecheck`, `test` y `build` verdes.
+Reproducción: `mock-api-dashboard.ts --port 8082 --mode data|parcial|vacio`; `API_URL=http://localhost:8082 bunx vite dev --port 3101`.
 
 ## L1 contrato — API completitud (pendiente)
 Campos desconocidos, presencia, total, filtro y orden antes de paginar. Requiere aprobación del contrato.
 
 ## L2 — FPS (hecho)
-Riel `01 Configuración`/`02 Juegos` y área `03 Resultados`. Una principal: completar CPU/GPU si faltan; con ambas, agregar juego; con juegos, solo lectura. El formulario siempre está disponible; sin CPU/GPU la API responde qué falta. Resultados con rango mono, Estimado, confianza, clasificación y mensajes de la API; sin datos, sin cifra ni barra. Nota de dataset fija; aviso de faltantes sin enlaces.
+Riel `01 Configuración`/`02 Juegos` y área `03 Resultados`. Una principal: completar CPU/GPU o agregar juego. Resultados con rango mono, Estimado, confianza, clasificación y mensajes de la API; sin datos, sin cifra ni barra. Nota de dataset fija; faltantes sin enlaces.
+Archivos: `routes/fps.tsx`, `components/fps-panel.tsx`, `aviso-piezas-faltantes.tsx`, `lib/fps.ts`, `styles.css`, `scripts/mock-api-fps.ts`, `routes/-fps.test.tsx`.
+Criterios: formulario disponible sin piezas y mensaje de API; sin datos no hay cifra ni barra; 390/1440 claro/oscuro, foco y 44 px; `typecheck`, `test` (643), `build` verdes.
+Reproducción: `mock-api-fps.ts --port 8083 --mode data|sin-datos|error`; `API_URL=http://localhost:8083 bunx vite dev --port 3102`.
 
-Archivos: `web/src/routes/fps.tsx`, `web/src/components/fps-panel.tsx`, `aviso-piezas-faltantes.tsx`, `web/src/lib/fps.ts`, `web/src/styles.css`, `web/scripts/mock-api-fps.ts`, `routes/-fps.test.tsx`.
-
-Criterios: 1. Sin CPU/GPU se puede agregar juego y la API conserva su mensaje; la acción principal sigue clara. 2. Rango, Estimado, confianza, clasificación, nota y mensajes del backend se conservan; sin datos suficientes no hay cifra ni barra. 3. En 390 y 1440, claro y oscuro: sin desbordamiento, foco global y objetivos táctiles; `bun run typecheck`, `bun test` (643) y `bun run build` verdes.
-
-Reproducción sin BD: `bun web/scripts/mock-api-fps.ts --port 8083 --mode data|sin-datos|error`; `API_URL=http://localhost:8083 bunx vite dev --port 3102`; `playwright-cli -s=l2 open http://localhost:3102/fps`. El campo libre no descubre juegos: falta un endpoint.
+## L3 — Comparar (hecho)
+Lote `ui-review L3 Comparar` sobre `df2b1c4`. Una acción destacada «Crear configuración»; vacío con «Abrir armador» y entrada compacta etiquetada. Tabla como área principal y controles en riel (móvil: resultados primero). Diferencias con «Difiere» y regla de 2 px, no solo color. «Mejor» solo con precios completos y valores presentes; nunca ganador general. Se conservan agregar, quitar, recuperar, reintento, deshacer y límite de tres. Sin cálculos ni datos nuevos.
+Archivos: `routes/comparar.tsx`, `components/estado-vacio-comparacion.tsx`, `agregar-por-enlace.tsx`, `value-comparison.tsx`, `lib/costo-beneficio.ts`, `styles.css`, `scripts/mock-api-comparar.ts` y pruebas.
+Criterios: 1. vacío con una acción y entrada compacta; agregar/quitar/recuperar sin superar tres. 2. tabla primero; diferencias con etiqueta y regla; «Mejor» con datos comparables. 3. fixtures sin BD: vacío, datos, error y reintento; teclado, 390/1440, claro/oscuro; `typecheck`, `test` (650) y `build` verdes.
+Reproducción: `mock-api-comparar.ts --port 8084 --mode data|error`; `API_URL=http://localhost:8084 bunx vite dev --port 3103`.
 
 ## Catálogo/modal (pendiente)
 Tabla densa, filtros en URL y modal; pestañas `rounded-full` en `catalogo.tsx`.
@@ -38,8 +34,8 @@ Espacios numerados, canvas con panel integrado, controles rectangulares; píldor
 ## L4 — Inicio (pendiente)
 Titular izquierdo, registro clave–valor, índice numerado; píldoras y trío de tarjetas en `index.tsx`.
 
-## L5 — Comparar/compartida (pendiente)
-Riel y tablas; píldoras en `comparar.tsx`; compartida sin reintento.
+## L5 — Compartida (pendiente)
+Compartida sin reintento.
 
 ## Siguiente
-L3 o catálogo/modal. L0: 578; L2: 642 y capturas 1440/390 en ambos temas.
+L3 Armador/visor.

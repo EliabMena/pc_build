@@ -194,6 +194,41 @@ test('no marca mejor precio por punto si las bases de puntaje difieren', () => {
   expect(html).toContain('no cubren las mismas piezas')
 })
 
+test('las diferencias usan regla de 2 px además de la etiqueta', () => {
+  const barata = reporte({
+    games: [juego({ price_per_fps: 9.5 })],
+    price_per_point: 0.22,
+    total_price: 800,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), barata]),
+      etiquetas: ['Base', 'Económica'],
+    }),
+  )
+
+  expect(html).toContain('Difiere')
+  expect(html).toContain('border-l-2')
+  expect(html).toContain('border-outline')
+  expect(html).not.toContain('bg-secondary-container/30')
+})
+
+test('no marca mejor precio por FPS con precios parciales', () => {
+  const barata = reporte({
+    games: [juego({ price_per_fps: 9.5 })],
+    price_status: 'parcial',
+    total_price: 800,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), barata]),
+      etiquetas: ['Base', 'Económica'],
+    }),
+  )
+
+  expect(html).not.toContain('>Mejor<')
+})
+
 test('mientras actualiza no presenta la mejor relación como vigente', () => {
   const barata = reporte({
     games: [juego({ price_per_fps: 9.5 })],

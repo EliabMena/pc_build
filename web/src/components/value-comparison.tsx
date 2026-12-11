@@ -14,6 +14,7 @@ import {
   formatearPrecioPorPunto,
   hayDiferencia,
   mejoresIndices,
+  mejoresPrecioPorFps,
   motivoNoComparablePunto,
   piezaRendimiento,
   type Suggestion,
@@ -73,7 +74,7 @@ export function TablaComparativa({
         aria-label="Tabla comparativa"
         aria-busy={!vigente}
         tabIndex={0}
-        className="w-full overflow-x-auto rounded-xl border border-outline-variant bg-surface-container-lowest"
+        className="w-full overflow-x-auto rounded border border-outline-variant border-t-2 border-t-outline bg-surface-container-lowest"
       >
         <table className="w-full min-w-full border-collapse text-left">
           <caption className="sr-only">
@@ -141,7 +142,9 @@ export function TablaComparativa({
                   etiqueta={`Precio por FPS · ${etiquetaJuego(reportes, indiceJuego)}`}
                   valores={precios}
                   celdas={precios.map((precio) => formatearPrecioPorFps(precio))}
-                  mejores={vigente ? mejoresIndices(precios) : []}
+                  mejores={
+                    vigente ? mejoresPrecioPorFps(reportes, indiceJuego) : []
+                  }
                 />
               )
             })}
@@ -242,10 +245,12 @@ interface FilaTablaProps {
 function FilaTabla({ etiqueta, valores, celdas, mejores = [] }: FilaTablaProps) {
   const difiere = hayDiferencia(valores)
   return (
-    <tr className={difiere ? 'bg-secondary-container/30' : undefined}>
+    <tr>
       <th
         scope="row"
-        className="px-gutter-md py-gutter-sm align-top text-body-md font-semibold text-on-surface"
+        className={`px-gutter-md py-gutter-sm align-top text-body-md font-semibold text-on-surface ${
+          difiere ? 'border-l-2 border-outline' : ''
+        }`}
       >
         <span className="flex flex-wrap items-center gap-gutter-xs">
           {etiqueta}

@@ -219,7 +219,7 @@ function Comparar() {
           alAgregar={agregarPorEnlace}
           accionCrear={
             <Link to="/armador" className={`${claseBotonSecundario} self-start`}>
-              Crear configuración
+              Abrir armador
             </Link>
           }
         />
@@ -241,7 +241,7 @@ function Comparar() {
         <EstadoCarga mensaje="Cargando configuraciones…" />
       ) : (
         <div className="flex flex-col gap-gutter-lg">
-          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-outline-variant pb-gutter-sm">
             <p className="text-body-sm text-on-surface-variant">
               Comparando {ids.length} de {MAXIMO} configuraciones. Los cambios de sugerencias se
               aplican solo a esta vista.
@@ -255,19 +255,98 @@ function Comparar() {
             </button>
           </div>
 
-          <section className={claseTarjeta} aria-labelledby="opciones-comparacion">
-            <h2 id="opciones-comparacion" className="text-title-md text-on-surface">
-              Juego, resolución y calidad
-            </h2>
-            <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-              El precio por FPS usa el FPS central estimado de cada juego. Agrega al menos un
-              juego para calcularlo.
-            </p>
+          <div className="comparar-grilla">
+            <div className="comparar-resultados flex min-w-0 flex-col gap-gutter-lg">
+              {aplicada !== null && veredictoRevalidacion !== null ? (
+                <PanelRevalidacion
+                  mensaje={aplicada.mensaje}
+                  veredicto={veredictoRevalidacion}
+                  puedeDeshacer={anterior !== null}
+                  alDeshacer={deshacer}
+                  alReintentar={() => void consulta.refetch()}
+                />
+              ) : null}
 
-            <form onSubmit={agregar} className="mt-gutter-sm flex flex-col gap-gutter-sm">
-              <div className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
-                <label htmlFor="juego-comparacion">Juego</label>
-                <div className="flex gap-gutter-xs">
+              {!habilitado ? (
+                <section
+                  aria-labelledby="tabla-comparativa"
+                  className="flex flex-col gap-gutter-sm"
+                >
+                  <h2 id="tabla-comparativa" className="text-title-md text-on-surface">
+                    Comparación
+                  </h2>
+                  <div className="flex flex-col items-start gap-gutter-sm rounded border border-dashed border-outline bg-surface-container-low p-gutter-lg">
+                    <Icono nombre="info" className="size-6 text-on-surface-variant" />
+                    <p className="text-title-md text-on-surface">
+                      Agrega un juego para ver el precio por FPS
+                    </p>
+                    <p className="text-body-sm text-on-surface-variant">
+                      Los controles de juego, resolución y calidad están en el riel. La API
+                      necesita esos datos para estimar los FPS y calcular cuánto cuesta cada FPS.
+                    </p>
+                  </div>
+                </section>
+              ) : consulta.isError ? (
+                <PanelError
+                  error={consulta.error}
+                  alReintentar={() => void consulta.refetch()}
+                />
+              ) : consulta.isPending ? (
+                <EstadoCarga mensaje="Calculando costo-beneficio…" />
+              ) : consulta.data === undefined ? (
+                <EstadoCarga mensaje="Calculando costo-beneficio…" />
+              ) : (
+                <>
+                  <section
+                    aria-labelledby="tabla-comparativa"
+                    className="flex flex-col gap-gutter-sm"
+                  >
+                    <div className="flex flex-wrap items-end justify-between gap-gutter-sm">
+                      <h2 id="tabla-comparativa" className="text-headline-md text-on-surface">
+                        Comparación
+                      </h2>
+                      {consulta.isFetching ? (
+                        <p role="status" className="text-body-sm text-on-surface-variant">
+                          Actualizando…
+                        </p>
+                      ) : null}
+                    </div>
+                    <TablaComparativa
+                      informe={consulta.data}
+                      etiquetas={consulta.data.configurations.map(
+                        (_reporte, indice) => `Configuración ${indice + 1}`,
+                      )}
+                      vigente={!consulta.isFetching}
+                    />
+                  </section>
+
+                  <SugerenciasValor
+                    informe={consulta.data}
+                    etiquetas={consulta.data.configurations.map(
+                      (_reporte, indice) => `Configuración ${indice + 1}`,
+                    )}
+                    alAplicar={aplicar}
+                    aplicando={consulta.isFetching}
+                  />
+                </>
+              )}
+            </div>
+
+            <aside
+              aria-labelledby="opciones-comparacion"
+              className={`comparar-controles ${claseTarjeta} flex flex-col gap-gutter-sm`}
+            >
+              <h2 id="opciones-comparacion" className="text-title-md text-on-surface">
+                Juego, resolución y calidad
+              </h2>
+              <p className="text-body-sm text-on-surface-variant">
+                El precio por FPS usa el FPS central estimado de cada juego. Agrega al menos un
+                juego para calcularlo.
+              </p>
+
+              <form onSubmit={agregar} className="flex flex-col gap-gutter-sm">
+                <div className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
+                  <label htmlFor="juego-comparacion">Juego</label>
                   <input
                     id="juego-comparacion"
                     value={textoJuego}
@@ -283,125 +362,64 @@ function Comparar() {
                     Agregar
                   </button>
                 </div>
-              </div>
-            </form>
+              </form>
 
-            {juegos.length > 0 ? (
-              <ul aria-label="Juegos elegidos" className="mt-gutter-sm flex flex-wrap gap-gutter-xs">
-                {juegos.map((juego) => (
-                  <li
-                    key={juego}
-                    className="inline-flex min-h-11 items-center gap-gutter-xs rounded bg-surface-container px-gutter-sm text-label-lg text-on-surface"
-                  >
-                    {juego}
-                    <button
-                      type="button"
-                      aria-label={`Quitar ${juego}`}
-                      className="inline-flex size-11 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                      onClick={() => setJuegos((actuales) => quitarJuego(actuales, juego))}
+              {juegos.length > 0 ? (
+                <ul aria-label="Juegos elegidos" className="flex flex-col gap-gutter-xs">
+                  {juegos.map((juego) => (
+                    <li
+                      key={juego}
+                      className="flex min-h-11 items-center justify-between gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest pl-gutter-sm"
                     >
-                      <Icono nombre="close" className="size-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            <div className="mt-gutter-md grid gap-gutter-sm sm:grid-cols-2">
-              <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
-                Resolución
-                <select
-                  value={resolucion}
-                  onChange={(evento) => setResolucion(evento.target.value)}
-                  className="min-h-11 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
-                >
-                  {RESOLUCIONES.map((opcion) => (
-                    <option key={opcion.valor} value={opcion.valor}>
-                      {opcion.etiqueta}
-                    </option>
+                      <span className="font-mono text-label-sm tracking-widest text-on-surface uppercase">
+                        {juego}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Quitar ${juego}`}
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                        onClick={() => setJuegos((actuales) => quitarJuego(actuales, juego))}
+                      >
+                        <Icono nombre="close" className="size-4" />
+                      </button>
+                    </li>
                   ))}
-                </select>
-              </label>
+                </ul>
+              ) : null}
 
-              <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
-                Calidad
-                <select
-                  value={calidad}
-                  onChange={(evento) => setCalidad(evento.target.value)}
-                  className="min-h-11 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
-                >
-                  {CALIDADES.map((opcion) => (
-                    <option key={opcion.valor} value={opcion.valor}>
-                      {opcion.etiqueta}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </section>
+              <div className="grid gap-gutter-sm">
+                <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
+                  Resolución
+                  <select
+                    value={resolucion}
+                    onChange={(evento) => setResolucion(evento.target.value)}
+                    className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
+                  >
+                    {RESOLUCIONES.map((opcion) => (
+                      <option key={opcion.valor} value={opcion.valor}>
+                        {opcion.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-          {aplicada !== null && veredictoRevalidacion !== null ? (
-            <PanelRevalidacion
-              mensaje={aplicada.mensaje}
-              veredicto={veredictoRevalidacion}
-              puedeDeshacer={anterior !== null}
-              alDeshacer={deshacer}
-              alReintentar={() => void consulta.refetch()}
-            />
-          ) : null}
-
-          {!habilitado ? (
-            <div className="flex flex-col items-start gap-gutter-sm rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-lg">
-              <Icono nombre="info" className="size-6 text-on-surface-variant" />
-              <p className="text-title-md text-on-surface">
-                Agrega un juego para ver el precio por FPS
-              </p>
-              <p className="text-body-sm text-on-surface-variant">
-                La API necesita un juego, una resolución y una calidad para estimar los FPS y
-                calcular cuánto cuesta cada FPS.
-              </p>
-            </div>
-          ) : consulta.isError ? (
-            <PanelError
-              error={consulta.error}
-              alReintentar={() => void consulta.refetch()}
-            />
-          ) : consulta.isPending ? (
-            <EstadoCarga mensaje="Calculando costo-beneficio…" />
-          ) : consulta.data === undefined ? (
-            <EstadoCarga mensaje="Calculando costo-beneficio…" />
-          ) : (
-            <div className="flex flex-col gap-gutter-lg">
-              <section aria-labelledby="tabla-comparativa" className="flex flex-col gap-gutter-sm">
-                <div className="flex flex-wrap items-end justify-between gap-gutter-sm">
-                  <h2 id="tabla-comparativa" className="text-headline-md text-on-surface">
-                    Comparación
-                  </h2>
-                  {consulta.isFetching ? (
-                    <p role="status" className="text-body-sm text-on-surface-variant">
-                      Actualizando…
-                    </p>
-                  ) : null}
-                </div>
-                <TablaComparativa
-                  informe={consulta.data}
-                  etiquetas={consulta.data.configurations.map(
-                    (_reporte, indice) => `Configuración ${indice + 1}`,
-                  )}
-                  vigente={!consulta.isFetching}
-                />
-              </section>
-
-              <SugerenciasValor
-                informe={consulta.data}
-                etiquetas={consulta.data.configurations.map(
-                  (_reporte, indice) => `Configuración ${indice + 1}`,
-                )}
-                alAplicar={aplicar}
-                aplicando={consulta.isFetching}
-              />
-            </div>
-          )}
+                <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
+                  Calidad
+                  <select
+                    value={calidad}
+                    onChange={(evento) => setCalidad(evento.target.value)}
+                    className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
+                  >
+                    {CALIDADES.map((opcion) => (
+                      <option key={opcion.valor} value={opcion.valor}>
+                        {opcion.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </aside>
+          </div>
 
           <AccionesComparacion
             ids={ids}
