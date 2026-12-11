@@ -17,6 +17,7 @@ import type { components } from '../src/api/schema'
 type Configuration = components['schemas']['Configuration']
 type ComponentSummary = components['schemas']['ComponentSummary']
 type ValueComparisonReport = components['schemas']['ValueComparisonReport']
+type ValueConfigurationInput = components['schemas']['ValueConfigurationInput']
 type ValueReport = components['schemas']['ValueReport']
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -72,7 +73,7 @@ const GPU_B = pieza(4, 'gpu', 'Radeon RX 7600', 'AMD', 280)
 const CPU_C = pieza(5, 'cpu', 'Ryzen 5 7600', 'AMD', 210)
 const GPU_C = pieza(6, 'gpu', 'GeForce RTX 4060', 'NVIDIA', 330)
 
-const CONFIGURACIONES: Record<string, Configuration> = {
+export const CONFIGURACIONES: Record<string, Configuration> = {
   [A]: configuracion(A, CPU_A, GPU_A, 1245.6),
   [B]: configuracion(B, CPU_B, GPU_B, 985.4),
   [C]: configuracion(C, CPU_C, GPU_C, 1105.2),
@@ -113,8 +114,8 @@ function reporteBase(): ValueReport {
 
 const JUEGO = 'Cyberpunk 2077'
 
-function informe(): ValueComparisonReport {
-  const a: ValueReport = {
+function reporteA(): ValueReport {
+  return {
     ...reporteBase(),
     compatibility: 'compatible',
     games: [
@@ -154,7 +155,10 @@ function informe(): ValueComparisonReport {
       },
     ],
   }
-  const b: ValueReport = {
+}
+
+function reporteB(): ValueReport {
+  return {
     ...reporteBase(),
     compatibility: 'compatible_con_advertencias',
     games: [
@@ -190,8 +194,51 @@ function informe(): ValueComparisonReport {
     price_per_point: 0.31,
     total_price: 985.4,
   }
+}
+
+const REPORTES: readonly ValueReport[] = [reporteA(), reporteB()]
+
+function firmaComponentes(configuracion: ValueConfigurationInput): string {
+  return (configuracion.components ?? [])
+    .flatMap((linea) =>
+      linea.category === undefined || linea.component_id === undefined
+        ? []
+        : [`${linea.category}:${linea.component_id}`],
+    )
+    .sort()
+    .join('|')
+}
+
+function firmaReporte(reporte: ValueReport): string {
+  return reporte.performance
+    .map((pieza) => `${pieza.category}:${pieza.component_id}`)
+    .sort()
+    .join('|')
+}
+
+/**
+ * Informe con una entrada por configuración solicitada.
+ *
+ * Usa el informe de ejemplo cuyas piezas coinciden; si no hay coincidencia,
+ * conserva el orden de la petición con la plantilla de esa posición.
+ */
+export function construirInforme(
+  configuraciones: readonly ValueConfigurationInput[],
+): ValueComparisonReport {
+  const configurations = configuraciones.map((configuracion, indice) => {
+    const firma = firmaComponentes(configuracion)
+    const plantilla =
+      REPORTES.find((reporte) => firmaReporte(reporte) === firma) ??
+      REPORTES[indice] ??
+      REPORTES[0]
+    return {
+      ...plantilla,
+      label: configuracion.label ?? null,
+    }
+  })
+
   return {
-    configurations: [a, b],
+    configurations,
     notes: [
       'Los precios son de referencia y provienen del dataset.',
       'El precio por FPS usa el FPS central estimado de cada juego.',
@@ -199,6 +246,20 @@ function informe(): ValueComparisonReport {
     quality: 'high',
     resolution: '1920x1080',
   }
+}
+
+/** Respuesta del POST; conserva el modo de error de la revisión visual. */
+export function respuestaComparacion(
+  modo: string,
+  configuraciones: readonly ValueConfigurationInput[],
+): Response {
+  if (modo === 'error') {
+    return Response.json(
+      { code: 'internal', message: 'No se pudo comparar.' },
+      { status: 500 },
+    )
+  }
+  return Response.json(construirInforme(configuraciones))
 }
 
 function leerArgumento(nombre: string): string | undefined {
@@ -209,35 +270,34 @@ function leerArgumento(nombre: string): string | undefined {
 const modo = leerArgumento('mode') ?? 'data'
 const puerto = Number(leerArgumento('port') ?? '8084')
 
-Bun.serve({
-  port: puerto,
-  async fetch(request) {
-    const url = new URL(request.url)
-    if (url.pathname === '/health') {
-      return Response.json({ status: 'ok', database: 'ok' })
-    }
-    if (url.pathname.startsWith('/configurations/') && request.method === 'GET') {
-      const publicId = url.pathname.slice('/configurations/'.length)
-      const encontrada = CONFIGURACIONES[publicId]
-      if (encontrada === undefined) {
-        return Response.json(
-          { code: 'not_found', message: 'La configuración no existe.' },
-          { status: 404 },
-        )
+if (import.meta.main) {
+  Bun.serve({
+    port: puerto,
+    async fetch(request) {
+      const url = new URL(request.url)
+      if (url.pathname === '/health') {
+        return Response.json({ status: 'ok', database: 'ok' })
       }
-      return Response.json(encontrada)
-    }
-    if (url.pathname === '/value/comparisons' && request.method === 'POST') {
-      if (modo === 'error') {
-        return Response.json(
-          { code: 'internal', message: 'No se pudo comparar.' },
-          { status: 500 },
-        )
+      if (url.pathname.startsWith('/configurations/') && request.method === 'GET') {
+        const publicId = url.pathname.slice('/configurations/'.length)
+        const encontrada = CONFIGURACIONES[publicId]
+        if (encontrada === undefined) {
+          return Response.json(
+            { code: 'not_found', message: 'La configuración no existe.' },
+            { status: 404 },
+          )
+        }
+        return Response.json(encontrada)
       }
-      return Response.json(informe())
-    }
-    return new Response('not found', { status: 404 })
-  },
-})
+      if (url.pathname === '/value/comparisons' && request.method === 'POST') {
+        const cuerpo = (await request.json().catch(() => ({}))) as {
+          configurations?: readonly ValueConfigurationInput[]
+        }
+        return respuestaComparacion(modo, cuerpo.configurations ?? [])
+      }
+      return new Response('not found', { status: 404 })
+    },
+  })
 
-console.log(`API simulada de Comparar en http://localhost:${puerto} (modo ${modo})`)
+  console.log(`API simulada de Comparar en http://localhost:${puerto} (modo ${modo})`)
+}
