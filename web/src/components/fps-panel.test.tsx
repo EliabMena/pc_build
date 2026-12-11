@@ -199,6 +199,32 @@ test('si la estimación falla ofrece reintentar cuando hay acción disponible', 
   expect(html).toContain('role="alert"')
 })
 
+test('si la API explica el fallo muestra su mensaje de usuario', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: null,
+      estado: 'error',
+      error: new Error('No se pudo simular.'),
+    }),
+  )
+
+  expect(html).toContain('No se pudo simular.')
+  expect(html).not.toContain('Revisa la conexión')
+})
+
+test('si el fallo es de red lo explica sin detalle técnico', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: null,
+      estado: 'error',
+      error: new Error('fetch failed'),
+    }),
+  )
+
+  expect(html).toContain('No se pudo conectar con la API')
+  expect(html).not.toContain('fetch failed')
+})
+
 test('un rango sin confianza lo dice en lugar de omitirla', () => {
   const html = renderToStaticMarkup(
     createElement(PanelFps, { informe: informe([estimacion({ confidence: null })]) }),

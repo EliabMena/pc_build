@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { aplicarAltaJuego, pasoPanelFps, solicitudSimulacion } from '../lib/fps'
@@ -39,4 +41,11 @@ test('sin piezas la solicitud envía el juego para que la API responda qué falt
     resolution: '1080p',
     quality: 'high',
   })
+})
+
+test('la pantalla entrega al panel el error de la consulta, no solo el estado', () => {
+  const fuente = readFileSync(resolve(import.meta.dir, 'fps.tsx'), 'utf8').replace(/\s+/g, ' ')
+
+  expect(fuente).toContain('<PanelFps informe={consulta.data ?? null}')
+  expect(fuente).toContain('error={consulta.error}')
 })

@@ -5,6 +5,7 @@
  * confianza, clasificación, cuello de botella y datos faltantes. La web no
  * estima FPS: si la API no devuelve rango y etiqueta, aquí no aparece un FPS.
  */
+import { mensajeDeError } from '../api/errors'
 import {
   etiquetaClasificacion,
   etiquetaConfianza,
@@ -26,6 +27,8 @@ type EstadoPanel = 'cargando' | 'error'
 interface PanelFpsProps {
   informe: SimulationReport | null
   estado?: EstadoPanel
+  /** Fallo de la consulta; su mensaje de usuario solo existe si la API lo envía. */
+  error?: unknown
   onReintentar?: () => void
 }
 
@@ -49,12 +52,12 @@ const ESTILO_CLASIFICACION: Record<
 }
 
 /** Resultado del simulador para los juegos elegidos. */
-export function PanelFps({ informe, estado, onReintentar }: PanelFpsProps) {
+export function PanelFps({ informe, estado, error, onReintentar }: PanelFpsProps) {
   const notas = informe === null ? [NOTA_ESTIMACION] : [...new Set([NOTA_ESTIMACION, ...informe.notes])]
 
   return (
     <div className="flex flex-col gap-gutter-md">
-      {contenido(estado, informe, onReintentar)}
+      {contenido(estado, informe, error, onReintentar)}
 
       <section aria-labelledby="notas-fps" className="border-t border-outline-variant pt-gutter-sm">
         <h3 id="notas-fps" className="text-label-sm text-on-surface-variant uppercase">
@@ -73,6 +76,7 @@ export function PanelFps({ informe, estado, onReintentar }: PanelFpsProps) {
 function contenido(
   estado: EstadoPanel | undefined,
   informe: SimulationReport | null,
+  error: unknown,
   onReintentar: (() => void) | undefined,
 ) {
   if (estado === 'cargando') {
@@ -92,6 +96,14 @@ function contenido(
   }
 
   if (estado === 'error') {
+    // `ErrorBody.message` es el texto de usuario de la API; `mensajeDeError`
+    // traduce fallos de red sin mostrar detalle técnico. Sin error disponible
+    // queda la indicación genérica de conexión.
+    const detalle =
+      error === undefined
+        ? 'Revisa la conexión e inténtalo de nuevo.'
+        : mensajeDeError(error)
+
     return (
       <div
         role="alert"
@@ -101,9 +113,7 @@ function contenido(
           <Icono nombre="error" className="mt-gutter-xs size-5 shrink-0" />
           <div>
             <p className="text-body-sm font-semibold">No se pudieron estimar los FPS</p>
-            <p className="mt-gutter-xs text-body-sm">
-              Revisa la conexión e inténtalo de nuevo.
-            </p>
+            <p className="mt-gutter-xs text-body-sm">{detalle}</p>
           </div>
         </div>
         {onReintentar === undefined ? null : (
