@@ -222,7 +222,10 @@ export function TablaComparativa({
       ) : null}
 
       <section aria-labelledby="notas-valor" className="text-body-sm text-on-surface-variant">
-        <h3 id="notas-valor" className="mb-gutter-xs text-label-lg text-on-surface">
+        <h3
+          id="notas-valor"
+          className="mb-gutter-xs text-label-sm text-on-surface-variant uppercase"
+        >
           Sobre estos cálculos
         </h3>
         <ul className="flex list-disc flex-col gap-gutter-xs pl-gutter-lg">
