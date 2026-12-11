@@ -58,7 +58,7 @@ function RootLayout() {
       <div className="flex min-h-screen flex-col">
         <a
           href="#contenido"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-gutter-md focus:left-gutter-md focus:z-50 focus:rounded focus:bg-primary focus:px-gutter-lg focus:py-gutter-sm focus:text-label-lg focus:text-on-primary print:hidden"
+          className="sr-only focus:not-sr-only focus:fixed focus:inline-flex focus:min-h-11 focus:items-center focus:top-gutter-md focus:left-gutter-md focus:z-50 focus:rounded focus:bg-primary focus:px-gutter-lg focus:py-gutter-sm focus:text-label-lg focus:text-on-primary print:hidden"
         >
           Saltar al contenido
         </a>
