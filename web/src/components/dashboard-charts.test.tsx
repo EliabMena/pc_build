@@ -90,6 +90,18 @@ test('un vacío no oculta los datos de la otra gráfica', () => {
   expect(html).not.toContain('Todavía no hay datos para graficar.')
 })
 
+test('los encabezados de las gráficas usan title-md, no label-lg', () => {
+  const html = renderToStaticMarkup(createElement(GraficasDashboard, { informe: informe() }))
+  const encabezados = [...html.matchAll(/<h2[^>]*class="([^"]*)"[^>]*>([^<]*)<\/h2>/g)]
+
+  expect(encabezados).toHaveLength(2)
+  for (const [, clases, texto] of encabezados) {
+    expect(clases).toContain('text-title-md')
+    expect(clases).not.toContain('text-label-lg')
+    expect(texto.trim()).not.toBe('')
+  }
+})
+
 test('sin consultas de FPS no dibuja barras de cobertura', () => {
   const html = renderToStaticMarkup(createElement(GraficasDashboard, { informe: sinCobertura() }))
 

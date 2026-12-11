@@ -56,10 +56,7 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
         className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
         aria-labelledby="grafica-presupuestos"
       >
-        <h2
-          id="grafica-presupuestos"
-          className="text-label-lg tracking-widest text-on-surface uppercase"
-        >
+        <h2 id="grafica-presupuestos" className="text-title-md text-on-surface">
           Presupuestos observados
         </h2>
         <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
@@ -109,10 +106,7 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
         className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
         aria-labelledby="grafica-cobertura"
       >
-        <h2
-          id="grafica-cobertura"
-          className="text-label-lg tracking-widest text-on-surface uppercase"
-        >
+        <h2 id="grafica-cobertura" className="text-title-md text-on-surface">
           Cobertura de los FPS
         </h2>
         <p className="mt-gutter-xs text-body-sm text-on-surface-variant">

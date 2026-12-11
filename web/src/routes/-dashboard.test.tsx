@@ -79,6 +79,42 @@ test('los errores van antes que las piezas', () => {
   )
 })
 
+test('los encabezados de sección usan title-md, no label-lg', () => {
+  const html = renderToStaticMarkup(createElement(ContenidoDashboard, { informe: informe() }))
+  const encabezados = [...html.matchAll(/<h2[^>]*class="([^"]*)"[^>]*>([^<]*)<\/h2>/g)]
+
+  expect(encabezados.length).toBeGreaterThan(0)
+  for (const [, clases, texto] of encabezados) {
+    expect(clases).toContain('text-title-md')
+    expect(clases).not.toContain('text-label-lg')
+    expect(texto.trim()).not.toBe('')
+  }
+})
+
+test('el resumen es un registro horizontal debajo de la cabecera', () => {
+  const html = renderToStaticMarkup(createElement(ContenidoDashboard, { informe: informe() }))
+
+  expect(html).not.toContain('<aside')
+  expect(html).toMatch(/<dl class="[^"]*\bgrid\b[^"]*"/)
+  expect(html.indexOf('Consultas de FPS')).toBeLessThan(
+    html.indexOf('Errores de compatibilidad'),
+  )
+})
+
+test('los errores van antes que gráficas y piezas', () => {
+  const html = renderToStaticMarkup(
+    createElement(ContenidoDashboard, {
+      informe: informe({
+        compatibility_errors: [{ code: 'gpu_length', occurrences: 3, rule: 6 }],
+      }),
+    }),
+  )
+  const errores = html.indexOf('Errores de compatibilidad')
+
+  expect(errores).toBeLessThan(html.indexOf('Presupuestos observados'))
+  expect(errores).toBeLessThan(html.indexOf('Piezas más elegidas'))
+})
+
 test('con todas las métricas vacías aparece el vacío global', () => {
   const html = renderToStaticMarkup(createElement(ContenidoDashboard, { informe: sinDatos() }))
 
