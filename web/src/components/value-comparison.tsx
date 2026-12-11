@@ -13,9 +13,6 @@ import {
   formatearPrecioPorFps,
   formatearPrecioPorPunto,
   hayDiferencia,
-  mejoresIndices,
-  mejoresPrecioPorFps,
-  motivoNoComparablePunto,
   piezaRendimiento,
   type Suggestion,
   type ValueComparisonReport,
@@ -62,7 +59,6 @@ export function TablaComparativa({
   const hayPreciosFaltantes = reportes.some(
     (reporte) => reporte.missing_prices.length > 0,
   )
-  const motivoPunto = motivoNoComparablePunto(reportes)
 
   return (
     <div className="flex flex-col gap-gutter-md">
@@ -125,11 +121,6 @@ export function TablaComparativa({
               celdas={reportes.map((reporte) =>
                 formatearPrecioPorPunto(reporte.price_per_point),
               )}
-              mejores={
-                vigente && motivoPunto === null
-                  ? mejoresIndices(reportes.map((reporte) => reporte.price_per_point))
-                  : []
-              }
             />
 
             {juegos.map((_juego, indiceJuego) => {
@@ -142,9 +133,6 @@ export function TablaComparativa({
                   etiqueta={`Precio por FPS · ${etiquetaJuego(reportes, indiceJuego)}`}
                   valores={precios}
                   celdas={precios.map((precio) => formatearPrecioPorFps(precio))}
-                  mejores={
-                    vigente ? mejoresPrecioPorFps(reportes, indiceJuego) : []
-                  }
                 />
               )
             })}
@@ -214,13 +202,6 @@ export function TablaComparativa({
         </table>
       </div>
 
-      {motivoPunto !== null ? (
-        <p className="flex items-start gap-gutter-xs text-body-sm text-warning">
-          <Icono nombre="info" className="mt-gutter-xs size-4 shrink-0" />
-          <span>{motivoPunto}</span>
-        </p>
-      ) : null}
-
       <section aria-labelledby="notas-valor" className="text-body-sm text-on-surface-variant">
         <h3
           id="notas-valor"
@@ -242,10 +223,9 @@ interface FilaTablaProps {
   etiqueta: string
   valores: readonly unknown[]
   celdas: readonly ReactNode[]
-  mejores?: readonly number[]
 }
 
-function FilaTabla({ etiqueta, valores, celdas, mejores = [] }: FilaTablaProps) {
+function FilaTabla({ etiqueta, valores, celdas }: FilaTablaProps) {
   const difiere = hayDiferencia(valores)
   return (
     <tr>
@@ -270,15 +250,7 @@ function FilaTabla({ etiqueta, valores, celdas, mejores = [] }: FilaTablaProps) 
           key={indice}
           className="px-gutter-md py-gutter-sm align-top text-body-sm text-on-surface tabular-nums"
         >
-          <div className="flex flex-wrap items-center gap-gutter-xs">
-            {celda}
-            {mejores.includes(indice) ? (
-              <span className={`${claseInsignia} bg-success-container text-on-success-container`}>
-                <Icono nombre="check" className="size-3" />
-                Mejor
-              </span>
-            ) : null}
-          </div>
+          <div className="flex flex-wrap items-center gap-gutter-xs">{celda}</div>
         </td>
       ))}
     </tr>

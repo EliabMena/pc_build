@@ -118,7 +118,7 @@ test('la tabla compara precio total, precio por FPS, rango y confianza de la API
   expect(html).toContain(NOTA)
 })
 
-test('resalta la mejor relación y marca las filas que difieren', () => {
+test('marca las filas que difieren sin declarar una mejor configuración', () => {
   const barata = reporte({
     games: [juego({ price_per_fps: 9.5 })],
     price_per_point: 0.22,
@@ -132,8 +132,24 @@ test('resalta la mejor relación y marca las filas que difieren', () => {
   )
 
   expect(html).toContain('Difiere')
-  expect(html).toContain('Mejor')
-  expect((html.match(/>Mejor</g) ?? []).length).toBe(2)
+  expect(html).not.toContain('>Mejor<')
+})
+
+test('la API no publica veredicto: no marca «Mejor» aunque los valores difieran', () => {
+  const barata = reporte({
+    games: [juego({ price_per_fps: 9.5 })],
+    price_per_point: 0.22,
+    total_price: 800,
+  })
+  const html = renderToStaticMarkup(
+    createElement(TablaComparativa, {
+      informe: informe([reporte(), barata]),
+      etiquetas: ['Base', 'Económica'],
+    }),
+  )
+
+  expect(html).not.toContain('Mejor')
+  expect(html).not.toContain('No se marca')
 })
 
 test('si falta el puntaje muestra el nombre y el motivo de la API', () => {
@@ -169,7 +185,7 @@ test('si falta el puntaje muestra el nombre y el motivo de la API', () => {
   expect(html).toContain('La pieza no tiene puntaje de rendimiento en el modelo de FPS.')
 })
 
-test('no marca mejor precio por punto si las bases de puntaje difieren', () => {
+test('tampoco marca «Mejor» cuando las bases de puntaje difieren', () => {
   const soloCpu = reporte({
     performance: [
       {
@@ -190,8 +206,8 @@ test('no marca mejor precio por punto si las bases de puntaje difieren', () => {
     }),
   )
 
-  expect(html).not.toContain('>Mejor<')
-  expect(html).toContain('no cubren las mismas piezas')
+  expect(html).not.toContain('Mejor')
+  expect(html).not.toContain('No se marca')
 })
 
 test('las diferencias usan regla de 2 px además de la etiqueta', () => {
@@ -213,7 +229,7 @@ test('las diferencias usan regla de 2 px además de la etiqueta', () => {
   expect(html).not.toContain('bg-secondary-container/30')
 })
 
-test('no marca mejor precio por FPS con precios parciales', () => {
+test('con precios parciales tampoco declara una mejor configuración', () => {
   const barata = reporte({
     games: [juego({ price_per_fps: 9.5 })],
     price_status: 'parcial',
@@ -226,10 +242,10 @@ test('no marca mejor precio por FPS con precios parciales', () => {
     }),
   )
 
-  expect(html).not.toContain('>Mejor<')
+  expect(html).not.toContain('Mejor')
 })
 
-test('mientras actualiza no presenta la mejor relación como vigente', () => {
+test('mientras actualiza mantiene las diferencias y no declara un ganador', () => {
   const barata = reporte({
     games: [juego({ price_per_fps: 9.5 })],
     price_per_point: 0.22,
@@ -243,7 +259,7 @@ test('mientras actualiza no presenta la mejor relación como vigente', () => {
     }),
   )
 
-  expect(html).not.toContain('>Mejor<')
+  expect(html).not.toContain('Mejor')
   expect(html).toContain('Difiere')
   expect(html).toContain('aria-busy="true"')
 })

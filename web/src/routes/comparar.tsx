@@ -13,6 +13,7 @@ import { SugerenciasValor, PanelRevalidacion, TablaComparativa } from '../compon
 import {
   claseBotonPrimario,
   claseBotonSecundario,
+  claseEnlaceSecundario,
   claseTarjeta,
 } from '../components/ui'
 import {
@@ -219,7 +220,7 @@ function Comparar() {
         <EstadoVacioComparacion
           alAgregar={agregarPorEnlace}
           accionCrear={
-            <Link to="/armador" className={`${claseBotonSecundario} self-start`}>
+            <Link to="/armador" className={claseEnlaceSecundario}>
               Abrir armador
             </Link>
           }
@@ -428,7 +429,7 @@ function Comparar() {
             alQuitar={quitar}
             alAgregar={agregarPorEnlace}
           >
-            <Link to="/armador" className={claseBotonSecundario}>
+            <Link to="/armador" className={claseEnlaceSecundario}>
               Agregar otra configuración
             </Link>
           </AccionesComparacion>

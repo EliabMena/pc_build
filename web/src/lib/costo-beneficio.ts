@@ -2,7 +2,8 @@
  * Presentación de costo-beneficio y comparación (spec 3.6).
  *
  * La web no calcula precios, FPS ni compatibilidad: arma la petición con las
- * piezas guardadas y presenta el informe de la API. Las sugerencias solo se
+ * piezas guardadas y presenta el informe de la API. Tampoco declara una mejor
+ * configuración: el contrato no publica ese veredicto. Las sugerencias solo se
  * aplican a copias de la comparación; cada cambio se revalida contra la API.
  */
 import type { components } from '../api/schema'
@@ -42,57 +43,6 @@ export function construirSolicitudValor({
     resolution: resolucion,
     quality: calidad,
   }
-}
-
-/**
- * Índices con el menor valor finito.
- *
- * Sirve para marcar la mejor relación precio/FPS o precio/punto. Con un solo
- * valor no hay comparación y con valores ausentes no se inventa un ganador.
- */
-export function mejoresIndices(valores: readonly (number | null | undefined)[]): number[] {
-  const finitos = valores.flatMap((valor, indice) =>
-    typeof valor === 'number' && Number.isFinite(valor) ? [{ valor, indice }] : [],
-  )
-  if (finitos.length < 2) {
-    return []
-  }
-  const minimo = Math.min(...finitos.map((entrada) => entrada.valor))
-  const maximo = Math.max(...finitos.map((entrada) => entrada.valor))
-  if (Math.abs(maximo - minimo) < 1e-9) {
-    return []
-  }
-  return finitos
-    .filter((entrada) => Math.abs(entrada.valor - minimo) < 1e-9)
-    .map((entrada) => entrada.indice)
-}
-
-/**
- * Índices con el menor precio por FPS, solo si la comparación es válida.
- *
- * `Mejor` no se marca con precios parciales, valores ausentes ni una sola
- * configuración: la API no determinó una base comparable y la web no la
- * inventa.
- */
-export function mejoresPrecioPorFps(
-  reportes: readonly ValueReport[],
-  indiceJuego: number,
-): number[] {
-  if (reportes.length < 2) {
-    return []
-  }
-  if (reportes.some((reporte) => reporte.price_status !== 'completo')) {
-    return []
-  }
-  const precios = reportes.map((reporte) => reporte.games[indiceJuego]?.price_per_fps)
-  if (
-    precios.some(
-      (precio) => typeof precio !== 'number' || !Number.isFinite(precio),
-    )
-  ) {
-    return []
-  }
-  return mejoresIndices(precios)
 }
 
 /** `true` si la fila muestra valores distintos entre configuraciones. */
@@ -155,35 +105,6 @@ export function piezaRendimiento(
     return { nombre: faltante.name, motivo: faltante.reason }
   }
   return { nombre: 'Sin datos suficientes', motivo: null }
-}
-
-function basePuntos(reporte: ValueReport): string {
-  return reporte.performance
-    .map((pieza) => pieza.category)
-    .sort()
-    .join('+')
-}
-
-/**
- * Motivo por el que el precio por punto no es comparable entre configuraciones.
- *
- * La relación usa como denominador las piezas con puntaje. Si una configuración
- * incluye CPU y GPU y otra solo una, marcar «Mejor» compararía bases distintas.
- */
-export function motivoNoComparablePunto(
-  reportes: readonly ValueReport[],
-): string | null {
-  if (reportes.length < 2) {
-    return null
-  }
-  const bases = new Set(reportes.map(basePuntos))
-  if (bases.size > 1) {
-    return 'No se marca «Mejor» en precio por punto: las configuraciones no cubren las mismas piezas con puntaje de rendimiento.'
-  }
-  if (reportes.some((reporte) => reporte.price_per_point == null)) {
-    return 'No se marca «Mejor» en precio por punto: falta esa relación en al menos una configuración.'
-  }
-  return null
 }
 
 /**
