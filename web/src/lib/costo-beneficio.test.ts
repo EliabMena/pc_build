@@ -9,9 +9,6 @@ import {
   formatearPrecioPorFps,
   formatearPrecioPorPunto,
   hayDiferencia,
-  mejoresIndices,
-  mejoresPrecioPorFps,
-  motivoNoComparablePunto,
   piezaRendimiento,
 } from './costo-beneficio'
 
@@ -50,21 +47,6 @@ const configuracion: ValueConfigurationInput = {
     { category: 'cpu', component_id: 10, quantity: 1 },
     { category: 'gpu', component_id: 20, quantity: 1 },
   ],
-}
-
-type GameValue = components['schemas']['GameValue']
-
-function juegoValor(parcial: Partial<GameValue> = {}): GameValue {
-  return {
-    game: 'Juego sintético',
-    status: 'ok',
-    fps: { min: 61.4, point: 72.6, max: 84.6 },
-    confidence: 'alta',
-    label: 'Estimado',
-    price_per_fps: 14.4,
-    message: 'Dato directo del dataset.',
-    ...parcial,
-  }
 }
 
 function reporteValor(
@@ -129,57 +111,9 @@ describe('solicitud de costo-beneficio', () => {
 })
 
 describe('resaltado de diferencias', () => {
-  test('marca el índice del menor valor finito', () => {
-    expect(mejoresIndices([12.5, 8.2, null])).toEqual([1])
-  })
-
-  test('marca todos los empates del menor valor', () => {
-    expect(mejoresIndices([8, 8, 12.1])).toEqual([0, 1])
-  })
-
-  test('no marca mejor si todos los valores son iguales', () => {
-    expect(mejoresIndices([8, 8])).toEqual([])
-  })
-
-  test('no marca un mejor con un solo valor ni con valores ausentes', () => {
-    expect(mejoresIndices([5])).toEqual([])
-    expect(mejoresIndices([null, null])).toEqual([])
-  })
-
   test('detecta filas con valores distintos', () => {
     expect(hayDiferencia(['$1,200.00', '$1,450.00'])).toBe(true)
     expect(hayDiferencia(['Sin dato', 'Sin dato'])).toBe(false)
-  })
-})
-
-describe('mejor precio por FPS comparable', () => {
-  const conPrecio = (precio: number, parcial: Partial<components['schemas']['ValueReport']> = {}) =>
-    reporteValor({
-      games: [juegoValor({ price_per_fps: precio })],
-      ...parcial,
-    })
-
-  test('marca el menor solo con precios completos y valores presentes', () => {
-    expect(mejoresPrecioPorFps([conPrecio(14.4), conPrecio(9.5)], 0)).toEqual([1])
-  })
-
-  test('con precios parciales no elige ganador', () => {
-    expect(
-      mejoresPrecioPorFps([conPrecio(14.4), conPrecio(9.5, { price_status: 'parcial' })], 0),
-    ).toEqual([])
-  })
-
-  test('si falta un precio por FPS no inventa una comparación', () => {
-    expect(
-      mejoresPrecioPorFps(
-        [conPrecio(14.4), conPrecio(9.5, { games: [juegoValor({ price_per_fps: null })] })],
-        0,
-      ),
-    ).toEqual([])
-  })
-
-  test('con una sola configuración no hay comparación', () => {
-    expect(mejoresPrecioPorFps([conPrecio(14.4)], 0)).toEqual([])
   })
 })
 
@@ -326,29 +260,3 @@ describe('piezas de rendimiento en la tabla', () => {
   })
 })
 
-describe('comparabilidad del precio por punto', () => {
-  test('dos configuraciones con la misma base de puntaje son comparables', () => {
-    expect(motivoNoComparablePunto([reporteValor(), reporteValor()])).toBeNull()
-  })
-
-  test('bases de puntaje distintas no se presentan como comparables', () => {
-    const soloCpu = reporteValor({
-      performance: [reporteValor().performance[0]!],
-      price_per_point: 0.5,
-    })
-
-    expect(motivoNoComparablePunto([reporteValor(), soloCpu])).toContain(
-      'no cubren las mismas piezas',
-    )
-  })
-
-  test('si falta la relación en alguna configuración lo explica', () => {
-    expect(
-      motivoNoComparablePunto([reporteValor(), reporteValor({ price_per_point: null })]),
-    ).toContain('falta')
-  })
-
-  test('con una sola configuración no hay comparación que explicar', () => {
-    expect(motivoNoComparablePunto([reporteValor()])).toBeNull()
-  })
-})

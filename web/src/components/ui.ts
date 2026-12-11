@@ -12,6 +12,10 @@ export const claseBotonPrimario =
 export const claseBotonSecundario =
   'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded border border-outline bg-transparent px-gutter-md py-gutter-sm text-label-lg text-on-surface transition-colors duration-150 hover:bg-surface-container disabled:cursor-not-allowed disabled:border-outline-variant disabled:text-on-surface-variant disabled:opacity-100'
 
+/** Enlace secundario compacto, con subrayado y objetivo táctil de 44 px. */
+export const claseEnlaceSecundario =
+  'inline-flex min-h-11 w-fit items-center gap-gutter-xs text-label-lg text-on-surface underline decoration-outline-variant underline-offset-4 transition-colors duration-150 hover:decoration-primary'
+
 /** Acción principal sobre una superficie inversa. */
 export const claseBotonInverso =
   'inline-flex min-h-11 w-fit items-center justify-center gap-gutter-sm rounded bg-inverse-primary px-gutter-md py-gutter-sm text-label-lg text-inverse-surface transition-colors duration-150 hover:opacity-90 focus-visible:outline-inverse-primary'
