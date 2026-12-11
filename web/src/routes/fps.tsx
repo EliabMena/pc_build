@@ -165,6 +165,7 @@ function PanelFpsRuta() {
           <PanelFps
             informe={consulta.data ?? null}
             estado={estado}
+            error={consulta.error}
             onReintentar={() => {
               void consulta.refetch()
             }}
