@@ -1,9 +1,10 @@
 /**
  * Pruebas Playwright de los filtros del catálogo (ui-review).
  *
- * Verifican el layout compacto de escritorio, el apilado móvil sin
- * desbordamiento horizontal y que los filtros dinámicos de la categoría
- * sigan intactos. Solo leen el catálogo: no escriben datos.
+ * Verifican el riel compacto de escritorio, el apilado móvil sin
+ * desbordamiento horizontal, que los filtros dinámicos de la categoría sigan
+ * intactos y que la lista se actualice sin botón. Solo leen el catálogo: no
+ * escriben datos.
  */
 import { expect, test, type Locator, type Page } from 'playwright/test'
 
@@ -26,7 +27,6 @@ function controlesDelFormulario(page: Page): Locator[] {
     campo(page, 'Precio mínimo (USD)'),
     campo(page, 'Precio máximo (USD)'),
     campo(page, 'Ordenar por'),
-    page.getByRole('button', { name: 'Aplicar filtros' }),
   ]
 }
 
@@ -41,21 +41,6 @@ async function cajasDeControles(page: Page) {
   return cajas
 }
 
-function contarFilas(cajas: Array<{ y: number }>): number {
-  const ordenadas = cajas
-    .map((caja) => caja.y)
-    .sort((a, b) => a - b)
-  let filas = 0
-  let ultimaY = Number.NEGATIVE_INFINITY
-  for (const y of ordenadas) {
-    if (y - ultimaY > 8) {
-      filas += 1
-      ultimaY = y
-    }
-  }
-  return filas
-}
-
 async function sinDesbordamientoHorizontal(page: Page) {
   const medidas = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -64,28 +49,31 @@ async function sinDesbordamientoHorizontal(page: Page) {
   expect(medidas.scrollWidth).toBeLessThanOrEqual(medidas.clientWidth + 1)
 }
 
-test('escritorio: filtros en una línea horizontal y formulario compacto', async ({
+test('escritorio: riel de filtros a la izquierda y resultados a la derecha', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'escritorio', 'solo escritorio')
   await abrirCatalogo(page)
 
-  const formulario = page.locator('form')
-  await expect(formulario).toBeVisible()
+  const riel = page.getByRole('complementary', { name: 'Filtros' })
+  await expect(riel).toBeVisible()
+  await expect(page.locator('form')).toBeVisible()
 
-  const cajas = await cajasDeControles(page)
-  const arriba = Math.min(...cajas.map((caja) => caja.y))
-  const abajo = Math.max(...cajas.map((caja) => caja.y))
-  expect(abajo - arriba).toBeLessThanOrEqual(2)
-
-  const cajaFormulario = await formulario.boundingBox()
-  expect(cajaFormulario).not.toBeNull()
-  expect(cajaFormulario!.height).toBeLessThan(240)
+  const cajaRiel = await riel.boundingBox()
+  const cajaResultados = await page
+    .getByRole('heading', { name: 'Resultados' })
+    .boundingBox()
+  expect(cajaRiel).not.toBeNull()
+  expect(cajaResultados).not.toBeNull()
+  expect(cajaRiel!.x + cajaRiel!.width).toBeLessThan(cajaResultados!.x)
+  expect(cajaRiel!.height).toBeLessThan(760)
 
   await page.screenshot({ path: testInfo.outputPath('catalogo-filtros-escritorio.png') })
 })
 
-test('escritorio 1024: filtros compactos en máximo dos filas', async ({ page }, testInfo) => {
+test('escritorio 1024: riel compacto y sin desbordamiento horizontal', async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== 'escritorio-compacto', 'solo 1024')
 
   await abrirCatalogo(page)
@@ -93,14 +81,16 @@ test('escritorio 1024: filtros compactos en máximo dos filas', async ({ page },
   await sinDesbordamientoHorizontal(page)
 
   const cajas = await cajasDeControles(page)
-  expect(contarFilas(cajas)).toBeLessThanOrEqual(2)
-
   const ventana = page.viewportSize()
   expect(ventana).not.toBeNull()
   for (const caja of cajas) {
     expect(caja.x).toBeGreaterThanOrEqual(0)
     expect(caja.x + caja.width).toBeLessThanOrEqual(ventana!.width + 1)
   }
+
+  const cajaRiel = await page.getByRole('complementary', { name: 'Filtros' }).boundingBox()
+  expect(cajaRiel).not.toBeNull()
+  expect(cajaRiel!.height).toBeLessThan(760)
 
   await page.screenshot({
     path: testInfo.outputPath('catalogo-filtros-escritorio-1024.png'),
@@ -149,15 +139,16 @@ test('filtros dinámicos por categoría siguen intactos', async ({ page }, testI
   await expect(campo(page, 'Socket')).toHaveCount(0)
 })
 
-test('aplicar filtros conserva el comportamiento y los chips activos', async ({
-  page,
-}, testInfo) => {
+test('los filtros se aplican sin botón y quedan en la URL', async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.startsWith('escritorio'), 'solo escritorio')
   await abrirCatalogo(page)
 
   await campo(page, 'Marca').fill('AMD')
-  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
 
   await expect(page).toHaveURL(/marca=AMD/)
   await expect(page.getByRole('list', { name: 'Filtros activos' })).toContainText('Marca: AMD')
+
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click()
+  await expect(campo(page, 'Marca')).toHaveValue('')
+  await expect(page).not.toHaveURL(/marca=/)
 })

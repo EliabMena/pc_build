@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   useCatalogo,
   useCompatibilidadCandidatos,
@@ -17,14 +17,21 @@ import {
   claseInsignia,
   claseTarjeta,
 } from '../components/ui'
-import { CATEGORIAS, nombreCategoria } from '../lib/categories'
+import { CATEGORIAS, nombreCategoria, type Categoria } from '../lib/categories'
 import {
   categoriaAceptaRam,
   categoriaAceptaSocket,
+  crearTemporizadorFiltros,
+  filtrosDesdeTexto,
+  firmaFiltros,
+  limpiarFiltrosCatalogo,
   ordenDesdeValor,
   parsearFiltrosCatalogo,
+  textoDesdeFiltros,
+  validarTextoFiltros,
   valorOrden,
   type FiltrosUrlCatalogo,
+  type TextoFiltrosCatalogo,
 } from '../lib/catalog-filters'
 import { formatearEntero, formatearPrecio } from '../lib/format'
 import { agregarPieza, leerPiezas, textoAgregarPieza, type PiezaElegida } from '../lib/mi-configuracion'
@@ -39,6 +46,12 @@ import { VisorPieza } from '../visor/visor-pieza'
 
 const TAMANO_PAGINA = 12
 
+const CLASE_CAMPO =
+  'min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-sm text-on-surface placeholder:text-on-surface-variant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+
+const CLASE_ETIQUETA =
+  'mb-gutter-xs block text-label-xs tracking-wide text-on-surface-variant uppercase'
+
 type ClaveFiltro = 'q' | 'marca' | 'socket' | 'ram' | 'min' | 'max'
 
 interface ChipFiltro {
@@ -52,28 +65,40 @@ export const Route = createFileRoute('/catalogo')({
   component: Catalogo,
 })
 
-function textoDe(datos: FormData, nombre: string): string | undefined {
-  const valor = datos.get(nombre)
-  if (typeof valor !== 'string') {
-    return undefined
-  }
-  const limpio = valor.trim()
-  return limpio === '' ? undefined : limpio
-}
-
-function precioDe(datos: FormData, nombre: string): number | undefined {
-  const valor = textoDe(datos, nombre)
-  if (valor === undefined) {
-    return undefined
-  }
-  const numero = Number(valor)
-  return Number.isFinite(numero) && numero >= 0 ? numero : Number.NaN
-}
-
 function Catalogo() {
   const busqueda = Route.useSearch()
   const navegar = Route.useNavigate()
+  const [texto, setTexto] = useState<TextoFiltrosCatalogo>(() => textoDesdeFiltros(busqueda))
   const [errorFiltros, setErrorFiltros] = useState<string | undefined>(undefined)
+
+  const busquedaRef = useRef(busqueda)
+  busquedaRef.current = busqueda
+  const textoRef = useRef(texto)
+  textoRef.current = texto
+  const filtrosRef = useRef(busqueda)
+  const firmaActualRef = useRef(firmaFiltros(busqueda))
+  const origenPropioRef = useRef<string | null>(null)
+  const [espera] = useState(() => crearTemporizadorFiltros())
+
+  const firmaUrl = firmaFiltros(busqueda)
+
+  useEffect(() => {
+    if (origenPropioRef.current === firmaUrl) {
+      origenPropioRef.current = null
+      return
+    }
+
+    const actual = busquedaRef.current
+    firmaActualRef.current = firmaUrl
+    filtrosRef.current = actual
+    espera.cancelar()
+    const desdeUrl = textoDesdeFiltros(actual)
+    textoRef.current = desdeUrl
+    setTexto(desdeUrl)
+    setErrorFiltros(undefined)
+  }, [firmaUrl, espera])
+
+  useEffect(() => () => espera.cancelar(), [espera])
 
   const categoria = busqueda.categoria
   const nombreCategoriaActual = nombreCategoria(categoria)
@@ -145,71 +170,136 @@ function Catalogo() {
     chips.push({ clave: 'max', etiqueta: `Hasta ${formatearPrecio(busqueda.max)}` })
   }
 
+  function navegarCon(siguiente: FiltrosUrlCatalogo) {
+    const firma = firmaFiltros(siguiente)
+    if (firma === firmaActualRef.current) {
+      return
+    }
+    firmaActualRef.current = firma
+    filtrosRef.current = siguiente
+    origenPropioRef.current = firma
+    void navegar({ search: () => siguiente })
+  }
+
+  function aplicarTexto() {
+    const error = validarTextoFiltros(textoRef.current)
+    setErrorFiltros(error)
+    if (error !== undefined) {
+      return
+    }
+    navegarCon(filtrosDesdeTexto(filtrosRef.current, textoRef.current))
+  }
+
+  function programarTexto() {
+    const error = validarTextoFiltros(textoRef.current)
+    setErrorFiltros(error)
+    if (error !== undefined) {
+      espera.cancelar()
+      return
+    }
+    espera.programar(aplicarTexto)
+  }
+
+  function cambiarTexto(campo: keyof TextoFiltrosCatalogo, valor: string) {
+    const siguiente = { ...textoRef.current, [campo]: valor }
+    textoRef.current = siguiente
+    setTexto(siguiente)
+    programarTexto()
+  }
+
+  function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    espera.volcar()
+  }
+
+  function alTeclear(evento: KeyboardEvent<HTMLFormElement>) {
+    if (evento.key !== 'Enter' || evento.nativeEvent.isComposing) {
+      return
+    }
+    const objetivo = evento.target
+    if (objetivo instanceof HTMLInputElement) {
+      evento.preventDefault()
+      espera.volcar()
+    }
+  }
+
+  function cambiarCategoria(id: Categoria) {
+    espera.cancelar()
+    const base = filtrosDesdeTexto(filtrosRef.current, textoRef.current)
+    const siguiente: FiltrosUrlCatalogo = {
+      ...base,
+      categoria: id,
+      socket: undefined,
+      ram: undefined,
+    }
+    const siguienteTexto = { ...textoRef.current, socket: '', ram: '' }
+    textoRef.current = siguienteTexto
+    setTexto(siguienteTexto)
+    navegarCon(siguiente)
+  }
+
+  function cambiarOrden(valor: string) {
+    const orden = ordenDesdeValor(valor)
+    if (orden === undefined) {
+      return
+    }
+    espera.cancelar()
+    const base = filtrosDesdeTexto(filtrosRef.current, textoRef.current)
+    navegarCon({ ...base, orden: orden.orden, dir: orden.dir })
+  }
+
   function quitarFiltro(clave: ClaveFiltro) {
-    void navegar({
-      search: (anterior) => {
-        const siguiente: FiltrosUrlCatalogo = {
-          ...anterior,
-          pagina: undefined,
-          pieza: undefined,
-        }
-        delete siguiente[clave]
-        return siguiente
-      },
-    })
+    espera.cancelar()
+    const base = filtrosDesdeTexto(filtrosRef.current, textoRef.current)
+    const siguiente: FiltrosUrlCatalogo = { ...base, pagina: undefined, pieza: undefined }
+    delete siguiente[clave]
+    const siguienteTexto = textoDesdeFiltros(siguiente)
+    textoRef.current = siguienteTexto
+    setTexto(siguienteTexto)
+    setErrorFiltros(undefined)
+    navegarCon(siguiente)
   }
 
   function limpiarFiltros() {
-    void navegar({
-      search: (anterior) => ({
-        categoria: anterior.categoria,
-        orden: anterior.orden,
-        dir: anterior.dir,
-      }),
-    })
+    espera.cancelar()
+    const siguiente = limpiarFiltrosCatalogo(filtrosRef.current)
+    const siguienteTexto = textoDesdeFiltros(siguiente)
+    textoRef.current = siguienteTexto
+    setTexto(siguienteTexto)
+    setErrorFiltros(undefined)
+    navegarCon(siguiente)
   }
 
-  function aplicarFiltros(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault()
-    const datos = new FormData(evento.currentTarget)
-    const minimo = precioDe(datos, 'min')
-    const maximo = precioDe(datos, 'max')
+  function cambiarSoloCompatibles(activo: boolean) {
+    espera.cancelar()
+    const base = filtrosDesdeTexto(filtrosRef.current, textoRef.current)
+    navegarCon({ ...base, soloCompatible: activo ? true : undefined })
+  }
 
-    if (
-      (minimo !== undefined && Number.isNaN(minimo)) ||
-      (maximo !== undefined && Number.isNaN(maximo))
-    ) {
-      setErrorFiltros('Escribe precios válidos, sin letras ni signos.')
-      return
-    }
-    if (minimo !== undefined && maximo !== undefined && minimo > maximo) {
-      setErrorFiltros('El precio mínimo no puede ser mayor que el máximo.')
-      return
-    }
-
-    const orden = ordenDesdeValor(String(datos.get('orden') ?? 'name-asc'))
-    setErrorFiltros(undefined)
-
-    void navegar({
-      search: (anterior) => ({
-        ...anterior,
-        q: textoDe(datos, 'q'),
-        marca: textoDe(datos, 'marca'),
-        socket: categoriaAceptaSocket(categoria) ? textoDe(datos, 'socket') : undefined,
-        ram: categoriaAceptaRam(categoria) ? textoDe(datos, 'ram') : undefined,
-        min: minimo,
-        max: maximo,
-        orden: orden?.orden,
-        dir: orden?.dir,
-        pagina: undefined,
-        pieza: undefined,
-      }),
+  function irAPagina(destino: number) {
+    espera.cancelar()
+    const base = filtrosDesdeTexto(filtrosRef.current, textoRef.current)
+    navegarCon({
+      ...base,
+      pagina: destino === 1 ? undefined : destino,
+      pieza: undefined,
     })
   }
 
   function abrirFicha(id: number) {
-    void navegar({ search: (anterior) => ({ ...anterior, pieza: id }) })
+    espera.cancelar()
+    const error = validarTextoFiltros(textoRef.current)
+    const base =
+      error === undefined
+        ? filtrosDesdeTexto(filtrosRef.current, textoRef.current)
+        : filtrosRef.current
+    navegarCon({ ...base, pagina: filtrosRef.current.pagina, pieza: id })
   }
+
+  const activos =
+    chips.length === 0
+      ? 'Sin filtros'
+      : `${chips.length} activo${chips.length === 1 ? '' : 's'}`
 
   return (
     <div>
@@ -229,18 +319,7 @@ function Catalogo() {
                   <button
                     type="button"
                     aria-current={activa ? 'page' : undefined}
-                    onClick={() =>
-                      void navegar({
-                        search: (anterior) => ({
-                          ...anterior,
-                          categoria: item.id,
-                          socket: undefined,
-                          ram: undefined,
-                          pagina: undefined,
-                          pieza: undefined,
-                        }),
-                      })
-                    }
+                    onClick={() => cambiarCategoria(item.id)}
                     className={`inline-flex min-h-11 items-center gap-gutter-xs rounded px-gutter-sm text-label-lg transition-colors duration-150 ${
                       activa
                         ? 'bg-primary text-on-primary'
@@ -256,396 +335,389 @@ function Catalogo() {
           </ul>
         </nav>
 
-        <form
-          key={`${categoria}|${busqueda.q ?? ''}|${busqueda.marca ?? ''}|${
-            busqueda.socket ?? ''
-          }|${busqueda.ram ?? ''}|${busqueda.min ?? ''}|${busqueda.max ?? ''}|${valorOrden(
-            busqueda,
-          )}`}
-          className="flex flex-col gap-gutter-md rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md"
-          onSubmit={aplicarFiltros}
-          onInput={() => setErrorFiltros(undefined)}
-        >
-          <fieldset className="flex flex-col gap-gutter-md lg:grid lg:grid-cols-4 lg:items-end lg:gap-gutter-sm xl:flex xl:flex-row xl:flex-nowrap xl:items-end xl:gap-gutter-sm">
-            <legend className="sr-only">Filtros del catálogo</legend>
-
-            <div className="min-w-0 lg:col-span-2 xl:flex-2">
-              <label
-                htmlFor="buscar-pieza"
-                className="mb-gutter-xs block text-label-lg text-on-surface"
-              >
-                Buscar en {nombreCategoriaActual.toLowerCase()}
-              </label>
-              <div className="relative">
-                <Icono
-                  nombre="search"
-                  className="pointer-events-none absolute top-1/2 left-gutter-sm size-5 -translate-y-1/2 text-on-surface-variant"
-                />
-                <input
-                  id="buscar-pieza"
-                  name="q"
-                  type="search"
-                  defaultValue={busqueda.q ?? ''}
-                  placeholder="Nombre o marca de la pieza"
-                  className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest pr-gutter-md pl-gutter-xl text-body-md text-on-surface placeholder:text-on-surface-variant"
-                />
-              </div>
-            </div>
-
-            <div className="min-w-0 xl:flex-1">
-              <label htmlFor="filtro-marca" className="mb-gutter-xs block text-body-sm">
-                Marca
-              </label>
-              <input
-                id="filtro-marca"
-                name="marca"
-                type="search"
-                defaultValue={busqueda.marca ?? ''}
-                placeholder="Marca exacta"
-                className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
-              />
-            </div>
-            {categoriaAceptaSocket(categoria) ? (
-              <div className="min-w-0 xl:flex-1">
-                <label htmlFor="filtro-socket" className="mb-gutter-xs block text-body-sm">
-                  Socket
-                </label>
-                <input
-                  id="filtro-socket"
-                  name="socket"
-                  type="search"
-                  defaultValue={busqueda.socket ?? ''}
-                  placeholder="Socket exacto"
-                  className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
-                />
-              </div>
-            ) : null}
-
-            {categoriaAceptaRam(categoria) ? (
-              <div className="min-w-0 xl:flex-1">
-                <label htmlFor="filtro-ram" className="mb-gutter-xs block text-body-sm">
-                  Tipo de memoria
-                </label>
-                <input
-                  id="filtro-ram"
-                  name="ram"
-                  type="search"
-                  defaultValue={busqueda.ram ?? ''}
-                  placeholder="Tipo exacto"
-                  className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
-                />
-              </div>
-            ) : null}
-
-            <div className="min-w-0 xl:flex-1">
-              <label htmlFor="filtro-min" className="mb-gutter-xs block text-body-sm">
-                Precio mínimo (USD)
-              </label>
-              <input
-                id="filtro-min"
-                name="min"
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                defaultValue={busqueda.min ?? ''}
-                className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface tabular-nums"
-              />
-            </div>
-
-            <div className="min-w-0 xl:flex-1">
-              <label htmlFor="filtro-max" className="mb-gutter-xs block text-body-sm">
-                Precio máximo (USD)
-              </label>
-              <input
-                id="filtro-max"
-                name="max"
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                defaultValue={busqueda.max ?? ''}
-                className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface tabular-nums"
-              />
-            </div>
-
-            <div className="min-w-0 xl:flex-1">
-              <label htmlFor="filtro-orden" className="mb-gutter-xs block text-body-sm">
-                Ordenar por
-              </label>
-              <select
-                id="filtro-orden"
-                name="orden"
-                defaultValue={valorOrden(busqueda)}
-                className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
-              >
-                <option value="name-asc">Nombre (A–Z)</option>
-                <option value="name-desc">Nombre (Z–A)</option>
-                <option value="price-asc">Precio (menor a mayor)</option>
-                <option value="price-desc">Precio (mayor a menor)</option>
-              </select>
-            </div>
-
-            <div className="flex min-w-0 flex-wrap gap-gutter-sm xl:shrink-0 xl:flex-nowrap">
-              <button type="submit" className={claseBotonSecundario}>
-                Aplicar filtros
-              </button>
-              {chips.length > 0 ? (
-                <button type="button" className={claseBotonSecundario} onClick={limpiarFiltros}>
-                  Limpiar filtros
-                </button>
-              ) : null}
-            </div>
-          </fieldset>
-
-          <p className="text-body-sm text-on-surface-variant">
-            La marca, el socket y el tipo de memoria se comparan de forma exacta con los valores
-            del dataset. El precio se expresa en USD.
-          </p>
-
-          {errorFiltros !== undefined ? (
-            <p role="alert" className="text-body-sm text-error">
-              {errorFiltros}
-            </p>
-          ) : null}
-
-          {chips.length > 0 ? (
-            <FiltrosActivos chips={chips} alQuitar={quitarFiltro} />
-          ) : null}
-        </form>
-
-        {configuracionEnCurso.length > 0 ? (
-          <div className="flex flex-col gap-gutter-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md">
-            <label className="flex items-start gap-gutter-sm">
-              <input
-                type="checkbox"
-                checked={busqueda.soloCompatible === true}
-                onChange={(evento) =>
-                  void navegar({
-                    search: (anterior) => ({
-                      ...anterior,
-                      soloCompatible: evento.target.checked ? true : undefined,
-                      pagina: undefined,
-                      pieza: undefined,
-                    }),
-                  })
-                }
-                className="mt-0.5 size-5 shrink-0 accent-primary"
-              />
-              <span>
-                <span className="block text-label-lg text-on-surface">
-                  Solo compatibles con mi configuración
-                </span>
-                <span className="mt-gutter-xs block text-body-sm text-on-surface-variant">
-                  La API evalúa cada pieza de esta página junto con lo que ya elegiste. Una
-                  pieza sin datos suficientes no se muestra como compatible.
-                </span>
-              </span>
-            </label>
-            {validandoCompatibles ? (
-              <p role="status" className="text-body-sm text-on-surface-variant">
-                Validando compatibilidad de esta página…
-              </p>
-            ) : null}
-            {errorCompatibles ? (
-              <p role="alert" className="text-body-sm text-warning">
-                No se pudo validar la compatibilidad de esta página. Se muestran todas las
-                piezas.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {busqueda.pieza !== undefined ? (
-          <FichaPieza
-            key={busqueda.pieza}
-            id={busqueda.pieza}
-            alCerrar={() =>
-              void navegar({ search: (anterior) => ({ ...anterior, pieza: undefined }) })
-            }
-            alAgregar={() => setConfiguracionEnCurso(leerPiezas(window.localStorage))}
-          />
-        ) : null}
-
-        <section aria-labelledby="resultados" aria-busy={consulta.isFetching}>
-          <div className="mb-gutter-sm flex flex-wrap items-baseline justify-between gap-gutter-sm">
-            <h2 id="resultados" className="text-headline-md text-on-surface">
-              Resultados
-            </h2>
-            {consulta.isFetching && !consulta.isPending ? (
-              <p role="status" className="text-body-sm text-on-surface-variant">
-                Actualizando resultados…
-              </p>
-            ) : null}
-          </div>
-          {filtrarCompatibles ? (
-            <p role="status" className="mb-gutter-sm text-body-sm text-on-surface-variant">
-              Mostrando {formatearEntero(piezasVisibles.length)} de{' '}
-              {formatearEntero(candidatos.length)} piezas de esta página compatibles con tu
-              configuración.
-            </p>
-          ) : null}
-
-          <div
-            className={
-              consulta.isFetching && !consulta.isPending
-                ? 'opacity-60 transition-opacity duration-150'
-                : 'transition-opacity duration-150'
-            }
+        <div className="grid gap-gutter-lg lg:grid-cols-4 lg:items-start">
+          <aside
+            aria-labelledby="filtros-titulo"
+            className="riel-filtros lg:sticky lg:top-16 lg:z-30 lg:col-span-1"
           >
-            <Consulta consulta={consulta} mensajeCarga="Cargando catálogo…">
-              {(resultado) => {
-                const totalPaginas = Math.max(
-                  1,
-                  Math.ceil(resultado.total / Math.max(1, resultado.page_size)),
-                )
+            <div className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md">
+              <div className="flex items-baseline justify-between gap-gutter-sm">
+                <h2
+                  id="filtros-titulo"
+                  className="text-label-lg tracking-widest text-on-surface uppercase"
+                >
+                  Filtros
+                </h2>
+                <span className="font-mono text-label-sm text-on-surface-variant tabular-nums">
+                  {activos}
+                </span>
+              </div>
 
-                if (
-                  resultado.items.length === 0 ||
-                  (filtrarCompatibles && piezasVisibles.length === 0)
-                ) {
-                  const sinCompatibles = resultado.items.length > 0 && filtrarCompatibles
-                  return (
-                    <EstadoVacio
-                      titulo={
-                        sinCompatibles
-                          ? 'No hay piezas compatibles en esta página'
-                          : 'No encontramos piezas'
-                      }
-                      detalle={
-                        sinCompatibles
-                          ? 'Ninguna pieza de esta página es compatible con tu configuración actual. Puedes ver todas o cambiar las piezas elegidas.'
-                          : chips.length > 0
-                            ? 'Ninguna pieza de esta categoría cumple los filtros activos.'
-                            : 'Esta categoría todavía no tiene piezas cargadas.'
-                      }
-                      accion={
-                        sinCompatibles ? (
-                          <button
-                            type="button"
-                            className={claseBotonSecundario}
-                            onClick={() =>
-                              void navegar({
-                                search: (anterior) => ({
-                                  ...anterior,
-                                  soloCompatible: undefined,
-                                  pagina: undefined,
-                                  pieza: undefined,
-                                }),
-                              })
-                            }
-                          >
-                            Ver todas las piezas
-                          </button>
-                        ) : chips.length > 0 ? (
-                          <button
-                            type="button"
-                            className={claseBotonSecundario}
-                            onClick={limpiarFiltros}
-                          >
-                            Quitar filtros
-                          </button>
-                        ) : undefined
-                      }
-                    />
-                  )
-                }
+              <form
+                className="mt-gutter-md flex flex-col gap-gutter-sm"
+                onSubmit={alEnviar}
+                onKeyDown={alTeclear}
+              >
+                <fieldset className="flex min-w-0 flex-col gap-gutter-sm">
+                  <legend className="sr-only">Filtros del catálogo</legend>
 
-                return (
-                  <div className="flex flex-col gap-gutter-md">
-                    <ul className="grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-3">
-                      {piezasVisibles.map((pieza) => (
-                        <li
-                          key={pieza.id}
-                          className={`${claseTarjeta} flex flex-col gap-gutter-xs`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
-                            <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
-                              {pieza.brand}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-gutter-xs">
-                              {filtrarCompatibles ? (
-                                <span
-                                  className={`${claseInsignia} bg-success-container text-on-success-container`}
-                                >
-                                  {etiquetaVeredicto(veredictos.get(pieza.id) ?? 'compatible')}
-                                </span>
-                              ) : null}
-                              <span
-                                className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
-                              >
-                                {nombreCategoriaActual}
-                              </span>
-                            </div>
-                          </div>
-                          <h3 className="text-title-md text-on-surface">{pieza.name}</h3>
-                          <p className="text-body-md text-on-surface tabular-nums">
-                            {formatearPrecio(pieza.reference_price)}
-                          </p>
-                          <EspecificacionesClave specs={pieza.key_specs} />
-                          <div className="mt-auto pt-gutter-sm">
-                            <button
-                              type="button"
-                              className={claseBotonSecundario}
-                              onClick={() => abrirFicha(pieza.id)}
-                            >
-                              Ver ficha
-                              <Icono nombre="arrowRight" className="size-4" />
-                            </button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                  <div>
+                    <label htmlFor="buscar-pieza" className={CLASE_ETIQUETA}>
+                      Buscar en {nombreCategoriaActual.toLowerCase()}
+                    </label>
+                    <div className="relative">
+                      <Icono
+                        nombre="search"
+                        className="pointer-events-none absolute top-1/2 left-gutter-sm size-4 -translate-y-1/2 text-on-surface-variant"
+                      />
+                      <input
+                        id="buscar-pieza"
+                        name="q"
+                        type="search"
+                        value={texto.q}
+                        onChange={(evento) => cambiarTexto('q', evento.target.value)}
+                        placeholder="Nombre o marca"
+                        className={`${CLASE_CAMPO} pr-gutter-sm pl-gutter-xl`}
+                      />
+                    </div>
+                  </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-gutter-sm rounded-xl border border-outline-variant p-gutter-sm">
-                      <p className="text-body-sm text-on-surface-variant" aria-live="polite">
-                        Página {formatearEntero(resultado.page)} de{' '}
-                        {formatearEntero(totalPaginas)} · {formatearEntero(resultado.total)}{' '}
-                        {resultado.total === 1 ? 'pieza' : 'piezas'}
-                      </p>
-                      <div className="flex gap-gutter-sm">
-                        <button
-                          type="button"
-                          disabled={resultado.page <= 1 || consulta.isFetching}
-                          className={claseBotonSecundario}
-                          onClick={() =>
-                            void navegar({
-                              search: (anterior) => ({
-                                ...anterior,
-                                pagina: Math.max(1, resultado.page - 1),
-                                pieza: undefined,
-                              }),
-                            })
-                          }
-                        >
-                          <Icono nombre="chevronLeft" className="size-4" />
-                          Anterior
-                        </button>
-                        <button
-                          type="button"
-                          disabled={resultado.page >= totalPaginas || consulta.isFetching}
-                          className={claseBotonSecundario}
-                          onClick={() =>
-                            void navegar({
-                              search: (anterior) => ({
-                                ...anterior,
-                                pagina: resultado.page + 1,
-                                pieza: undefined,
-                              }),
-                            })
-                          }
-                        >
-                          Siguiente
-                          <Icono nombre="chevronRight" className="size-4" />
-                        </button>
+                  <div className="grid grid-cols-2 gap-gutter-sm sm:grid-cols-3 lg:grid-cols-1">
+                    <div>
+                      <label htmlFor="filtro-marca" className={CLASE_ETIQUETA}>
+                        Marca
+                      </label>
+                      <input
+                        id="filtro-marca"
+                        name="marca"
+                        type="search"
+                        value={texto.marca}
+                        onChange={(evento) => cambiarTexto('marca', evento.target.value)}
+                        placeholder="Marca exacta"
+                        aria-describedby="filtros-ayuda"
+                        className={CLASE_CAMPO}
+                      />
+                    </div>
+
+                    {categoriaAceptaSocket(categoria) ? (
+                      <div>
+                        <label htmlFor="filtro-socket" className={CLASE_ETIQUETA}>
+                          Socket
+                        </label>
+                        <input
+                          id="filtro-socket"
+                          name="socket"
+                          type="search"
+                          value={texto.socket}
+                          onChange={(evento) => cambiarTexto('socket', evento.target.value)}
+                          placeholder="Socket exacto"
+                          aria-describedby="filtros-ayuda"
+                          className={CLASE_CAMPO}
+                        />
+                      </div>
+                    ) : null}
+
+                    {categoriaAceptaRam(categoria) ? (
+                      <div>
+                        <label htmlFor="filtro-ram" className={CLASE_ETIQUETA}>
+                          Tipo de memoria
+                        </label>
+                        <input
+                          id="filtro-ram"
+                          name="ram"
+                          type="search"
+                          value={texto.ram}
+                          onChange={(evento) => cambiarTexto('ram', evento.target.value)}
+                          placeholder="Tipo exacto"
+                          aria-describedby="filtros-ayuda"
+                          className={CLASE_CAMPO}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="col-span-2 grid grid-cols-2 gap-gutter-sm sm:col-span-3 lg:col-span-1">
+                      <div>
+                        <label htmlFor="filtro-min" className={CLASE_ETIQUETA}>
+                          Precio mínimo (USD)
+                        </label>
+                        <input
+                          id="filtro-min"
+                          name="min"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputMode="decimal"
+                          value={texto.min}
+                          onChange={(evento) => cambiarTexto('min', evento.target.value)}
+                          className={`${CLASE_CAMPO} tabular-nums`}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="filtro-max" className={CLASE_ETIQUETA}>
+                          Precio máximo (USD)
+                        </label>
+                        <input
+                          id="filtro-max"
+                          name="max"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputMode="decimal"
+                          value={texto.max}
+                          onChange={(evento) => cambiarTexto('max', evento.target.value)}
+                          className={`${CLASE_CAMPO} tabular-nums`}
+                        />
                       </div>
                     </div>
                   </div>
-                )
-              }}
-            </Consulta>
+
+                  {errorFiltros !== undefined ? (
+                    <p role="alert" className="text-body-sm text-error">
+                      {errorFiltros}
+                    </p>
+                  ) : null}
+
+                  <div>
+                    <label htmlFor="filtro-orden" className={CLASE_ETIQUETA}>
+                      Ordenar por
+                    </label>
+                    <select
+                      id="filtro-orden"
+                      name="orden"
+                      value={valorOrden(busqueda)}
+                      onChange={(evento) => cambiarOrden(evento.target.value)}
+                      className={CLASE_CAMPO}
+                    >
+                      <option value="name-asc">Nombre: A–Z</option>
+                      <option value="name-desc">Nombre: Z–A</option>
+                      <option value="price-asc">Precio: menor a mayor</option>
+                      <option value="price-desc">Precio: mayor a menor</option>
+                    </select>
+                  </div>
+                </fieldset>
+
+                <p id="filtros-ayuda" className="text-label-xs text-on-surface-variant">
+                  Marca, socket y memoria: coincidencia exacta con el dataset. Precios en USD.
+                </p>
+
+                {chips.length > 0 ? (
+                  <div className="flex flex-col gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
+                    <FiltrosActivos chips={chips} alQuitar={quitarFiltro} />
+                    <button
+                      type="button"
+                      className={`${claseBotonSecundario} w-full`}
+                      onClick={limpiarFiltros}
+                    >
+                      Limpiar filtros
+                    </button>
+                  </div>
+                ) : null}
+              </form>
+            </div>
+          </aside>
+
+          <div className="flex min-w-0 flex-col gap-gutter-md lg:col-span-3">
+            {configuracionEnCurso.length > 0 ? (
+              <div className="flex flex-col gap-gutter-sm rounded border border-outline-variant bg-surface-container-lowest p-gutter-md">
+                <label className="flex items-start gap-gutter-sm">
+                  <input
+                    type="checkbox"
+                    checked={busqueda.soloCompatible === true}
+                    onChange={(evento) => cambiarSoloCompatibles(evento.target.checked)}
+                    className="mt-0.5 size-5 shrink-0 accent-primary"
+                  />
+                  <span>
+                    <span className="block text-label-lg text-on-surface">
+                      Solo compatibles con mi configuración
+                    </span>
+                    <span className="mt-gutter-xs block text-body-sm text-on-surface-variant">
+                      La API evalúa cada pieza de esta página junto con lo que ya elegiste. Una
+                      pieza sin datos suficientes no se muestra como compatible.
+                    </span>
+                  </span>
+                </label>
+                {validandoCompatibles ? (
+                  <p role="status" className="text-body-sm text-on-surface-variant">
+                    Validando compatibilidad de esta página…
+                  </p>
+                ) : null}
+                {errorCompatibles ? (
+                  <p role="alert" className="text-body-sm text-warning">
+                    No se pudo validar la compatibilidad de esta página. Se muestran todas las
+                    piezas.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {busqueda.pieza !== undefined ? (
+              <FichaPieza
+                key={busqueda.pieza}
+                id={busqueda.pieza}
+                alCerrar={() =>
+                  void navegar({ search: (anterior) => ({ ...anterior, pieza: undefined }) })
+                }
+                alAgregar={() => setConfiguracionEnCurso(leerPiezas(window.localStorage))}
+              />
+            ) : null}
+
+            <section aria-labelledby="resultados" aria-busy={consulta.isFetching}>
+              <div className="mb-gutter-sm flex flex-wrap items-baseline justify-between gap-gutter-sm">
+                <h2 id="resultados" className="text-headline-md text-on-surface">
+                  Resultados
+                </h2>
+                {consulta.isFetching && !consulta.isPending ? (
+                  <p role="status" className="text-body-sm text-on-surface-variant">
+                    Actualizando resultados…
+                  </p>
+                ) : null}
+              </div>
+              {filtrarCompatibles ? (
+                <p role="status" className="mb-gutter-sm text-body-sm text-on-surface-variant">
+                  Mostrando {formatearEntero(piezasVisibles.length)} de{' '}
+                  {formatearEntero(candidatos.length)} piezas de esta página compatibles con tu
+                  configuración.
+                </p>
+              ) : null}
+
+              <div
+                className={
+                  consulta.isFetching && !consulta.isPending
+                    ? 'opacity-60 transition-opacity duration-150'
+                    : 'transition-opacity duration-150'
+                }
+              >
+                <Consulta consulta={consulta} mensajeCarga="Cargando catálogo…">
+                  {(resultado) => {
+                    const totalPaginas = Math.max(
+                      1,
+                      Math.ceil(resultado.total / Math.max(1, resultado.page_size)),
+                    )
+
+                    if (
+                      resultado.items.length === 0 ||
+                      (filtrarCompatibles && piezasVisibles.length === 0)
+                    ) {
+                      const sinCompatibles = resultado.items.length > 0 && filtrarCompatibles
+                      return (
+                        <EstadoVacio
+                          titulo={
+                            sinCompatibles
+                              ? 'No hay piezas compatibles en esta página'
+                              : 'No encontramos piezas'
+                          }
+                          detalle={
+                            sinCompatibles
+                              ? 'Ninguna pieza de esta página es compatible con tu configuración actual. Puedes ver todas o cambiar las piezas elegidas.'
+                              : chips.length > 0
+                                ? 'Ninguna pieza de esta categoría cumple los filtros activos.'
+                                : 'Esta categoría todavía no tiene piezas cargadas.'
+                          }
+                          accion={
+                            sinCompatibles ? (
+                              <button
+                                type="button"
+                                className={claseBotonSecundario}
+                                onClick={() => cambiarSoloCompatibles(false)}
+                              >
+                                Ver todas las piezas
+                              </button>
+                            ) : chips.length > 0 ? (
+                              <button
+                                type="button"
+                                className={claseBotonSecundario}
+                                onClick={limpiarFiltros}
+                              >
+                                Quitar filtros
+                              </button>
+                            ) : undefined
+                          }
+                        />
+                      )
+                    }
+
+                    return (
+                      <div className="flex flex-col gap-gutter-md">
+                        <ul className="grid gap-gutter-md sm:grid-cols-2 xl:grid-cols-3">
+                          {piezasVisibles.map((pieza) => (
+                            <li
+                              key={pieza.id}
+                              className={`${claseTarjeta} flex flex-col gap-gutter-xs`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
+                                <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
+                                  {pieza.brand}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-gutter-xs">
+                                  {filtrarCompatibles ? (
+                                    <span
+                                      className={`${claseInsignia} bg-success-container text-on-success-container`}
+                                    >
+                                      {etiquetaVeredicto(veredictos.get(pieza.id) ?? 'compatible')}
+                                    </span>
+                                  ) : null}
+                                  <span
+                                    className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
+                                  >
+                                    {nombreCategoriaActual}
+                                  </span>
+                                </div>
+                              </div>
+                              <h3 className="text-title-md text-on-surface">{pieza.name}</h3>
+                              <p className="text-body-md text-on-surface tabular-nums">
+                                {formatearPrecio(pieza.reference_price)}
+                              </p>
+                              <EspecificacionesClave specs={pieza.key_specs} />
+                              <div className="mt-auto pt-gutter-sm">
+                                <button
+                                  type="button"
+                                  className={claseBotonSecundario}
+                                  onClick={() => abrirFicha(pieza.id)}
+                                >
+                                  Ver ficha
+                                  <Icono nombre="arrowRight" className="size-4" />
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="flex flex-wrap items-center justify-between gap-gutter-sm rounded border border-outline-variant p-gutter-sm">
+                          <p className="text-body-sm text-on-surface-variant" aria-live="polite">
+                            Página {formatearEntero(resultado.page)} de{' '}
+                            {formatearEntero(totalPaginas)} · {formatearEntero(resultado.total)}{' '}
+                            {resultado.total === 1 ? 'pieza' : 'piezas'}
+                          </p>
+                          <div className="flex gap-gutter-sm">
+                            <button
+                              type="button"
+                              disabled={resultado.page <= 1 || consulta.isFetching}
+                              className={claseBotonSecundario}
+                              onClick={() => irAPagina(Math.max(1, resultado.page - 1))}
+                            >
+                              <Icono nombre="chevronLeft" className="size-4" />
+                              Anterior
+                            </button>
+                            <button
+                              type="button"
+                              disabled={resultado.page >= totalPaginas || consulta.isFetching}
+                              className={claseBotonSecundario}
+                              onClick={() => irAPagina(resultado.page + 1)}
+                            >
+                              Siguiente
+                              <Icono nombre="chevronRight" className="size-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  }}
+                </Consulta>
+              </div>
+            </section>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   )

@@ -391,6 +391,12 @@
   }
 
   @media (min-width: 64rem) {
+    .riel-filtros {
+      max-height: calc(100svh - var(--spacing-section) - var(--spacing-gutter-md));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
     .armador-grilla {
       grid-template-columns:
         var(--spacing-rail-espacios) minmax(0, 1fr)
