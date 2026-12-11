@@ -49,7 +49,12 @@ export function EstadoVacioComparacion({
           <p className="text-body-sm text-on-surface-variant">
             Usa enlaces de configuraciones que ya estén guardadas.
           </p>
-          <AgregarPorEnlace alAgregar={alAgregar} />
+          <AgregarPorEnlace
+            alAgregar={alAgregar}
+            compacto
+            etiqueta="Enlaces guardados"
+            textoBoton="Agregar a la comparación"
+          />
         </li>
       </ol>
     </section>

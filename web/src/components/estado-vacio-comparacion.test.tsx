@@ -19,5 +19,6 @@ test('explica la secuencia para crear o pegar enlaces sin perder la entrada exis
   expect(html).toContain('Pegar enlaces guardados')
   expect(html).toContain('Enlaces guardados')
   expect(html).toContain('Agregar a la comparación')
+  expect(html).not.toContain('<textarea')
   expect(html).not.toContain('Aún no hay configuraciones para comparar')
 })

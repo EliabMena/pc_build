@@ -10,6 +10,7 @@ import {
   formatearPrecioPorPunto,
   hayDiferencia,
   mejoresIndices,
+  mejoresPrecioPorFps,
   motivoNoComparablePunto,
   piezaRendimiento,
 } from './costo-beneficio'
@@ -49,6 +50,21 @@ const configuracion: ValueConfigurationInput = {
     { category: 'cpu', component_id: 10, quantity: 1 },
     { category: 'gpu', component_id: 20, quantity: 1 },
   ],
+}
+
+type GameValue = components['schemas']['GameValue']
+
+function juegoValor(parcial: Partial<GameValue> = {}): GameValue {
+  return {
+    game: 'Juego sintético',
+    status: 'ok',
+    fps: { min: 61.4, point: 72.6, max: 84.6 },
+    confidence: 'alta',
+    label: 'Estimado',
+    price_per_fps: 14.4,
+    message: 'Dato directo del dataset.',
+    ...parcial,
+  }
 }
 
 function reporteValor(
@@ -133,6 +149,37 @@ describe('resaltado de diferencias', () => {
   test('detecta filas con valores distintos', () => {
     expect(hayDiferencia(['$1,200.00', '$1,450.00'])).toBe(true)
     expect(hayDiferencia(['Sin dato', 'Sin dato'])).toBe(false)
+  })
+})
+
+describe('mejor precio por FPS comparable', () => {
+  const conPrecio = (precio: number, parcial: Partial<components['schemas']['ValueReport']> = {}) =>
+    reporteValor({
+      games: [juegoValor({ price_per_fps: precio })],
+      ...parcial,
+    })
+
+  test('marca el menor solo con precios completos y valores presentes', () => {
+    expect(mejoresPrecioPorFps([conPrecio(14.4), conPrecio(9.5)], 0)).toEqual([1])
+  })
+
+  test('con precios parciales no elige ganador', () => {
+    expect(
+      mejoresPrecioPorFps([conPrecio(14.4), conPrecio(9.5, { price_status: 'parcial' })], 0),
+    ).toEqual([])
+  })
+
+  test('si falta un precio por FPS no inventa una comparación', () => {
+    expect(
+      mejoresPrecioPorFps(
+        [conPrecio(14.4), conPrecio(9.5, { games: [juegoValor({ price_per_fps: null })] })],
+        0,
+      ),
+    ).toEqual([])
+  })
+
+  test('con una sola configuración no hay comparación', () => {
+    expect(mejoresPrecioPorFps([conPrecio(14.4)], 0)).toEqual([])
   })
 })
 

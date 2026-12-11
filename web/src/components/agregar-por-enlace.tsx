@@ -11,9 +11,21 @@ import { claseBotonSecundario } from './ui'
 interface AgregarPorEnlaceProps {
   alAgregar: (ids: string[]) => void
   compacto?: boolean
+  /** Etiqueta visible del campo; por defecto depende del modo. */
+  etiqueta?: string
+  /** Texto del botón; por defecto depende del modo. */
+  textoBoton?: string
 }
 
-export function AgregarPorEnlace({ alAgregar, compacto = false }: AgregarPorEnlaceProps) {
+const AYUDA =
+  'Pega uno o varios enlaces de configuraciones guardadas. Se comparan como máximo tres.'
+
+export function AgregarPorEnlace({
+  alAgregar,
+  compacto = false,
+  etiqueta,
+  textoBoton,
+}: AgregarPorEnlaceProps) {
   const id = useId()
   const [texto, setTexto] = useState('')
   const [aviso, setAviso] = useState<string | null>(null)
@@ -33,17 +45,22 @@ export function AgregarPorEnlace({ alAgregar, compacto = false }: AgregarPorEnla
   const campo =
     'w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant'
 
+  const etiquetaCampo =
+    etiqueta ?? (compacto ? 'Agregar otra configuración por enlace' : 'Enlaces guardados')
+  const textoAccion = textoBoton ?? (compacto ? 'Agregar' : 'Agregar a la comparación')
+
   return (
     <form onSubmit={agregar} className="flex w-full flex-col gap-gutter-sm">
       <div className="flex flex-col gap-gutter-xs">
         <label htmlFor={id} className="text-body-sm text-on-surface">
-          {compacto ? 'Agregar otra configuración por enlace' : 'Enlaces guardados'}
+          {etiquetaCampo}
         </label>
-        {compacto ? null : (
-          <p id={`${id}-ayuda`} className="text-body-sm text-on-surface-variant">
-            Pega uno o varios enlaces de configuraciones guardadas. Se comparan como máximo tres.
-          </p>
-        )}
+        <p
+          id={`${id}-ayuda`}
+          className={compacto ? 'sr-only' : 'text-body-sm text-on-surface-variant'}
+        >
+          {AYUDA}
+        </p>
         {compacto ? (
           <div className="flex flex-col gap-gutter-xs sm:flex-row">
             <input
@@ -51,6 +68,7 @@ export function AgregarPorEnlace({ alAgregar, compacto = false }: AgregarPorEnla
               value={texto}
               onChange={(evento) => setTexto(evento.target.value)}
               placeholder="https://…/configuracion/…"
+              aria-describedby={`${id}-ayuda`}
               className={`min-h-11 ${campo}`}
             />
             <button
@@ -58,7 +76,7 @@ export function AgregarPorEnlace({ alAgregar, compacto = false }: AgregarPorEnla
               className={`${claseBotonSecundario} shrink-0`}
               disabled={texto.trim() === ''}
             >
-              Agregar
+              {textoAccion}
             </button>
           </div>
         ) : (
@@ -77,7 +95,7 @@ export function AgregarPorEnlace({ alAgregar, compacto = false }: AgregarPorEnla
               className={`${claseBotonSecundario} w-fit`}
               disabled={texto.trim() === ''}
             >
-              Agregar a la comparación
+              {textoAccion}
             </button>
           </>
         )}

@@ -433,6 +433,35 @@
       top: calc(var(--spacing-section) + var(--spacing-gutter-md));
     }
   }
+
+  /*
+   * Comparar (ui/l3): la tabla es el área de trabajo y los controles viven en
+   * un riel estrecho desde escritorio. En móvil los resultados van primero.
+   */
+  .comparar-grilla {
+    display: grid;
+    grid-template-areas:
+      'resultados'
+      'controles';
+    gap: var(--spacing-gutter-lg);
+    align-items: start;
+  }
+
+  .comparar-resultados {
+    grid-area: resultados;
+    min-width: 0;
+  }
+
+  .comparar-controles {
+    grid-area: controles;
+  }
+
+  @media (min-width: 64rem) {
+    .comparar-grilla {
+      grid-template-columns: var(--spacing-rail-controles) minmax(0, 1fr);
+      grid-template-areas: 'controles resultados';
+    }
+  }
 }
 
 @layer base {
