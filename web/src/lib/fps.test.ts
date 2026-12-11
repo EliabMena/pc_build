@@ -9,6 +9,7 @@ import {
   lineasSimulacion,
   normalizarJuegos,
   pasoClasificacion,
+  pasoPanelFps,
   quitarJuego,
   RESOLUCIONES,
   textoPiezasFaltantes,
@@ -60,6 +61,21 @@ describe('presentación de FPS', () => {
   test('las opciones del selector son las que acepta la API', () => {
     expect(RESOLUCIONES.map((opcion) => opcion.valor)).toEqual(['1080p', '1440p', '4K'])
     expect(CALIDADES.map((opcion) => opcion.valor)).toEqual(['low', 'medium', 'high', 'ultra'])
+  })
+})
+
+describe('siguiente paso del panel', () => {
+  test('con CPU o GPU faltante prioriza completar piezas aunque ya haya juegos', () => {
+    expect(pasoPanelFps(['cpu'], [])).toBe('completar-piezas')
+    expect(pasoPanelFps(['gpu'], ['Halo'])).toBe('completar-piezas')
+  })
+
+  test('con piezas completas y sin juegos pide elegir un juego', () => {
+    expect(pasoPanelFps([], [])).toBe('agregar-juego')
+  })
+
+  test('con piezas y juegos deja ver los resultados', () => {
+    expect(pasoPanelFps([], ['Halo'])).toBe('ver-resultados')
   })
 })
 

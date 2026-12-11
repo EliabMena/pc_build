@@ -12,6 +12,7 @@ import type { PiezaElegida } from './mi-configuracion'
 export type SimulationReport = components['schemas']['SimulationReport']
 export type GameEstimate = components['schemas']['GameEstimate']
 export type FpsRange = components['schemas']['FpsRange']
+export type SimulationRequest = components['schemas']['SimulationRequest']
 export type Confidence = components['schemas']['Confidence']
 export type Classification = components['schemas']['Classification']
 export type BottleneckLabel = components['schemas']['BottleneckLabel']
@@ -96,6 +97,20 @@ export function agregarJuego(actuales: readonly string[], nombre: string): strin
   return [...actuales, limpio]
 }
 
+/** Resultado de dar de alta un juego desde el formulario. */
+export interface AltaJuegoFps {
+  juegos: string[]
+  textoJuego: string
+}
+
+/** Alta del formulario: agrega el juego y limpia el campo, sin tocar piezas. */
+export function aplicarAltaJuego(
+  juegos: readonly string[],
+  texto: string,
+): AltaJuegoFps {
+  return { juegos: agregarJuego(juegos, texto), textoJuego: '' }
+}
+
 /** Quita un juego por su nombre, sin distinguir mayúsculas. */
 export function quitarJuego(actuales: readonly string[], nombre: string): string[] {
   const clave = claveJuego(nombre)
@@ -137,6 +152,23 @@ export function etiquetaOrigen(origen: EstimateOrigin): string {
   return ETIQUETA_ORIGEN[origen]
 }
 
+/** Siguiente paso del panel según lo que falte para poder estimar. */
+export type PasoPanelFps = 'completar-piezas' | 'agregar-juego' | 'ver-resultados'
+
+/**
+ * Orden de la pantalla: primero CPU y GPU, después un juego y al final los
+ * resultados. La pantalla usa este paso para dejar una sola acción principal.
+ */
+export function pasoPanelFps(
+  faltantes: readonly Categoria[],
+  juegos: readonly string[],
+): PasoPanelFps {
+  if (faltantes.length > 0) {
+    return 'completar-piezas'
+  }
+  return juegos.length === 0 ? 'agregar-juego' : 'ver-resultados'
+}
+
 /** Nombres en español de las piezas faltantes, unidos para leerlos en una frase. */
 export function textoPiezasFaltantes(faltantes: readonly Categoria[]): string {
   const nombres = faltantes.map((categoria) => nombreCategoria(categoria))
@@ -153,4 +185,19 @@ export function lineasSimulacion(piezas: readonly PiezaElegida[]): ComponentLine
     category: pieza.category,
     quantity: pieza.quantity,
   }))
+}
+
+/** Cuerpo del simulador; los juegos se envían aunque falten piezas. */
+export function solicitudSimulacion(
+  piezas: readonly PiezaElegida[],
+  juegos: readonly string[],
+  resolucion: string,
+  calidad: string,
+): SimulationRequest {
+  return {
+    components: lineasSimulacion(piezas),
+    games: [...juegos],
+    resolution: resolucion,
+    quality: calidad,
+  }
 }

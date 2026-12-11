@@ -3,15 +3,15 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AvisoPiezasFaltantes } from './aviso-piezas-faltantes'
 
-test('destaca las piezas que faltan y ofrece completarlas en el armador', () => {
+test('destaca las piezas que faltan sin competir con la acción principal', () => {
   const html = renderToStaticMarkup(
     createElement(AvisoPiezasFaltantes, { faltantes: ['cpu', 'gpu'] }),
   )
 
   expect(html).toContain('Faltan piezas para estimar los FPS')
   expect(html).toContain('Procesador y Tarjeta gráfica')
-  expect(html).toContain('href="/armador"')
-  expect(html).toContain('Completar en el armador')
+  expect(html).not.toContain('href=')
+  expect(html).not.toContain('<button')
 })
 
 test('con una sola pieza faltante la nombra sin agregar otras', () => {

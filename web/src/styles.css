@@ -390,11 +390,22 @@
     display: block;
   }
 
+  /* Panel de FPS (ui/l2): riel de configuración y área de resultados. */
+  .panel-fps-grilla {
+    display: grid;
+    gap: var(--spacing-gutter-lg);
+    align-items: start;
+  }
+
   @media (min-width: 64rem) {
     .riel-filtros {
       max-height: calc(100svh - var(--spacing-section) - var(--spacing-gutter-md));
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+
+    .panel-fps-grilla {
+      grid-template-columns: var(--spacing-rail-espacios) minmax(0, 1fr);
     }
 
     .armador-grilla {
