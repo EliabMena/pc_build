@@ -137,6 +137,23 @@ export function etiquetaOrigen(origen: EstimateOrigin): string {
   return ETIQUETA_ORIGEN[origen]
 }
 
+/** Siguiente paso del panel según lo que falte para poder estimar. */
+export type PasoPanelFps = 'completar-piezas' | 'agregar-juego' | 'ver-resultados'
+
+/**
+ * Orden de la pantalla: primero CPU y GPU, después un juego y al final los
+ * resultados. La pantalla usa este paso para dejar una sola acción principal.
+ */
+export function pasoPanelFps(
+  faltantes: readonly Categoria[],
+  juegos: readonly string[],
+): PasoPanelFps {
+  if (faltantes.length > 0) {
+    return 'completar-piezas'
+  }
+  return juegos.length === 0 ? 'agregar-juego' : 'ver-resultados'
+}
+
 /** Nombres en español de las piezas faltantes, unidos para leerlos en una frase. */
 export function textoPiezasFaltantes(faltantes: readonly Categoria[]): string {
   const nombres = faltantes.map((categoria) => nombreCategoria(categoria))

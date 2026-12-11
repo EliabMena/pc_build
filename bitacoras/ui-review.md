@@ -1,26 +1,35 @@
 # Revisión UI
 
-Base: `origin/main` df616fd. L0 y L1 Dashboard aplicados; L2–L5 pendientes.
+Base: `origin/main` 3904fa7. L0, L1 Dashboard y L2 FPS aplicados; catálogo/modal, L3–L5 pendientes.
 
 ## L0 — Base (hecho)
-Tema por variables, IBM Plex local (Sans, Condensed, Mono), radios 0–2 px, botones/pestañas/insignias rectangulares, sin sombras, degradados, blur ni brand-magenta/blue/purple. Foco global 2 px; objetivos de 44 px; deshabilitados legibles; nav móvil envuelve. Carga, vacío y error en español con reintento.
+IBM Plex local (Sans, Condensed, Mono), radios 0–2 px, controles rectangulares, sin sombras, degradados, blur ni brand-magenta/blue/purple. Foco global 2 px; objetivos de 44 px; deshabilitados legibles. Carga, vacío y error en español con reintento.
 
 ## L1 — Dashboard (hecho)
-Cabecera compacta y registro horizontal de totales bajo ella, con consultas y cobertura tal como las publica la API. Encabezados de sección en `title-md`; paneles `surface-container-lowest` separados por reglas de 2 px; vacíos `surface-container-low` independientes por gráfica; vacío global solo si todas las métricas están vacías. Errores de compatibilidad primero, luego gráficas, piezas y juegos. Cifras monoespaciadas y tabulares; sin tarjetas anidadas, sin porcentajes, periodos ni gravedad inventados. Solo tokens existentes.
+Registro horizontal bajo cabecera compacta con consultas y cobertura de la API. Encabezados `title-md`; paneles `surface-container-lowest` con reglas de 2 px; vacíos por gráfica; vacío global solo si todo está vacío. Errores primero, luego gráficas, piezas y juegos. Cifras mono tabulares; sin tarjetas anidadas ni cifras inventadas. Solo tokens.
 
 Criterios:
-1. Con piezas y errores presentes y ambas gráficas vacías se ven los datos y cada vacío nombra solo su métrica; con todo vacío aparece el vacío global. Pruebas con respuestas simuladas, sin tocar la BD.
-2. Datos, carga y error conservan valores, notas, español y reintento; gráficas decorativas con lista accesible de etiqueta y valor; sin datos personales.
-3. En 390 y 1440 px, claro y oscuro: sin desbordamiento horizontal, registro adaptable, foco global visible; `bun run typecheck`, `bun test` y `bun run build` en verde.
+1. Con piezas y errores y gráficas vacías, cada vacío nombra su métrica; con todo vacío, el global. Pruebas simuladas, sin BD.
+2. Datos, carga y error conservan valores, notas, español y reintento; gráficas con lista accesible; sin datos personales.
+3. En 390 y 1440 px, claro y oscuro: sin desbordamiento, registro adaptable, foco visible; `bun run typecheck`, `bun test` y `bun run build` verdes.
 
-Reproducción aislada sin BD: `bun web/scripts/mock-api-dashboard.ts --port 8082 --mode data|parcial|vacio`; en otra terminal `API_URL=http://localhost:8082 bunx vite dev --port 3101`; luego `playwright-cli -s=l1 open http://localhost:3101/dashboard`, `resize 390 844`, `set-color-scheme dark`, `screenshot --full-page`. CSS: `eval "async () => (await fetch('/src/styles.css')).status"` → 200.
+Reproducción sin BD: `bun web/scripts/mock-api-dashboard.ts --port 8082 --mode data|parcial|vacio`; `API_URL=http://localhost:8082 bunx vite dev --port 3101`; abrir `/dashboard` con `playwright-cli -s=l1`.
 
-La propuesta de L1 Dashboard es distinta del L1 de contrato del catálogo; no lo sustituye.
+No sustituye al L1 de contrato.
 
 ## L1 contrato — API completitud (pendiente)
 Campos desconocidos, presencia, total, filtro y orden antes de paginar. Requiere aprobación del contrato.
 
-## L2 — Catálogo/modal (pendiente)
+## L2 — FPS (hecho)
+Riel `01 Configuración`/`02 Juegos` y área `03 Resultados` en filas densas. Una acción principal: completar CPU/GPU en el armador; con ambas, agregar juego; con juegos, solo lectura. El formulario se habilita al tener CPU y GPU. Resultados con rango mono, Estimado, confianza, clasificación y mensajes de la API; sin datos suficientes no hay cifra ni barra. Nota de dataset fija. El aviso de faltantes perdió enlaces duplicados.
+
+Archivos: `web/src/routes/fps.tsx`, `web/src/components/fps-panel.tsx`, `aviso-piezas-faltantes.tsx`, `web/src/lib/fps.ts`, `web/src/styles.css`, `web/scripts/mock-api-fps.ts`.
+
+Criterios: 1. Sin CPU o GPU la acción principal es completar en el armador; con piezas y sin juegos, agregar juego. 2. Rango, Estimado, confianza, clasificación, nota y mensajes del backend se conservan; sin datos suficientes no hay cifra ni barra. 3. En 390 y 1440, claro y oscuro: sin desbordamiento, foco global y objetivos táctiles; `bun run typecheck`, `bun test` (642) y `bun run build` verdes.
+
+Reproducción sin BD: `bun web/scripts/mock-api-fps.ts --port 8083 --mode data|sin-datos|error`; `API_URL=http://localhost:8083 bunx vite dev --port 3102`; `playwright-cli -s=l2 open http://localhost:3102/fps`. El campo libre no descubre el catálogo de juegos: falta un endpoint.
+
+## Catálogo/modal (pendiente)
 Tabla densa, filtros en URL y modal; pestañas `rounded-full` en `catalogo.tsx`.
 
 ## L3 — Armador/visor (pendiente)
@@ -29,11 +38,8 @@ Espacios numerados, canvas con panel integrado, controles rectangulares; píldor
 ## L4 — Inicio (pendiente)
 Titular izquierdo, registro clave–valor, índice numerado; píldoras y trío de tarjetas en `index.tsx`.
 
-## L5 — FPS/comparar/compartida (pendiente)
-Riel y tablas; píldoras en `fps.tsx` y `comparar.tsx`; compartida sin reintento.
-
-## Verificación L0
-`bun run typecheck`, `bun test` (578), `bun run build`; capturas 1440/390, claro/oscuro en 7 pantallas.
+## L5 — Comparar/compartida (pendiente)
+Riel y tablas; píldoras en `comparar.tsx`; compartida sin reintento.
 
 ## Siguiente
-L2 o L3. Resolver la colisión con `bitacoras/ui-review.md` no versionado del checkout principal.
+L3 o catálogo/modal. L0: 578; L2: 642 y capturas 1440/390 en ambos temas.

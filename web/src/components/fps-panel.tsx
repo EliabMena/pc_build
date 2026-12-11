@@ -19,7 +19,7 @@ import {
 } from '../lib/fps'
 import { AvisoPiezasFaltantes } from './aviso-piezas-faltantes'
 import { Icono, type IconoNombre } from './icon'
-import { claseBotonSecundario, claseInsignia, claseTarjeta } from './ui'
+import { claseBotonSecundario, claseInsignia } from './ui'
 
 type EstadoPanel = 'cargando' | 'error'
 
@@ -27,7 +27,11 @@ interface PanelFpsProps {
   informe: SimulationReport | null
   estado?: EstadoPanel
   onReintentar?: () => void
+  /** Vacío contextual cuando la pantalla sabe que falta una condición previa. */
+  mensajeVacio?: string
 }
+
+const MENSAJE_VACIO = 'Elige al menos un juego para ver su rango estimado.'
 
 const PASOS_CLASIFICACION = [
   'Injugable',
@@ -47,18 +51,23 @@ const ESTILO_CLASIFICACION: Record<
 }
 
 /** Resultado del simulador para los juegos elegidos. */
-export function PanelFps({ informe, estado, onReintentar }: PanelFpsProps) {
+export function PanelFps({
+  informe,
+  estado,
+  onReintentar,
+  mensajeVacio = MENSAJE_VACIO,
+}: PanelFpsProps) {
   const notas = informe === null ? [NOTA_ESTIMACION] : [...new Set([NOTA_ESTIMACION, ...informe.notes])]
 
   return (
     <div className="flex flex-col gap-gutter-md">
-      {contenido(estado, informe, onReintentar)}
+      {contenido(estado, informe, onReintentar, mensajeVacio)}
 
-      <section aria-labelledby="notas-fps" className="text-body-sm text-on-surface-variant">
-        <h3 id="notas-fps" className="mb-gutter-xs text-label-lg text-on-surface">
+      <section aria-labelledby="notas-fps" className="border-t border-outline-variant pt-gutter-sm">
+        <h3 id="notas-fps" className="text-label-sm text-on-surface-variant uppercase">
           Sobre estos valores
         </h3>
-        <ul className="flex list-disc flex-col gap-gutter-xs pl-gutter-lg">
+        <ul className="mt-gutter-xs flex list-disc flex-col gap-gutter-xs pl-gutter-lg text-body-sm text-on-surface-variant">
           {notas.map((nota) => (
             <li key={nota}>{nota}</li>
           ))}
@@ -71,18 +80,19 @@ export function PanelFps({ informe, estado, onReintentar }: PanelFpsProps) {
 function contenido(
   estado: EstadoPanel | undefined,
   informe: SimulationReport | null,
-  onReintentar?: () => void,
+  onReintentar: (() => void) | undefined,
+  mensajeVacio: string,
 ) {
   if (estado === 'cargando') {
     return (
       <div
         role="status"
         aria-live="polite"
-        className="flex items-center gap-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md text-body-sm text-on-surface-variant"
+        className="flex items-center gap-gutter-sm border-t-2 border-outline bg-surface-container-lowest p-gutter-md text-body-sm text-on-surface-variant"
       >
         <span
           aria-hidden="true"
-          className="size-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse"
+          className="size-2 shrink-0 bg-primary motion-safe:animate-pulse"
         />
         <span>Estimando FPS…</span>
       </div>
@@ -93,7 +103,7 @@ function contenido(
     return (
       <div
         role="alert"
-        className="flex flex-col gap-gutter-sm rounded-xl border border-error bg-error-container p-gutter-md text-on-error-container"
+        className="flex flex-col gap-gutter-sm border border-error border-l-2 bg-error-container p-gutter-md text-on-error-container"
       >
         <div className="flex items-start gap-gutter-sm">
           <Icono nombre="error" className="mt-gutter-xs size-5 shrink-0" />
@@ -119,10 +129,8 @@ function contenido(
 
   if (informe === null) {
     return (
-      <div className="flex flex-col gap-gutter-xs rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-md">
-        <p className="text-body-sm text-on-surface-variant">
-          Elige al menos un juego para ver su rango estimado.
-        </p>
+      <div className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md">
+        <p className="text-body-sm text-on-surface-variant">{mensajeVacio}</p>
       </div>
     )
   }
@@ -132,13 +140,13 @@ function contenido(
       <AvisoPiezasFaltantes faltantes={informe.missing} />
 
       {informe.results.length === 0 ? (
-        <p className="text-body-sm text-on-surface-variant">
+        <p className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md text-body-sm text-on-surface-variant">
           La API no devolvió resultados para los juegos elegidos.
         </p>
       ) : (
-        <ul className="grid gap-gutter-md md:grid-cols-2">
+        <ul className="border-t-2 border-outline bg-surface-container-lowest">
           {informe.results.map((resultado) => (
-            <li key={resultado.game}>
+            <li key={resultado.game} className="border-b border-outline-variant last:border-b-0">
               <ResultadoJuego resultado={resultado} />
             </li>
           ))}
@@ -154,9 +162,9 @@ function ResultadoJuego({ resultado }: { resultado: GameEstimate }) {
   const tieneFps = fps != null && etiqueta != null
 
   return (
-    <div className={`${claseTarjeta} flex h-full flex-col gap-gutter-sm`}>
+    <article className="flex flex-col gap-gutter-sm p-gutter-md">
       <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
-        <h3 className="text-title-md text-on-surface">{resultado.game}</h3>
+        <h3 className="text-title-md break-words text-on-surface">{resultado.game}</h3>
         {tieneFps ? (
           <span className={`${claseInsignia} bg-primary-container text-on-primary-container`}>
             {etiqueta}
@@ -170,9 +178,12 @@ function ResultadoJuego({ resultado }: { resultado: GameEstimate }) {
 
       {tieneFps && fps != null ? (
         <>
-          <p className="text-headline-md text-on-surface tabular-nums">
-            {textoRangoFps(fps)}
-          </p>
+          <div>
+            <p className="text-label-xs text-on-surface-variant uppercase">Rango estimado</p>
+            <p className="font-mono text-headline-md text-on-surface tabular-nums">
+              {textoRangoFps(fps)}
+            </p>
+          </div>
           <p className="text-label-sm text-on-surface-variant">
             {etiquetaOrigen(resultado.origin)}
             {resultado.confidence != null
@@ -199,8 +210,8 @@ function ResultadoJuego({ resultado }: { resultado: GameEstimate }) {
         separa el motivo de las piezas faltantes, así que no se intenta
         deducir redundancia: se conserva el mensaje completo del backend.
       */}
-      <p className="mt-auto text-body-sm text-on-surface-variant">{resultado.message}</p>
-    </div>
+      <p className="text-body-sm text-on-surface-variant">{resultado.message}</p>
+    </article>
   )
 }
 
@@ -213,13 +224,13 @@ function BarraClasificacion({
   const estilo = ESTILO_CLASIFICACION[clasificacion]
 
   return (
-    <div className="flex flex-col gap-gutter-xs">
+    <div data-barra-clasificacion="true" className="flex flex-col gap-gutter-xs">
       <div aria-hidden="true" className="flex gap-gutter-xs">
         {PASOS_CLASIFICACION.map((paso, indice) => (
           <span
             key={paso}
             aria-hidden="true"
-            className={`h-2 flex-1 rounded ${
+            className={`h-2 flex-1 ${
               indice <= activo ? estilo.relleno : 'bg-surface-container-high'
             }`}
           />

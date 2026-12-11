@@ -126,7 +126,7 @@ test('conserva el mensaje completo del backend aunque repita piezas faltantes', 
   expect(html).toContain('Sin datos suficientes')
 })
 
-test('si la API informa piezas faltantes invita a completarlas', () => {
+test('si la API informa piezas faltantes lo dice sin duplicar acciones', () => {
   const html = renderToStaticMarkup(
     createElement(PanelFps, {
       informe: informe([estimacion()], ['cpu', 'gpu']),
@@ -135,10 +135,8 @@ test('si la API informa piezas faltantes invita a completarlas', () => {
 
   expect(html).toContain('Faltan piezas para estimar los FPS')
   expect(html).toContain('Procesador y Tarjeta gráfica')
-  expect(html).toContain('href="/catalogo?categoria=cpu"')
-  expect(html).toContain('href="/catalogo?categoria=gpu"')
-  expect(html).toContain('href="/armador"')
-  expect(html).toContain('Completar en el armador')
+  expect(html).not.toContain('href="/catalogo')
+  expect(html).not.toContain('href="/armador"')
 })
 
 test('la nota de dataset es permanente aunque la API no la repita', () => {
@@ -156,12 +154,43 @@ test('sin informe explica que hace falta elegir juegos', () => {
   expect(html).not.toContain('FPS</')
 })
 
+test('sin piezas la pantalla puede dar un vacío contextual', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: null,
+      mensajeVacio: 'Completa la CPU y la GPU para estimar los FPS.',
+    }),
+  )
+
+  expect(html).toContain('Completa la CPU y la GPU para estimar los FPS.')
+  expect(html).not.toContain('Elige al menos un juego')
+})
+
+test('un juego sin datos suficientes no muestra rango ni barra de clasificación', () => {
+  const html = renderToStaticMarkup(
+    createElement(PanelFps, {
+      informe: informe([sinDatos('Halo', 'Sin datos suficientes: falta la GPU.')]),
+    }),
+  )
+
+  expect(html).toContain('Sin datos suficientes')
+  expect(html).not.toMatch(/\d+–\d+ FPS/)
+  expect(html).not.toContain('data-barra-clasificacion')
+})
+
+test('un juego con rango conserva la barra de clasificación', () => {
+  const html = renderToStaticMarkup(createElement(PanelFps, { informe: informe([estimacion()]) }))
+
+  expect(html).toContain('data-barra-clasificacion')
+})
+
 test('mientras estima lo dice como estado y no como resultado', () => {
   const html = renderToStaticMarkup(createElement(PanelFps, { informe: null, estado: 'cargando' }))
 
   expect(html).toContain('Estimando FPS…')
   expect(html).toContain('role="status"')
-  expect(html).toContain('size-2 shrink-0 rounded-full bg-primary')
+  expect(html).toContain('size-2 shrink-0 bg-primary')
+  expect(html).not.toContain('rounded-full')
   expect(html).not.toContain('animate-spin')
 })
 
