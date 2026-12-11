@@ -191,7 +191,7 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
 
       {informe.notes.length > 0 ? (
         <section aria-labelledby="notas" className="border-t border-outline-variant pt-gutter-sm">
-          <h2 id="notas" className="text-title-md text-on-surface">
+          <h2 id="notas" className="text-label-sm text-on-surface-variant uppercase">
             Notas
           </h2>
           <ul className="mt-gutter-xs flex list-disc flex-col gap-gutter-xs pl-gutter-lg text-body-sm text-on-surface-variant">

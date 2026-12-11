@@ -203,6 +203,7 @@ function Comparar() {
   return (
     <div>
       <PageHeader
+        compacta
         eyebrow="Comparar"
         titulo="Costo-beneficio lado a lado"
         descripcion="Compara hasta tres configuraciones guardadas por precio total, precio por FPS y por punto de rendimiento. Las relaciones y la compatibilidad las calcula la API."
@@ -302,7 +303,7 @@ function Comparar() {
                     className="flex flex-col gap-gutter-sm"
                   >
                     <div className="flex flex-wrap items-end justify-between gap-gutter-sm">
-                      <h2 id="tabla-comparativa" className="text-headline-md text-on-surface">
+                      <h2 id="tabla-comparativa" className="text-title-md text-on-surface">
                         Comparación
                       </h2>
                       {consulta.isFetching ? (
