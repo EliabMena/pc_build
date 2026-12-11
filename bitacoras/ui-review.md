@@ -21,13 +21,13 @@ No sustituye al L1 de contrato.
 Campos desconocidos, presencia, total, filtro y orden antes de paginar. Requiere aprobación del contrato.
 
 ## L2 — FPS (hecho)
-Riel `01 Configuración`/`02 Juegos` y área `03 Resultados` en filas densas. Una acción principal: completar CPU/GPU en el armador; con ambas, agregar juego; con juegos, solo lectura. El formulario se habilita al tener CPU y GPU. Resultados con rango mono, Estimado, confianza, clasificación y mensajes de la API; sin datos suficientes no hay cifra ni barra. Nota de dataset fija. El aviso de faltantes perdió enlaces duplicados.
+Riel `01 Configuración`/`02 Juegos` y área `03 Resultados`. Una principal: completar CPU/GPU si faltan; con ambas, agregar juego; con juegos, solo lectura. El formulario siempre está disponible; sin CPU/GPU la API responde qué falta. Resultados con rango mono, Estimado, confianza, clasificación y mensajes de la API; sin datos, sin cifra ni barra. Nota de dataset fija; aviso de faltantes sin enlaces.
 
-Archivos: `web/src/routes/fps.tsx`, `web/src/components/fps-panel.tsx`, `aviso-piezas-faltantes.tsx`, `web/src/lib/fps.ts`, `web/src/styles.css`, `web/scripts/mock-api-fps.ts`.
+Archivos: `web/src/routes/fps.tsx`, `web/src/components/fps-panel.tsx`, `aviso-piezas-faltantes.tsx`, `web/src/lib/fps.ts`, `web/src/styles.css`, `web/scripts/mock-api-fps.ts`, `routes/-fps.test.tsx`.
 
-Criterios: 1. Sin CPU o GPU la acción principal es completar en el armador; con piezas y sin juegos, agregar juego. 2. Rango, Estimado, confianza, clasificación, nota y mensajes del backend se conservan; sin datos suficientes no hay cifra ni barra. 3. En 390 y 1440, claro y oscuro: sin desbordamiento, foco global y objetivos táctiles; `bun run typecheck`, `bun test` (642) y `bun run build` verdes.
+Criterios: 1. Sin CPU/GPU se puede agregar juego y la API conserva su mensaje; la acción principal sigue clara. 2. Rango, Estimado, confianza, clasificación, nota y mensajes del backend se conservan; sin datos suficientes no hay cifra ni barra. 3. En 390 y 1440, claro y oscuro: sin desbordamiento, foco global y objetivos táctiles; `bun run typecheck`, `bun test` (643) y `bun run build` verdes.
 
-Reproducción sin BD: `bun web/scripts/mock-api-fps.ts --port 8083 --mode data|sin-datos|error`; `API_URL=http://localhost:8083 bunx vite dev --port 3102`; `playwright-cli -s=l2 open http://localhost:3102/fps`. El campo libre no descubre el catálogo de juegos: falta un endpoint.
+Reproducción sin BD: `bun web/scripts/mock-api-fps.ts --port 8083 --mode data|sin-datos|error`; `API_URL=http://localhost:8083 bunx vite dev --port 3102`; `playwright-cli -s=l2 open http://localhost:3102/fps`. El campo libre no descubre juegos: falta un endpoint.
 
 ## Catálogo/modal (pendiente)
 Tabla densa, filtros en URL y modal; pestañas `rounded-full` en `catalogo.tsx`.

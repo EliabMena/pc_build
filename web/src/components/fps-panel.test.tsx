@@ -154,18 +154,6 @@ test('sin informe explica que hace falta elegir juegos', () => {
   expect(html).not.toContain('FPS</')
 })
 
-test('sin piezas la pantalla puede dar un vacío contextual', () => {
-  const html = renderToStaticMarkup(
-    createElement(PanelFps, {
-      informe: null,
-      mensajeVacio: 'Completa la CPU y la GPU para estimar los FPS.',
-    }),
-  )
-
-  expect(html).toContain('Completa la CPU y la GPU para estimar los FPS.')
-  expect(html).not.toContain('Elige al menos un juego')
-})
-
 test('un juego sin datos suficientes no muestra rango ni barra de clasificación', () => {
   const html = renderToStaticMarkup(
     createElement(PanelFps, {

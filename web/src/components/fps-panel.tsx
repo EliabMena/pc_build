@@ -27,8 +27,6 @@ interface PanelFpsProps {
   informe: SimulationReport | null
   estado?: EstadoPanel
   onReintentar?: () => void
-  /** Vacío contextual cuando la pantalla sabe que falta una condición previa. */
-  mensajeVacio?: string
 }
 
 const MENSAJE_VACIO = 'Elige al menos un juego para ver su rango estimado.'
@@ -51,17 +49,12 @@ const ESTILO_CLASIFICACION: Record<
 }
 
 /** Resultado del simulador para los juegos elegidos. */
-export function PanelFps({
-  informe,
-  estado,
-  onReintentar,
-  mensajeVacio = MENSAJE_VACIO,
-}: PanelFpsProps) {
+export function PanelFps({ informe, estado, onReintentar }: PanelFpsProps) {
   const notas = informe === null ? [NOTA_ESTIMACION] : [...new Set([NOTA_ESTIMACION, ...informe.notes])]
 
   return (
     <div className="flex flex-col gap-gutter-md">
-      {contenido(estado, informe, onReintentar, mensajeVacio)}
+      {contenido(estado, informe, onReintentar)}
 
       <section aria-labelledby="notas-fps" className="border-t border-outline-variant pt-gutter-sm">
         <h3 id="notas-fps" className="text-label-sm text-on-surface-variant uppercase">
@@ -81,7 +74,6 @@ function contenido(
   estado: EstadoPanel | undefined,
   informe: SimulationReport | null,
   onReintentar: (() => void) | undefined,
-  mensajeVacio: string,
 ) {
   if (estado === 'cargando') {
     return (
@@ -130,7 +122,7 @@ function contenido(
   if (informe === null) {
     return (
       <div className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md">
-        <p className="text-body-sm text-on-surface-variant">{mensajeVacio}</p>
+        <p className="text-body-sm text-on-surface-variant">{MENSAJE_VACIO}</p>
       </div>
     )
   }

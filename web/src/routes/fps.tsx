@@ -7,18 +7,16 @@ import { PageHeader } from '../components/page-header'
 import { claseBotonPrimario, claseBotonSecundario } from '../components/ui'
 import { nombreCategoria, type Categoria } from '../lib/categories'
 import {
+  aplicarAltaJuego,
   CALIDADES,
-  agregarJuego,
-  lineasSimulacion,
   pasoPanelFps,
   quitarJuego,
   RESOLUCIONES,
+  solicitudSimulacion,
   textoPiezasFaltantes,
+  type PasoPanelFps,
 } from '../lib/fps'
 import { leerPiezas, CLAVE_MI_CONFIGURACION, type PiezaElegida } from '../lib/mi-configuracion'
-import type { components } from '../api/schema'
-
-type SimulationRequest = components['schemas']['SimulationRequest']
 
 export const Route = createFileRoute('/fps')({
   component: PanelFpsRuta,
@@ -44,13 +42,8 @@ function PanelFpsRuta() {
     return () => window.removeEventListener('storage', sincronizar)
   }, [])
 
-  const solicitud = useMemo<SimulationRequest>(
-    () => ({
-      components: lineasSimulacion(piezas),
-      games: juegos,
-      resolution: resolucion,
-      quality: calidad,
-    }),
+  const solicitud = useMemo(
+    () => solicitudSimulacion(piezas, juegos, resolucion, calidad),
     [piezas, juegos, resolucion, calidad],
   )
 
@@ -72,12 +65,15 @@ function PanelFpsRuta() {
   }
 
   const paso = pasoPanelFps(faltantes, juegos)
-  const formularioBloqueado = paso === 'completar-piezas' && juegos.length === 0
 
-  function agregar(evento: FormEvent) {
-    evento.preventDefault()
-    setJuegos((actuales) => agregarJuego(actuales, textoJuego))
-    setTextoJuego('')
+  function agregar() {
+    const alta = aplicarAltaJuego(juegos, textoJuego)
+    setJuegos(alta.juegos)
+    setTextoJuego(alta.textoJuego)
+  }
+
+  function quitar(juego: string) {
+    setJuegos((actuales) => quitarJuego(actuales, juego))
   }
 
   return (
@@ -135,124 +131,18 @@ function PanelFpsRuta() {
             )}
           </section>
 
-          <section aria-labelledby="opciones-fps" className="border-t-2 border-outline pt-gutter-sm">
-            <h2 id="opciones-fps" className="text-title-md text-on-surface">
-              <span
-                aria-hidden="true"
-                className="mr-gutter-sm font-mono text-label-sm text-on-surface-variant"
-              >
-                02
-              </span>
-              Juegos y ajustes
-            </h2>
-
-            {formularioBloqueado ? (
-              <p className="mt-gutter-sm border-l-2 border-outline-variant bg-surface-container-low p-gutter-sm text-body-sm text-on-surface-variant">
-                Elige la CPU y la GPU para habilitar la selección de juegos.
-              </p>
-            ) : (
-              <>
-                <form onSubmit={agregar} className="mt-gutter-sm flex flex-col gap-gutter-sm">
-                  <div className="flex flex-col gap-gutter-xs">
-                    <label htmlFor="juego-fps" className="text-body-sm text-on-surface">
-                      Juego
-                    </label>
-                    <div className="flex gap-gutter-xs">
-                      <input
-                        id="juego-fps"
-                        value={textoJuego}
-                        onChange={(evento) => setTextoJuego(evento.target.value)}
-                        placeholder="Nombre del juego"
-                        autoComplete="off"
-                        className="min-h-11 w-full min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
-                      />
-                      <button
-                        type="submit"
-                        className={
-                          paso === 'agregar-juego' ? claseBotonPrimario : claseBotonSecundario
-                        }
-                        disabled={textoJuego.trim() === ''}
-                      >
-                        Agregar
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-label-xs text-on-surface-variant">
-                    La API decide si hay datos para el nombre escrito.
-                  </p>
-                </form>
-
-                {juegos.length === 0 ? (
-                  <p className="mt-gutter-sm text-body-sm text-on-surface-variant">
-                    Agrega uno o varios juegos para estimar sus FPS.
-                  </p>
-                ) : (
-                  <>
-                    <ul
-                      aria-label="Juegos elegidos"
-                      className="mt-gutter-sm flex flex-col border-t border-outline-variant"
-                    >
-                      {juegos.map((juego) => (
-                        <li
-                          key={juego}
-                          className="flex items-center justify-between gap-gutter-sm border-b border-outline-variant py-gutter-xs"
-                        >
-                          <span className="min-w-0 break-words text-body-sm text-on-surface">
-                            {juego}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Quitar ${juego}`}
-                            className="inline-flex size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                            onClick={() =>
-                              setJuegos((actuales) => quitarJuego(actuales, juego))
-                            }
-                          >
-                            <Icono nombre="close" className="size-4" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-gutter-xs text-label-xs text-on-surface-variant">
-                      El panel se actualiza al cambiar juegos, resolución o calidad.
-                    </p>
-                  </>
-                )}
-
-                <div className="mt-gutter-md grid gap-gutter-sm sm:grid-cols-2">
-                  <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
-                    Resolución
-                    <select
-                      value={resolucion}
-                      onChange={(evento) => setResolucion(evento.target.value)}
-                      className="min-h-11 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
-                    >
-                      {RESOLUCIONES.map((opcion) => (
-                        <option key={opcion.valor} value={opcion.valor}>
-                          {opcion.etiqueta}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
-                    Calidad
-                    <select
-                      value={calidad}
-                      onChange={(evento) => setCalidad(evento.target.value)}
-                      className="min-h-11 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
-                    >
-                      {CALIDADES.map((opcion) => (
-                        <option key={opcion.valor} value={opcion.valor}>
-                          {opcion.etiqueta}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </>
-            )}
-          </section>
+          <FormularioJuegos
+            juegos={juegos}
+            textoJuego={textoJuego}
+            resolucion={resolucion}
+            calidad={calidad}
+            paso={paso}
+            onTextoJuego={setTextoJuego}
+            onAgregar={agregar}
+            onQuitar={quitar}
+            onResolucion={setResolucion}
+            onCalidad={setCalidad}
+          />
         </div>
 
         <section aria-labelledby="resultados-fps" className="flex min-w-0 flex-col gap-gutter-md">
@@ -275,11 +165,6 @@ function PanelFpsRuta() {
           <PanelFps
             informe={consulta.data ?? null}
             estado={estado}
-            mensajeVacio={
-              paso === 'completar-piezas'
-                ? 'Completa la CPU y la GPU en el armador para estimar los FPS.'
-                : undefined
-            }
             onReintentar={() => {
               void consulta.refetch()
             }}
@@ -287,6 +172,145 @@ function PanelFpsRuta() {
         </section>
       </div>
     </div>
+  )
+}
+
+export interface FormularioJuegosProps {
+  juegos: readonly string[]
+  textoJuego: string
+  resolucion: string
+  calidad: string
+  paso: PasoPanelFps
+  onTextoJuego: (texto: string) => void
+  onAgregar: () => void
+  onQuitar: (juego: string) => void
+  onResolucion: (resolucion: string) => void
+  onCalidad: (calidad: string) => void
+}
+
+/** Selección de juegos y ajustes; disponible con o sin CPU/GPU. */
+export function FormularioJuegos({
+  juegos,
+  textoJuego,
+  resolucion,
+  calidad,
+  paso,
+  onTextoJuego,
+  onAgregar,
+  onQuitar,
+  onResolucion,
+  onCalidad,
+}: FormularioJuegosProps) {
+  function enviar(evento: FormEvent) {
+    evento.preventDefault()
+    onAgregar()
+  }
+
+  return (
+    <section aria-labelledby="opciones-fps" className="border-t-2 border-outline pt-gutter-sm">
+      <h2 id="opciones-fps" className="text-title-md text-on-surface">
+        <span
+          aria-hidden="true"
+          className="mr-gutter-sm font-mono text-label-sm text-on-surface-variant"
+        >
+          02
+        </span>
+        Juegos y ajustes
+      </h2>
+
+      <form onSubmit={enviar} className="mt-gutter-sm flex flex-col gap-gutter-sm">
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="juego-fps" className="text-body-sm text-on-surface">
+            Juego
+          </label>
+          <div className="flex gap-gutter-xs">
+            <input
+              id="juego-fps"
+              value={textoJuego}
+              onChange={(evento) => onTextoJuego(evento.target.value)}
+              placeholder="Nombre del juego"
+              autoComplete="off"
+              className="min-h-11 w-full min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
+            />
+            <button
+              type="submit"
+              className={paso === 'agregar-juego' ? claseBotonPrimario : claseBotonSecundario}
+              disabled={textoJuego.trim() === ''}
+            >
+              Agregar
+            </button>
+          </div>
+        </div>
+        <p className="text-label-xs text-on-surface-variant">
+          La API decide si hay datos para el nombre escrito.
+        </p>
+      </form>
+
+      {juegos.length === 0 ? (
+        <p className="mt-gutter-sm text-body-sm text-on-surface-variant">
+          Agrega uno o varios juegos para estimar sus FPS.
+        </p>
+      ) : (
+        <>
+          <ul
+            aria-label="Juegos elegidos"
+            className="mt-gutter-sm flex flex-col border-t border-outline-variant"
+          >
+            {juegos.map((juego) => (
+              <li
+                key={juego}
+                className="flex items-center justify-between gap-gutter-sm border-b border-outline-variant py-gutter-xs"
+              >
+                <span className="min-w-0 break-words text-body-sm text-on-surface">{juego}</span>
+                <button
+                  type="button"
+                  aria-label={`Quitar ${juego}`}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                  onClick={() => onQuitar(juego)}
+                >
+                  <Icono nombre="close" className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-gutter-xs text-label-xs text-on-surface-variant">
+            El panel se actualiza al cambiar juegos, resolución o calidad.
+          </p>
+        </>
+      )}
+
+      <div className="mt-gutter-md grid gap-gutter-sm sm:grid-cols-2">
+        <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
+          Resolución
+          <select
+            value={resolucion}
+            onChange={(evento) => onResolucion(evento.target.value)}
+            className="min-h-11 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
+          >
+            {RESOLUCIONES.map((opcion) => (
+              <option key={opcion.valor} value={opcion.valor}>
+                {opcion.etiqueta}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-gutter-xs text-body-sm text-on-surface">
+          Calidad
+          <select
+            value={calidad}
+            onChange={(evento) => onCalidad(evento.target.value)}
+            className="min-h-11 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface"
+          >
+            {CALIDADES.map((opcion) => (
+              <option key={opcion.valor} value={opcion.valor}>
+                {opcion.etiqueta}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </section>
   )
 }
 
