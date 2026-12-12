@@ -366,6 +366,7 @@
   clip-path: polygon(var(--chamfer-sm) 0, 100% 0, 100% calc(100% - var(--chamfer-sm)), calc(100% - var(--chamfer-sm)) 100%, 0 100%, 0 var(--chamfer-sm));
   &:focus-visible {
     outline-offset: -3px;
+    outline-color: currentColor;
   }
 }
 
@@ -374,6 +375,7 @@
   clip-path: polygon(var(--chamfer-md) 0, 100% 0, 100% calc(100% - var(--chamfer-md)), calc(100% - var(--chamfer-md)) 100%, 0 100%, 0 var(--chamfer-md));
   &:focus-visible {
     outline-offset: -3px;
+    outline-color: currentColor;
   }
 }
 
