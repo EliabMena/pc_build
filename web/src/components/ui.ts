@@ -6,7 +6,7 @@ export const claseContenedor =
 
 /** Botón principal: rectángulo, un solo uso por vista. */
 export const claseBotonPrimario =
-  'inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded bg-primary px-gutter-md py-gutter-sm text-label-lg text-on-primary transition-colors duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:opacity-100'
+  'inline-flex min-h-11 items-center justify-center gap-gutter-sm chamfer-sm bg-accent px-gutter-md py-gutter-sm text-label-lg text-on-accent transition-colors duration-150 hover:bg-accent-container hover:text-on-accent-container disabled:cursor-not-allowed disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:opacity-100'
 
 /** Botón secundario: rectángulo con borde de tinta y sin relleno. */
 export const claseBotonSecundario =
@@ -22,7 +22,7 @@ export const claseBotonInverso =
 
 /** Pestaña de navegación rectangular con subrayado de 2 px en la activa. */
 export const claseEnlaceNav =
-  'inline-flex min-h-11 min-w-11 items-center justify-center border-b-2 border-transparent px-gutter-sm text-label-lg transition-colors duration-150'
+  'inline-flex min-h-11 min-w-11 items-center justify-center px-gutter-sm text-label-lg transition-colors duration-150'
 
 /** Distribución de ficha: contenido amplio y columna lateral. */
 export const claseFichaDetalle = 'grid gap-gutter-lg lg:grid-cols-3'

@@ -25,5 +25,5 @@ test('un solo acceso destacado al armador; los demás son enlaces compactos', ()
 test('el enlace compacto conserva objetivo táctil y no depende solo del color', () => {
   expect(claseEnlaceSecundario).toContain('min-h-11')
   expect(claseEnlaceSecundario).toContain('underline')
-  expect(claseBotonPrimario).toContain('bg-primary')
+  expect(claseBotonPrimario).toContain('bg-accent')
 })

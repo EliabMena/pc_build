@@ -26,7 +26,7 @@ export function SiteHeader() {
         >
           <span
             aria-hidden="true"
-            className="inline-block size-3 rounded-sm bg-primary"
+            className="inline-block size-3 rounded-sm bg-brand-orange"
           />
           <span>{APP_NAME}</span>
         </Link>
@@ -39,14 +39,14 @@ export function SiteHeader() {
           aria-label="Secciones"
           className="order-3 w-full md:order-none md:ml-auto md:w-auto"
         >
-          <ul className="flex flex-wrap items-center gap-gutter-xs">
+          <ul className="flex flex-wrap items-center border-l border-outline-variant">
             {ENLACES.map((enlace) => (
-              <li key={enlace.to}>
+              <li key={enlace.to} className="border-r border-outline-variant">
                 <Link
                   to={enlace.to}
                   className={claseEnlaceNav}
                   activeOptions={{ exact: enlace.to === '/' }}
-                  activeProps={{ className: 'border-primary text-on-surface' }}
+                  activeProps={{ className: 'chamfer-sm bg-primary text-on-primary' }}
                   inactiveProps={{
                     className:
                       'text-on-surface-variant hover:bg-surface-container hover:text-on-surface',

@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&display=swap');
 @import 'tailwindcss' source('./');
 
 /*
@@ -81,6 +82,14 @@
 
 :root {
   color-scheme: light;
+  --brand-orange: #ff6a13;
+  --accent: #ff6a13;
+  --on-accent: #0a0a0a;
+  --accent-container: #ffe3d1;
+  --on-accent-container: #7a2305;
+  --accent-text: #b93a0a;
+  --chamfer-sm: 6px;
+  --chamfer-md: 10px;
 
   --primary: #0a0a0a;
   --on-primary: #ffffff;
@@ -137,6 +146,11 @@
 
 .dark {
   color-scheme: dark;
+  --accent: #ff7a2b;
+  --on-accent: #0a0a0a;
+  --accent-container: #4a1a06;
+  --on-accent-container: #ffd9c2;
+  --accent-text: #ff9a5c;
 
   --primary: #ffffff;
   --on-primary: #0a0a0a;
@@ -196,7 +210,13 @@
   --font-display: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  --color-brand-coral: #f25f3a;
+  --font-display-xl: 'Chakra Petch', 'IBM Plex Sans Condensed', system-ui, sans-serif;
+  --color-brand-orange: var(--brand-orange);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-container: var(--accent-container);
+  --color-on-accent-container: var(--on-accent-container);
+  --color-accent-text: var(--accent-text);
 
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -273,6 +293,14 @@
   --radius-xxxl: 4px;
   --radius-hero: 4px;
 
+  --text-display-xl: 120px;
+  --text-display-xl--line-height: 108px;
+  --text-display-xl--letter-spacing: -2px;
+  --text-display-xl--font-weight: 700;
+  --text-display-xl-mobile: 44px;
+  --text-display-xl-mobile--line-height: 44px;
+  --text-display-xl-mobile--letter-spacing: -1px;
+  --text-display-xl-mobile--font-weight: 700;
   --text-display-lg: 56px;
   --text-display-lg--line-height: 62px;
   --text-display-lg--letter-spacing: -0.5px;
@@ -330,6 +358,33 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Foco interior: el recorte nunca oculta la indicación de teclado. */
+@utility chamfer-sm {
+  border-radius: 0;
+  clip-path: polygon(var(--chamfer-sm) 0, 100% 0, 100% calc(100% - var(--chamfer-sm)), calc(100% - var(--chamfer-sm)) 100%, 0 100%, 0 var(--chamfer-sm));
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+@utility chamfer-md {
+  border-radius: 0;
+  clip-path: polygon(var(--chamfer-md) 0, 100% 0, 100% calc(100% - var(--chamfer-md)), calc(100% - var(--chamfer-md)) 100%, 0 100%, 0 var(--chamfer-md));
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+@utility text-display-xl {
+  font-family: var(--font-display-xl);
+  text-transform: uppercase;
+}
+
+@utility text-display-xl-mobile {
+  font-family: var(--font-display-xl);
+  text-transform: uppercase;
 }
 
 /*
