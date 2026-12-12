@@ -1,11 +1,11 @@
 ---
 name: "PC Builder — Hoja de especificaciones"
-description: "Dirección estética de datasheet industrial: papel y tinta, líneas de 1px, esquinas rectas, IBM Plex, datos en monoespaciada, tablas densas y layouts asimétricos. Sin sombras, degradados ni píldoras."
+description: "Datasheet industrial con el 3D como protagonista: retícula de celdas de 1px visible, titulares display enormes, datos en monoespaciada, chaflanes en lugar de radios, un solo acento coral y el render del PC como pieza central. Sin sombras, degradados ni píldoras en la interfaz."
 ---
 
 ## Overview
 
-**PC Builder** parece una **hoja de especificaciones técnica**: papel cálido, tinta negra, líneas finas y datos. La estructura la dan la tipografía, las reglas de 1px y las columnas, no las tarjetas. Un solo acento (`brand-coral`) marca lo activo.
+**PC Builder** parece una **hoja de especificaciones técnica**: papel cálido, tinta negra, líneas finas y datos. La estructura la dan la tipografía, las reglas de 1px y las columnas, no las tarjetas. El naranja es la marca y marca lo accionable.
 
 ## Dirección estética (obligatoria)
 
@@ -24,16 +24,38 @@ description: "Dirección estética de datasheet industrial: papel y tinta, líne
 - Radios grandes. Máximo 4px.
 - Sombras, degradados, blur, transparencias decorativas.
 - Cuadrículas bento, tres tarjetas iguales en fila, hero centrado, íconos dentro de círculos de color.
-- Colores de marca distintos de `brand-coral`.
+- Colores de marca distintos de `brand-orange`.
+- Naranja para estados de compatibilidad, o como texto pequeño sobre papel (usar `accent-text`).
 - Tarjetas flotantes anidadas dentro de tarjetas.
 - Chips o globos para agrupar controles (ver Visor 3D).
+
+### Ritmo de color
+
+La página no es solo blanco y gris. Se alternan tres superficies:
+- **Papel** (`surface`): base, aprox. 60 %.
+- **Tinta** (`inverse-surface`): celdas de dato clave, vistas previas 3D y pie de página, aprox. 25 %.
+- **Naranja** (`accent`): aprox. 15 %. Máximo 2 celdas de relleno naranja por vista (en Inicio: la celda hero 3D y la franja de categorías).
+
+Reglas de texto: sobre naranja, siempre tinta (`on-accent`), nunca blanco. Naranja como texto sobre papel solo con `accent-text`. Sobre tinta se permite `brand-orange` (cifras grandes). Acciones principales: relleno `accent`.
+
+### Evolución: el 3D es el protagonista
+
+- **Retícula visible:** la página se compone de celdas separadas por hairlines de 1px (`outline-variant`), como papel milimetrado. La retícula es la estructura; no hay tarjetas flotantes.
+- **El render manda:** en Inicio y Armador el PC en 3D ocupa la celda más grande. Puede desbordar la celda y cruzar las líneas de la retícula. El texto se acomoda a su alrededor.
+- **Titular display:** `display-xl`, ancho y en mayúsculas, a ras de la retícula y recortado por su borde. Solo en el hero de Inicio y en cabeceras de sección grandes.
+- **Chaflán, no radio:** el botón primario, la navegación activa y las celdas destacadas usan esquinas cortadas a 45° (`chamfer`), en una o dos esquinas opuestas.
+- **Marcas de esquina:** cuadritos de 6px en `brand-orange` en las cuatro esquinas de la celda hero, y corchetes finos (`⌜ ⌝ ⌞ ⌟`) en las celdas que muestran un modelo 3D.
+- **Celda oscura de pieza:** celda en `inverse-surface` con corchetes de esquina para la vista previa 3D de una pieza.
+- **La interfaz sigue plana:** las excepciones a "sin sombras ni degradados" aplican solo dentro del canvas 3D (iluminación y materiales del render), nunca a la interfaz.
+- **Información crítica nunca solo en 3D:** precio, compatibilidad y errores siempre tienen su versión en texto.
+
 ## Colors
 
-`brand-coral` es el **único acento**: estado activo, enlace principal y un máximo de un uso destacado por vista. No se usa para estados de compatibilidad ni para acciones secundarias. Las acciones principales usan `primary` (tinta en modo claro, blanco en modo oscuro).
+El **naranja** es el color de marca y de acción: `accent` (relleno) y `brand-orange` (cifras sobre tinta). Se usa en botones primarios, celdas de acento, marcas de esquina, selección activa e indicador de datos. **Nunca** comunica estados de compatibilidad. Las superficies son papel (`surface`) y tinta (`inverse-surface`).
 
 ```yaml
 colors:
-  brand-coral: "#F25F3A"
+  brand-orange: "#FF6A13"
   light:
     primary: "#0A0A0A"
     on-primary: "#FFFFFF"
@@ -85,6 +107,11 @@ colors:
     inverse-surface: "#0A0A0A"
     inverse-on-surface: "#FFFFFF"
     inverse-primary: "#FFFFFF"
+    accent: "#FF6A13"
+    on-accent: "#0A0A0A"
+    accent-container: "#FFE3D1"
+    on-accent-container: "#7A2305"
+    accent-text: "#B93A0A"
   dark:
     primary: "#FFFFFF"
     on-primary: "#0A0A0A"
@@ -136,6 +163,11 @@ colors:
     inverse-surface: "#F4F4F5"
     inverse-on-surface: "#0A0A0A"
     inverse-primary: "#0A0A0A"
+    accent: "#FF7A2B"
+    on-accent: "#0A0A0A"
+    accent-container: "#4A1A06"
+    on-accent-container: "#FFD9C2"
+    accent-text: "#FF9A5C"
 ```
 
 ## Typography
@@ -222,7 +254,21 @@ typography:
     fontWeight: 500
     lineHeight: 18px
     letterSpacing: 0px
+  display-xl:
+    fontFamily: "Chakra Petch"
+    fontSize: 120px
+    fontWeight: 700
+    lineHeight: 108px
+    letterSpacing: -2px
+  display-xl-mobile:
+    fontFamily: "Chakra Petch"
+    fontSize: 44px
+    fontWeight: 700
+    lineHeight: 44px
+    letterSpacing: -1px
 ```
+
+**Display:** `display-xl` usa **Chakra Petch** (Google Fonts, con respaldo del sistema), siempre en mayúsculas. Es la única fuente fuera de IBM Plex y solo para titulares enormes. Sus cortes angulares acompañan al chaflán. Comprobar a ojo cómo se ve antes de fijarla.
 
 ## Layout & Spacing
 
@@ -247,6 +293,7 @@ El **armador** usa un ancho extendido de `1440px` (`container-armador`). El viso
 ## Elevation & Depth
 
 Plano total. Sin sombras ni degradados. La jerarquía se logra con líneas: 1px `outline-variant` para separar, 2px `outline` (tinta) para énfasis, elemento activo o cabecera de tabla.
+
 ## Shapes
 
 Esquinas casi rectas. `DEFAULT` y superiores van de 2px a 4px; `full` solo para puntos indicadores. Botones, pestañas e insignias son rectángulos (`rounded`), no píldoras.
@@ -264,6 +311,15 @@ rounded:
   hero: 4px
   full: 9999px
 ```
+
+**Chaflán:** corte de esquina a 45°, definido por tokens. Se aplica con `clip-path` en 1 o 2 esquinas opuestas del botón primario, la navegación activa y las celdas destacadas. El borde de 1px se dibuja con un elemento auxiliar para que no se corte en la esquina; si no queda limpio, usar esquina recta. Nunca combinar chaflán y radio en el mismo elemento.
+
+```yaml
+chamfer:
+  sm: 6px
+  md: 10px
+```
+
 ## Motion & Micro-interaction
 
 Transiciones rápidas y sobrias (`150ms` para cambios de estado, `200ms` para entrada de paneles).
@@ -284,9 +340,12 @@ motion:
     timingFunction: cubic-bezier(0.3, 0, 1, 1)
 ```
 
+**Ensamble por scroll (solo Inicio):** el PC del hero se ensambla al desplazarse la página (reutiliza la animación de montaje de 4.4, ligada al progreso del scroll). Con `prefers-reduced-motion`, se muestra el estado final sin animación. En el armador el montaje sigue ligado a agregar y quitar piezas, no al scroll.
+
 ## Voice & Content Strategy
 
 Tono técnico, seguro y directo en español. Cifras tabulares en USD, vatios y rangos de FPS con etiqueta **Estimado** siempre visible. Etiquetas cortas. Sin signos de exclamación ni frases de marketing.
+
 ## Implementación de tokens (obligatorio)
 
 Los tokens de arriba son la única fuente. Cómo se aplican en `web/`:
@@ -326,19 +385,29 @@ Material Symbols Outlined, peso 300, tamaño 18px. Siempre con `aria-hidden="tru
 | Tarjeta de FPS | Cabecera con regla de 2px. Rango en mono grande, chip "Estimado", confianza, cuello de botella, barra de clasificación segmentada |
 | Tabla comparativa | Hasta 3 configuraciones en columnas. Diferencias resaltadas con regla de 2px |
 | Panel de error | Borde `error` de 1px y borde izquierdo de 2px, fondo `error-container`, mensaje en español y acción de reintento |
-| Botón primario | Rectángulo `rounded`, relleno `primary`. Uno por vista |
+| Botón primario | Rectángulo con relleno `accent`, texto `on-accent`, chaflán `chamfer-sm`. Uno por vista |
 | Botón secundario | Rectángulo `rounded`, borde 1px `outline`, sin relleno |
 | Pestañas | Texto con subrayado de 2px en la activa. Sin fondo |
 | Insignias y etiquetas | Rectángulo `rounded` con borde 1px, texto mono en mayúsculas de 11px |
 | Campos de formulario | `rounded`, borde 1px, fondo `surface-container-lowest`, foco con borde 2px `outline` |
+| Celda de retícula | Contenedor con borde hairline 1px, sin radio ni sombra. Hijas directas de la retícula de 12 columnas |
+| Celda hero 3D | Celda grande de fondo `accent` con marcas de esquina en tinta. El PC 3D va encima y puede desbordar sus bordes |
+| Celda oscura de pieza | Fondo `inverse-surface`, corchetes de esquina en `inverse-on-surface`. Muestra un modelo 3D. Sin modelo (`model_key` nulo): ícono de la categoría |
+| Navegación | Cada enlace en su celda con divisor vertical hairline. La activa lleva chaflán y relleno `primary` |
+| Franja de categorías | Fila de celdas iguales de fondo `accent` (una por categoría): número, nombre y conteo en mono, texto `on-accent`, divisores en tinta. Cada celda es un enlace al catálogo |
+| Celda de dato clave | Fondo `inverse-surface`, cifra en `brand-orange` mono grande, etiqueta en `inverse-on-surface`. Para TOTAL, consumo y el FPS destacado |
+
+
 ## Layouts (asimétricos)
 
 - **Estructura general:** riel izquierdo fijo de 240–280px (filtros, resumen o metadatos) + área de trabajo ancha. Cabeceras de sección con regla de 2px y número (`01 — Procesador`).
-- **Inicio:** titular grande alineado a la izquierda. A la derecha, una columna estrecha tipo registro (clave–valor en mono): piezas del catálogo, categorías, fecha del dato más reciente, estado del servicio. Categorías como índice numerado con conteo. Sin trío de tarjetas ni hero centrado.
+- **Inicio (retícula con 3D protagonista):** barra de navegación en celdas. Fila 1: titular `display-xl` a todo el ancho, recortado por el borde de la retícula. Fila 2: celda izquierda estrecha (descripción corta y botón primario con chaflán), celda central grande de fondo naranja (`accent`) con el PC 3D encima, que se ensambla al hacer scroll, y celda derecha oscura con la vista previa de una pieza y su registro clave–valor en mono (piezas, categorías, fecha del dato más reciente, estado del servicio). Fila 3: franja de categorías con conteo. Debajo, los accesos a FPS, Comparar y Dashboard y la explicación de los 4 niveles de compatibilidad y de los FPS estimados.
 - **Catálogo:** riel de filtros a la izquierda (búsqueda, marca, precio mín–máx, solo con precio, solo datos completos). Los filtros cambian la lista al instante y se reflejan en la URL; sin botón "Aplicar". A la derecha, tabla densa con orden por columna. Orden por defecto: datos completos.
+- **Vista previa en catálogo:** en el riel, una celda oscura con el modelo 3D de la pieza seleccionada o bajo el cursor (un solo canvas compartido). Sin `model_key`: ícono de la categoría.
 - **Modal "Cambiar pieza":** la misma tabla con filtros arriba en una sola fila. Insignia "N de M datos".
 - **Armador:** a la izquierda los espacios como tabla numerada; el resto es el visor 3D, siempre visible, con su panel de controles. Resumen de precio, consumo y estado de compatibilidad fijo en una barra superior de datos.
 - **Panel de FPS, Comparar y Dashboard:** misma estructura de riel + área de trabajo. Tablas y rangos en mono en lugar de tarjetas.
+- **Color por pantalla:** Armador: TOTAL y consumo como celdas de dato clave (tinta + cifra naranja). Panel de FPS: el rango principal como celda de dato clave. Comparar: la configuración elegida con encabezado `accent`. Catálogo: filas sobre papel; la fila activa en tinta invertida.
 
 ## Reglas de uso (dominio)
 
@@ -350,7 +419,10 @@ Material Symbols Outlined, peso 300, tamaño 18px. Siempre con `aria-hidden="tru
 6. **Clasificación de FPS:** colores `error` / `warning` / `success` / `info`. La etiqueta y los umbrales vienen de la API. Los umbrales del mockup (30, 60, 120) son ilustrativos y no se copian al código.
 7. **Nota fija en el panel de FPS:** "Los valores son aproximados y provienen de datasets públicos." Las fuentes se nombran solo como "dataset".
 8. **Precio faltante:** se muestra "Sin precio", nunca `$0`.
-9. **Acento:** `brand-coral` solo para estado activo, enlace principal y un uso destacado por vista. Nunca para estados de compatibilidad ni acciones secundarias.
+9. **Naranja:** marca y acción. Nunca estados de compatibilidad. Texto sobre naranja siempre `on-accent`. Texto naranja sobre papel solo con `accent-text`. Máximo 2 celdas de relleno naranja por vista.
+10. **Un solo canvas WebGL por pantalla.** Las vistas previas reutilizan el mismo contexto; nunca un canvas por fila.
+11. **El 3D es representativo:** vale lo de `AGENTS.md` §3.5. Un render bonito no implica compatibilidad. El estado sale de la API.
+
 
 ## Estados
 
@@ -360,19 +432,29 @@ Toda pantalla define tres: **cargando** (indicador visible), **vacío** (qué pa
 
 Puntos de quiebre de Tailwind por defecto (`sm`, `md`, `lg`). Contenedor `max-w-7xl` (1280px). En móvil, el riel izquierdo pasa arriba y se pliega en secciones; las tablas conservan sus columnas con desplazamiento horizontal dentro de su contenedor. En móvil usar `display-lg-mobile` y `headline-lg-mobile`. Escritorio y móvil, tema claro y oscuro, en todas las pantallas.
 
+La retícula pasa a una columna de celdas. `display-xl-mobile` en el hero. El render va primero y la calidad adaptable (4.7) baja sombras y detalle en móviles. Sin ensamble por scroll en pantallas táctiles de gama baja.
+
 ## Gráficas (dashboard)
 
-Solo tokens: `primary`, `secondary`, `tertiary` y `surface-container-*`. Sin colores nuevos. Nunca depender solo del color: valor y etiqueta visibles.
+La serie principal va en `accent`; el resto en neutros. Solo tokens: `primary`, `secondary`, `tertiary` y `surface-container-*`. Sin colores nuevos. Nunca depender solo del color: valor y etiqueta visibles.
 
 ## Visor 3D
 
 Siempre visible en el armador. Canvas con borde 1px. Controles en un **panel integrado** junto al canvas, en secciones tituladas con regla de 2px: Cámara, Modo, Capas, Acciones. Opciones como lista de filas o grupos segmentados rectangulares; la activa va con relleno de tinta. Casillas de verificación para las capas. **Sin chips, globos, popovers ni píldoras.** En móvil, las secciones se pliegan en línea bajo el canvas. Pieza con error resaltada con `error` y mensaje al tocarla. Fondo según el tema. Vista 2D alternativa si no hay soporte 3D.
+
+En Inicio, el canvas es transparente y se integra a la retícula, con iluminación suave. Pausa cuando no es visible. Sin AR por ahora.
+
 ## Accesibilidad
 
 - Contraste AA como mínimo.
 - Foco visible en todo control.
 - Objetivos táctiles de al menos 44×44 px.
 - Respetar `prefers-reduced-motion`.
+
+- El render decorativo de Inicio lleva `aria-hidden`. Su información (qué es, qué piezas incluye) está en texto.
+- Titulares `display-xl` mantienen contraste AA y no se usan para datos.
+- Respetar `prefers-reduced-motion` en el ensamble por scroll.
+- Contraste mínimo AA: texto de tinta sobre `accent`; `accent-text` sobre papel; `brand-orange` solo sobre tinta.
 
 ## Referencia visual
 
