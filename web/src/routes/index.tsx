@@ -1,167 +1,87 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
-import { PiezaDestacada } from '../components/pieza-destacada'
-import { PromoComparte } from '../components/promo-comparte'
-import {
-  claseBotonInverso,
-  claseBotonPrimario,
-  claseBotonSecundario,
-  claseTarjeta,
-} from '../components/ui'
-import { useCatalogo, useSalud } from '../api/queries'
+import { useInicioDatos } from '../components/inicio-datos'
+import { claseBotonPrimario, claseEnlaceSecundario } from '../components/ui'
 import { CATEGORIAS } from '../lib/categories'
+import { InicioModelo } from '../visor/inicio-modelo'
 
-export const Route = createFileRoute('/')({
-  component: Inicio,
-})
+export const Route = createFileRoute('/')({ component: Inicio })
 
 function Inicio() {
-  const salud = useSalud()
-  const destacados = useCatalogo({ category: 'gpu', page: 1, page_size: 3 })
-
+  const catalogo = useInicioDatos()
   return (
-    <div className="flex flex-col gap-section">
-      <section className="grid items-start gap-gutter-xl lg:grid-cols-2">
-        <div className="flex flex-col gap-gutter-md">
-          <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
-            Armado sin cuenta
-          </p>
-          <h1 className="text-display-lg-mobile text-on-surface md:text-display-lg">
-            Tu PC, pieza por pieza.
-          </h1>
-          <p className="max-w-xl text-body-md text-on-surface-variant">
-            Explora el catálogo, arma una configuración y compártela con un enlace. La
-            compatibilidad, el consumo y los FPS los calcula la API: aquí solo ves el resultado.
-          </p>
-          <div className="flex flex-wrap gap-gutter-sm">
-            <Link to="/armador" className={claseBotonPrimario}>
-              Empezar a armar
-              <Icono nombre="arrowRight" className="size-4" />
-            </Link>
-            <Link
-              to="/catalogo"
-              search={{ categoria: 'cpu' }}
-              className={claseBotonSecundario}
-            >
-              Explorar catálogo
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-gutter-md">
-          <div className={claseTarjeta}>
-            <h2 className="text-title-md text-on-surface">Estado del servicio</h2>
-            <div className="mt-gutter-sm">
-              <Consulta consulta={salud} mensajeCarga="Comprobando la API…">
-                {(estado) =>
-                  estado.status === 'ok' && estado.database === 'ok' ? (
-                    <p className="flex items-center gap-gutter-sm text-body-sm text-success">
-                      <Icono nombre="check" className="size-5 shrink-0" />
-                      API y base de datos operativas.
-                    </p>
-                  ) : (
-                    <p className="flex items-center gap-gutter-sm text-body-sm text-warning">
-                      <Icono nombre="info" className="size-5 shrink-0" />
-                      La API responde, pero la base de datos no está disponible.
-                    </p>
-                  )
-                }
-              </Consulta>
-            </div>
-          </div>
-
-          <div className={claseTarjeta}>
-            <h2 className="text-title-md text-on-surface">En tres pasos</h2>
-            <ol className="mt-gutter-sm flex flex-col gap-gutter-sm text-body-sm text-on-surface-variant">
-              <li className="flex gap-gutter-sm">
-                <span className="text-label-lg text-on-surface">1.</span>
-                Elige las piezas que necesitas.
-              </li>
-              <li className="flex gap-gutter-sm">
-                <span className="text-label-lg text-on-surface">2.</span>
-                Revisa compatibilidad y consumo antes de guardar.
-              </li>
-              <li className="flex gap-gutter-sm">
-                <span className="text-label-lg text-on-surface">3.</span>
-                Guarda y comparte la configuración.
-              </li>
-            </ol>
-          </div>
-        </div>
+    <div className="border border-outline-variant">
+      <h1 className="overflow-hidden border-b border-outline-variant px-gutter-md py-gutter-lg text-display-xl-mobile uppercase lg:text-display-xl">
+        Tu PC.<br className="lg:hidden" /> Pieza por pieza.
+      </h1>
+      <section aria-label="Arma y explora" className="border-b border-outline-variant">
+        {(catalogo.isPending || catalogo.isError || catalogo.data?.total === 0) && <Introduccion />}
+          <Consulta consulta={catalogo} mensajeCarga="Cargando catálogo y modelos…">
+            {(datos) => datos.total === 0 ? (
+              <EstadoVacio titulo="Todavía no hay piezas cargadas" detalle="El catálogo está vacío. Vuelve cuando se haya cargado el dataset." />
+            ) : <InicioModelo introduccion={<Introduccion />} piezas={datos.piezas} total={datos.total} categorias={datos.paginas.filter(({ pagina }) => pagina.total > 0).length} />}
+          </Consulta>
       </section>
-
-      <section aria-labelledby="destacados">
-        <div className="mb-gutter-md flex flex-wrap items-end justify-between gap-gutter-sm">
-          <div>
-            <h2 id="destacados" className="text-headline-md text-on-surface">
-              Tarjetas gráficas destacadas
-            </h2>
-            <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
-              Una muestra del catálogo disponible.
-            </p>
-          </div>
-          <Link
-            to="/catalogo"
-            search={{ categoria: 'gpu' }}
-            className="inline-flex min-h-11 items-center gap-gutter-xs rounded px-gutter-md text-label-lg text-on-surface hover:bg-surface-container"
-          >
-            Ver todas
-            <Icono nombre="chevronRight" className="size-4" />
-          </Link>
-        </div>
-
-        <Consulta consulta={destacados} mensajeCarga="Cargando piezas…">
-          {(pagina) =>
-            pagina.items.length === 0 ? (
-              <EstadoVacio
-                titulo="Todavía no hay piezas cargadas"
-                detalle="El catálogo está vacío. Vuelve cuando se haya cargado el dataset."
-              />
-            ) : (
-              <ul className="grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-3">
-                {pagina.items.map((pieza) => (
-                  <li key={pieza.id}>
-                    <PiezaDestacada pieza={pieza} />
-                  </li>
-                ))}
-              </ul>
-            )
-          }
-        </Consulta>
-      </section>
-
-      <PromoComparte
-        accion={
-          <Link to="/armador" className={claseBotonInverso}>
-            Crear mi configuración
-            <Icono nombre="arrowRight" className="size-4" />
-          </Link>
-        }
-      />
-
       <section aria-labelledby="categorias">
-        <h2 id="categorias" className="text-headline-md text-on-surface">
-          Explora por categoría
-        </h2>
-        <ul className="mt-gutter-md grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-4">
-          {CATEGORIAS.map((categoria) => (
-            <li key={categoria.id}>
-              <Link
-                to="/catalogo"
-                search={{ categoria: categoria.id }}
-                className="flex min-h-11 flex-col gap-gutter-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md transition-colors duration-150 hover:bg-surface-container"
-              >
-                <Icono nombre={categoria.icono} className="size-6 text-on-surface" />
-                <span className="text-label-lg text-on-surface">{categoria.nombre}</span>
-                <span className="text-body-sm text-on-surface-variant">
-                  {categoria.descripcion}
-                </span>
+        <h2 id="categorias" className="sr-only">Explora por categoría</h2>
+        <ul className="grid grid-cols-2 bg-accent text-on-accent sm:grid-cols-4 lg:grid-cols-8">
+          {CATEGORIAS.map((categoria, indice) => (
+            <li key={categoria.id} className="border-b border-r border-on-accent">
+              <Link to="/catalogo" search={{ categoria: categoria.id }} className="flex min-h-32 flex-col justify-between gap-gutter-sm p-gutter-md hover:bg-on-accent hover:text-accent focus-visible:outline-on-accent">
+                <span className="flex justify-between font-mono text-mono-sm"><span>{String(indice + 1).padStart(2, '0')}</span><Icono nombre={categoria.icono} /></span>
+                <span className="text-label-sm uppercase">{categoria.nombre}</span>
+                <span className="font-mono text-mono-sm tabular-nums">{catalogo.isError ? 'No disponible' : catalogo.data === undefined ? 'Cargando…' : `${catalogo.data.paginas[indice]?.pagina.total.toLocaleString('es')} piezas`}</span>
               </Link>
             </li>
           ))}
         </ul>
       </section>
+      <section className="grid border-b border-outline-variant lg:grid-cols-12" aria-labelledby="herramientas">
+        <div className="border-b border-outline-variant p-gutter-lg lg:col-span-3 lg:border-r lg:border-b-0">
+          <h2 id="herramientas" className="text-headline-md">Antes de decidir.</h2>
+          <p className="mt-gutter-sm text-body-sm text-on-surface-variant">Resultados de la API. Fuentes: dataset.</p>
+        </div>
+        <div className="lg:col-span-9">
+          {([
+            ['/fps', 'Simular FPS', 'Consulta rangos estimados por juego y su confianza.'],
+            ['/comparar', 'Comparar configuraciones', 'Revisa diferencias y costo-beneficio.'],
+            ['/dashboard', 'Consultar dashboard', 'Explora los datos agregados de uso.'],
+          ] as const).map(([to, titulo, detalle]) => <Link key={to} to={to} className="flex min-h-20 items-center justify-between gap-gutter-md border-b border-outline-variant px-gutter-lg py-gutter-md last:border-b-0 hover:bg-inverse-surface hover:text-inverse-on-surface">
+            <span><span className="block text-title-md">{titulo}</span><span className="text-body-sm">{detalle}</span></span><Icono nombre="arrowRight" />
+          </Link>)}
+        </div>
+      </section>
+      <section className="grid lg:grid-cols-12" aria-labelledby="lectura">
+        <div className="border-b border-outline-variant p-gutter-lg lg:col-span-3 lg:border-r lg:border-b-0">
+          <h2 id="lectura" className="text-title-md">Cómo leer los resultados</h2>
+          <p className="mt-gutter-sm text-body-sm text-on-surface-variant">Un modelo 3D representa un tipo de pieza. No demuestra compatibilidad.</p>
+        </div>
+        <div className="p-gutter-lg lg:col-span-9">
+          <ul className="grid gap-gutter-md sm:grid-cols-2">
+            {([
+              ['error', 'Error', 'Una regla detectó un conflicto entre piezas.', 'border-error bg-error-container text-on-error-container'],
+              ['warning', 'Advertencia', 'Hay una condición que conviene revisar.', 'border-warning bg-warning-container text-on-warning-container'],
+              ['info', 'Información', 'Una observación para entender tu configuración.', 'border-info bg-info-container text-on-info-container'],
+              ['help', 'No verificable', 'Faltan datos. No significa compatible.', 'border-dashed border-unverified bg-unverified-container text-on-unverified-container'],
+            ] as const).map(([icono, etiqueta, texto, clase]) => <li key={etiqueta} className={`border p-gutter-md ${clase}`}><h3 className="flex items-center gap-gutter-sm text-label-lg"><Icono nombre={icono} />{etiqueta}</h3><p className="mt-gutter-xs text-body-sm">{texto}</p></li>)}
+          </ul>
+          <p className="mt-gutter-lg border-t-2 border-outline pt-gutter-md text-body-sm"><strong>FPS estimados.</strong> Siempre como rango y con confianza alta, media o baja. Sin información suficiente se muestra «sin datos suficientes».</p>
+          <p className="mt-gutter-sm text-body-sm text-on-surface-variant">Los valores son aproximados y provienen de datasets públicos.</p>
+        </div>
+      </section>
     </div>
   )
+}
+
+function Introduccion() {
+  return <div className="relative z-10 order-2 flex flex-col justify-between gap-gutter-xl border-b border-outline-variant bg-surface p-gutter-lg lg:order-1 lg:col-span-3 lg:row-span-2 lg:border-r lg:border-b-0">
+    <div>
+      <h2 className="text-headline-md">Elige. Monta.<br />Comprueba.</h2>
+      <p className="mt-gutter-md text-body-md text-on-surface-variant">Explora piezas reales del catálogo. Revisa compatibilidad y consumo antes de guardar tu configuración.</p>
+      <Link to="/armador" className={`${claseBotonPrimario} mt-gutter-lg w-full`}>Empezar a armar <Icono nombre="arrowRight" /></Link>
+      <Link to="/catalogo" search={{ categoria: 'cpu' }} className={`${claseEnlaceSecundario} mt-gutter-sm`}>Explorar catálogo</Link>
+    </div>
+    <p className="border-t border-outline-variant pt-gutter-md text-body-sm text-on-surface-variant">Sin cuenta. Guarda y comparte tu PC con un enlace.</p>
+  </div>
 }
