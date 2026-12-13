@@ -22,21 +22,21 @@ export function InicioModelo({ introduccion, piezas, total, categorias }: Props)
   const principal = useRef<HTMLDivElement>(null)
   const detalle = useRef<HTMLDivElement>(null)
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'fallo'>('cargando')
-  const [detalleId, setDetalleId] = useState<number>()
-  const destacada = piezas.find(({ component }) => component.id === detalleId)
-    ?? piezas.find(({ category }) => category === 'gpu') ?? piezas[0]
+  const [nombreDetalle, setNombreDetalle] = useState<string>()
+  const destacada = piezas.find(({ category }) => category === 'gpu') ?? piezas[0]
   const resolucion = resolverVisor(piezasInicio(piezas))
 
   useEffect(() => {
     let cancelado = false
     let liberar: (() => void) | undefined
     setEstado('cargando')
+    setNombreDetalle(undefined)
     // `three` y los modelos solo se importan después del montaje del cliente.
     void import('./inicio-modelo-3d').then(({ montarInicio }) => {
       if (cancelado || !raiz.current || !lienzo.current || !principal.current || !detalle.current) return
       liberar = montarInicio({ raiz: raiz.current, lienzo: lienzo.current, principal: principal.current, detalle: detalle.current,
         piezas: resolverVisor(piezasInicio(piezas)).piezas,
-        alCambiarDetalle: (pieza) => setDetalleId(pieza.componenteId),
+        alCambiarDetalle: (pieza) => setNombreDetalle(pieza.nombre),
         alListo: () => setEstado('listo'), alFallar: () => setEstado('fallo'),
       })
     }).catch(() => { if (!cancelado) setEstado('fallo') })
@@ -62,7 +62,7 @@ export function InicioModelo({ introduccion, piezas, total, categorias }: Props)
         <div ref={detalle} aria-hidden="true" className="relative h-40">
           <span className="absolute top-0 left-0">⌜</span><span className="absolute top-0 right-0">⌝</span><span className="absolute bottom-0 left-0">⌞</span><span className="absolute right-0 bottom-0">⌟</span>
         </div>
-        <p className="relative z-10 mt-gutter-sm min-h-12 text-body-sm">{destacada?.component.name ?? 'Sin piezas en el catálogo'}</p>
+        <p className="relative z-10 mt-gutter-sm min-h-12 text-body-sm">{nombreDetalle ?? destacada?.component.name ?? 'Sin piezas en el catálogo'}</p>
         <dl className="relative z-10 mt-gutter-lg divide-y divide-current font-mono text-mono-sm tabular-nums">
           <div className="flex justify-between gap-gutter-sm py-gutter-sm"><dt>Piezas</dt><dd>{total.toLocaleString('es')}</dd></div>
           <div className="flex justify-between gap-gutter-sm py-gutter-sm"><dt>Categorías</dt><dd>{categorias}</dd></div>

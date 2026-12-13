@@ -21,6 +21,20 @@ interface Entrada {
   alFallar: () => void
 }
 
+export function detalleRepresentativo<T extends { pieza: { componenteId?: number } }>(entradas: readonly T[]): T[] {
+  const vistos = new Set<number>()
+  return entradas.filter(({ pieza }) => {
+    if (pieza.componenteId === undefined) return true
+    if (vistos.has(pieza.componenteId)) return false
+    vistos.add(pieza.componenteId)
+    return true
+  })
+}
+
+export function segundosTranscurridos(anterior: number | null, ahora: number): number {
+  return anterior === null ? 0 : Math.max(0, (ahora - anterior) / 1000)
+}
+
 export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambiarDetalle, alListo, alFallar }: Entrada): () => void {
   const calidad = ajustesDelDispositivo()
   const renderizador = new THREE.WebGLRenderer({ alpha: true, antialias: calidad.antialias, powerPreference: 'low-power' })
@@ -87,7 +101,7 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambi
     cuadro = 0
     if (cerrado || fallado || pausado || caja === null) return
     const animar = !reducido.matches && calidad.animaciones
-    if (animar && anterior !== null) tiempo += Math.min((ahora - anterior) / 1000, 0.1)
+    if (animar) tiempo += segundosTranscurridos(anterior, ahora)
     anterior = animar ? ahora : null
     const progreso = progresoMontajeInicio(tiempo, animar)
     modelos.forEach(({ modelo }, indice) => {
@@ -139,11 +153,8 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambi
       limites.union(new THREE.Box3().setFromObject(grupo))
       modelos.forEach(({ modelo }, indice) => { modelo.position.copy(poses[indice]!) })
       caja = { centro: limites.getCenter(new THREE.Vector3()).toArray(), tamano: limites.getSize(new THREE.Vector3()).toArray() }
-      const vistos = new Set<number | undefined>()
       const ordenados = [...cargados].sort((a, b) => Number(b.pieza.categoria === 'gpu') - Number(a.pieza.categoria === 'gpu'))
-      for (const { modelo, pieza } of ordenados) {
-        if (vistos.has(pieza.componenteId)) continue
-        vistos.add(pieza.componenteId)
+      for (const { modelo, pieza } of detalleRepresentativo(ordenados)) {
         // Comparte geometrías/materiales: el montaje los libera una sola vez.
         const copia = modelo.clone(true)
         copia.position.set(0, 0, 0)
