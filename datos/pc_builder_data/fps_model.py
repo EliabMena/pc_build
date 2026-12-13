@@ -1593,7 +1593,9 @@ def _unambiguous_gpu_chipset(chipset: str, name: str) -> str | None:
     board = " ".join(name.upper().split())
     if re.search(r"\b(LAPTOP|MOBILE|NOTEBOOK|MAX-Q|MAX Q|MOBILITY|M)\b", text):
         return None
-    if re.search(r"\b(LAPTOP|MOBILE|NOTEBOOK|MAX-Q|MAX Q|MOBILITY)\b", board):
+    if re.search(r"\b(LAPTOP|MOBILE|NOTEBOOK|MAX-Q|MAX Q|MOBILITY|M)\b", board):
+        return None
+    if re.search(r"\b(?:RTX|GTX|GT|RX)\s+\d{3,4}M\b|\bARC\s+[AB]\d{3}M\b", board):
         return None
     match = re.search(
         r"\b(?:GEFORCE\s+)?(?:RTX|GTX|GT)\s+\d{3,4}(?:\s+(?:TI|SUPER))?\b"

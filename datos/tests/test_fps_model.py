@@ -374,6 +374,38 @@ def test_chipset_no_asocia_vram_desconocida_con_capacidad_declarada() -> None:
     assert set(result) == {10}
 
 
+@pytest.mark.parametrize("chipset,board", [
+    ("RTX 4070", "ASUS RTX 4070M 12 GB"),
+    ("RTX 4070", "ASUS RTX 4070 M 12 GB"),
+    ("RTX 4070M", "ASUS RTX 4070 12 GB"),
+    ("RTX 4070 M", "ASUS RTX 4070 12 GB"),
+    ("RTX 4070 SUPER", "ASUS RTX 4070 SUPER M 12 GB"),
+])
+def test_chipset_no_deriva_puntaje_de_variantes_moviles(chipset: str, board: str) -> None:
+    original = ScoreInfo(10, "RTX 4070 12 GB", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", "RTX 4070 12 GB"), (20, "video-card#1", board)],
+        {"video-card#0": "RTX 4070", "video-card#1": chipset},
+    )
+    assert set(result) == {10}
+
+
+@pytest.mark.parametrize("chipset,board", [
+    ("RTX 4070 SUPER", "ASUS RTX 4070 SUPER 12 GB"),
+    ("Radeon RX 7800 XT", "Sapphire Radeon RX 7800 XT 12 GB"),
+    ("Intel Arc A770", "ASRock Intel Arc A770 12 GB"),
+])
+def test_chipset_conserva_variantes_de_escritorio_y_marcas(chipset: str, board: str) -> None:
+    original = ScoreInfo(10, f"{chipset} 12 GB", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", f"{chipset} 12 GB"), (20, "video-card#1", board)],
+        {"video-card#0": chipset, "video-card#1": chipset},
+    )
+    assert result[20].score == 700
+
+
 def test_cuello_de_botella_sale_del_modelo_con_cpu() -> None:
     observations = []
     for gpu_id in range(1, 7):
