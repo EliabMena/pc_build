@@ -5,9 +5,9 @@ use std::fmt;
 use sqlx::{PgPool, Postgres, QueryBuilder, Row, postgres::PgRow};
 
 use super::model::{
-    CaseSpecs, Category, ComponentDetail, ComponentSpecs, ComponentSummary, CoolerSpecs, CpuSpecs,
-    GpuSpecs, KeySpec, KeySpecValue, ListRequest, MemorySpecs, MissingFields, MotherboardSpecs,
-    Order, PowerConnector, PsuSpecs, Sort, StorageSpecs,
+    CaseSpecs, Category, Completeness, ComponentDetail, ComponentSpecs, ComponentSummary,
+    CoolerSpecs, CpuSpecs, GpuSpecs, KeySpec, KeySpecValue, ListRequest, MemorySpecs,
+    MissingFields, MotherboardSpecs, Order, PowerConnector, PsuSpecs, Sort, StorageSpecs,
 };
 
 /// Falla al leer el catálogo.
@@ -17,6 +17,8 @@ pub(super) enum StoreError {
     Sqlx(sqlx::Error),
     /// La base trae una categoría que el código no conoce.
     UnknownCategory(String),
+    /// Una fila de especificaciones no pudo convertirse a su tipo conocido.
+    Data(String),
 }
 
 impl fmt::Display for StoreError {
@@ -26,6 +28,7 @@ impl fmt::Display for StoreError {
             Self::UnknownCategory(code) => {
                 write!(formatter, "categoría desconocida en la base: {code}")
             }
+            Self::Data(message) => write!(formatter, "especificaciones inválidas: {message}"),
         }
     }
 }
@@ -35,6 +38,7 @@ impl std::error::Error for StoreError {
         match self {
             Self::Sqlx(failure) => Some(failure),
             Self::UnknownCategory(_) => None,
+            Self::Data(_) => None,
         }
     }
 }
@@ -69,7 +73,9 @@ async fn summaries(
 ) -> Result<Vec<ComponentSummary>, StoreError> {
     let mut query = QueryBuilder::<Postgres>::new(
         "SELECT c.id, c.category, c.brand, c.name, \
-         c.reference_price::double precision AS reference_price, c.model_key, ",
+         c.reference_price::double precision AS reference_price, c.model_key, \
+         to_jsonb(sp)::text AS specs_data, \
+         EXISTS (SELECT 1 FROM component_power_connectors pc WHERE pc.component_id = c.id) AS has_connectors, ",
     );
     query.push(key_columns(request.category));
     push_filters(&mut query, request);
@@ -88,6 +94,14 @@ fn summary_from_row(row: &PgRow) -> Result<ComponentSummary, StoreError> {
     let category =
         Category::from_code(&code).ok_or_else(|| StoreError::UnknownCategory(code.clone()))?;
 
+    let specs = specs_from_row(row, category)?;
+    let missing = specs.missing_fields().len()
+        + usize::from(row.try_get::<Option<String>, _>("model_key")?.is_none())
+        + usize::from(row.try_get::<Option<f64>, _>("reference_price")?.is_none())
+        + usize::from(
+            matches!(category, Category::Gpu | Category::Psu)
+                && !row.try_get::<bool, _>("has_connectors")?,
+        );
     Ok(ComponentSummary {
         id: row.try_get("id")?,
         category,
@@ -96,7 +110,34 @@ fn summary_from_row(row: &PgRow) -> Result<ComponentSummary, StoreError> {
         reference_price: row.try_get("reference_price")?,
         model_key: row.try_get("model_key")?,
         key_specs: key_specs_from_row(row, category)?,
+        completeness: Some(Completeness::from_missing(category, missing)),
     })
+}
+
+fn specs_from_row(row: &PgRow, category: Category) -> Result<ComponentSpecs, StoreError> {
+    let data: Option<String> = row.try_get("specs_data")?;
+    Ok(match (category, data) {
+        (Category::Cpu, Some(json)) => ComponentSpecs::Cpu(parse_specs(&json)?),
+        (Category::Motherboard, Some(json)) => ComponentSpecs::Motherboard(parse_specs(&json)?),
+        (Category::Memory, Some(json)) => ComponentSpecs::Memory(parse_specs(&json)?),
+        (Category::Gpu, Some(json)) => ComponentSpecs::Gpu(parse_specs(&json)?),
+        (Category::Case, Some(json)) => ComponentSpecs::Case(parse_specs(&json)?),
+        (Category::Psu, Some(json)) => ComponentSpecs::Psu(parse_specs(&json)?),
+        (Category::Cooler, Some(json)) => ComponentSpecs::Cooler(parse_specs(&json)?),
+        (Category::Storage, Some(json)) => ComponentSpecs::Storage(parse_specs(&json)?),
+        (Category::Cpu, None) => ComponentSpecs::Cpu(CpuSpecs::default()),
+        (Category::Motherboard, None) => ComponentSpecs::Motherboard(MotherboardSpecs::default()),
+        (Category::Memory, None) => ComponentSpecs::Memory(MemorySpecs::default()),
+        (Category::Gpu, None) => ComponentSpecs::Gpu(GpuSpecs::default()),
+        (Category::Case, None) => ComponentSpecs::Case(CaseSpecs::default()),
+        (Category::Psu, None) => ComponentSpecs::Psu(PsuSpecs::default()),
+        (Category::Cooler, None) => ComponentSpecs::Cooler(CoolerSpecs::default()),
+        (Category::Storage, None) => ComponentSpecs::Storage(StorageSpecs::default()),
+    })
+}
+
+fn parse_specs<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, StoreError> {
+    serde_json::from_str(json).map_err(|error| StoreError::Data(error.to_string()))
 }
 
 fn push_filters(query: &mut QueryBuilder<Postgres>, request: &ListRequest) {
@@ -407,6 +448,7 @@ pub(super) async fn detail(db: &PgPool, id: i64) -> Result<Option<ComponentDetai
         missing_fields.push("power_connectors".to_owned());
     }
 
+    let completeness = Completeness::from_missing(category, missing_fields.len());
     Ok(Some(ComponentDetail {
         id,
         category,
@@ -417,6 +459,7 @@ pub(super) async fn detail(db: &PgPool, id: i64) -> Result<Option<ComponentDetai
         specs,
         power_connectors,
         missing_fields,
+        completeness,
     }))
 }
 

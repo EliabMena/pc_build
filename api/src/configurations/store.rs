@@ -171,6 +171,7 @@ pub(super) async fn preview(
             model_key: row.try_get("model_key")?,
             // El listado del catálogo es quien expone las especificaciones clave.
             key_specs: Vec::new(),
+            completeness: None,
         };
         entries.push((
             ConfigurationComponent {
@@ -279,6 +280,7 @@ pub(super) async fn read(
             model_key: row.try_get("model_key")?,
             // El listado del catálogo es quien expone las especificaciones clave.
             key_specs: Vec::new(),
+            completeness: None,
         };
         let line = ConfigurationComponent {
             category,

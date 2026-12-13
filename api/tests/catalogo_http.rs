@@ -871,6 +871,10 @@ async fn la_paginacion_por_nombre_no_mezcla_piezas_sin_precio() -> Result<(), Bo
     )
     .await?;
     assert_eq!(nombres(&body), vec!["Core i5-14600K", "Ryzen 3 3100"]);
+    assert_eq!(
+        body["items"][0]["completeness"],
+        serde_json::json!({"present": 3, "total": 5})
+    );
 
     let (_, body) = get(
         &app,
@@ -996,6 +1000,10 @@ async fn el_detalle_muestra_especificaciones_modelo_y_faltantes() -> Result<(), 
     assert!(body["specs"]["tdp_w"].is_null());
     assert!(body["model_key"].is_null());
     assert_eq!(body["reference_price"], 299.0);
+    assert_eq!(
+        body["completeness"],
+        serde_json::json!({"present": 3, "total": 5})
+    );
     let missing = text_list(&body["missing_fields"]);
     assert!(missing.contains(&"model_key"));
     assert!(missing.contains(&"tdp_w"));
