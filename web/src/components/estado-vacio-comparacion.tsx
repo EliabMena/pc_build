@@ -20,9 +20,9 @@ export function EstadoVacioComparacion({
   accionCrear,
 }: EstadoVacioComparacionProps) {
   return (
-    <section className="flex flex-col gap-gutter-md rounded border border-dashed border-outline bg-surface-container-low p-gutter-lg">
-      <div className="flex items-start gap-gutter-sm">
-        <Icono nombre="info" className="mt-gutter-xs size-6 shrink-0 text-on-surface-variant" />
+    <section className="grid border border-outline-variant bg-surface-container-lowest lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <div className="flex items-start gap-gutter-sm border-b border-outline-variant bg-surface-container-low p-gutter-md lg:border-r lg:border-b-0">
+        <Icono nombre="info" className="mt-gutter-xs size-5 shrink-0 text-on-surface-variant" />
         <div className="flex flex-col gap-gutter-xs">
           <h2 className="text-title-md text-on-surface">Compara configuraciones guardadas</h2>
           <p className="text-body-sm text-on-surface-variant">
@@ -32,19 +32,19 @@ export function EstadoVacioComparacion({
         </div>
       </div>
 
-      <ol className="grid gap-gutter-md lg:grid-cols-2">
-        <li className="flex flex-col gap-gutter-sm border-t border-outline pt-gutter-sm">
-          <p className="font-mono text-label-sm tracking-widest text-on-surface-variant uppercase">
-            01 — Crear una configuración
+      <ol className="grid min-w-0 md:grid-cols-2">
+        <li className="flex flex-col items-start gap-gutter-sm border-b border-outline-variant p-gutter-lg md:border-r md:border-b-0">
+          <p className="text-title-md text-on-surface">
+            Crear una configuración
           </p>
           <p className="text-body-sm text-on-surface-variant">
             Arma una PC en el armador y guarda su enlace público.
           </p>
           {accionCrear}
         </li>
-        <li className="flex flex-col gap-gutter-sm border-t border-outline pt-gutter-sm">
-          <p className="font-mono text-label-sm tracking-widest text-on-surface-variant uppercase">
-            02 — Pegar enlaces guardados
+        <li className="flex min-w-0 flex-col gap-gutter-sm p-gutter-lg">
+          <p className="text-title-md text-on-surface">
+            Pegar enlaces guardados
           </p>
           <p className="text-body-sm text-on-surface-variant">
             Usa enlaces de configuraciones que ya estén guardadas.

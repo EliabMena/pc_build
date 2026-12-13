@@ -14,7 +14,6 @@ import {
   claseBotonPrimario,
   claseBotonSecundario,
   claseEnlaceSecundario,
-  claseTarjeta,
 } from '../components/ui'
 import {
   aplicarSugerencia,
@@ -205,7 +204,6 @@ function Comparar() {
     <div>
       <PageHeader
         compacta
-        eyebrow="Comparar"
         titulo="Costo-beneficio lado a lado"
         descripcion="Compara hasta tres configuraciones guardadas por precio total, precio por FPS y por punto de rendimiento. Las relaciones y la compatibilidad las calcula la API."
         acciones={
@@ -257,8 +255,8 @@ function Comparar() {
             </button>
           </div>
 
-          <div className="comparar-grilla">
-            <div className="comparar-resultados flex min-w-0 flex-col gap-gutter-lg">
+          <div className="grid min-w-0 grid-cols-1 border border-outline-variant lg:grid-cols-[17rem_minmax(0,1fr)]">
+            <div className="order-2 flex min-w-0 flex-col gap-gutter-lg p-gutter-md lg:p-gutter-lg">
               {aplicada !== null && veredictoRevalidacion !== null ? (
                 <PanelRevalidacion
                   mensaje={aplicada.mensaje}
@@ -277,7 +275,7 @@ function Comparar() {
                   <h2 id="tabla-comparativa" className="text-title-md text-on-surface">
                     Comparación
                   </h2>
-                  <div className="flex flex-col items-start gap-gutter-sm rounded border border-dashed border-outline bg-surface-container-low p-gutter-lg">
+                  <div className="flex flex-col items-start gap-gutter-sm border border-outline-variant bg-surface-container-low p-gutter-lg">
                     <Icono nombre="info" className="size-6 text-on-surface-variant" />
                     <p className="text-title-md text-on-surface">
                       Agrega un juego para ver el precio por FPS
@@ -336,7 +334,7 @@ function Comparar() {
 
             <aside
               aria-labelledby="opciones-comparacion"
-              className={`comparar-controles ${claseTarjeta} flex flex-col gap-gutter-sm`}
+              className="order-1 flex min-w-0 flex-col gap-gutter-md border-b border-outline-variant bg-surface-container-low p-gutter-md lg:border-r lg:border-b-0"
             >
               <h2 id="opciones-comparacion" className="text-title-md text-on-surface">
                 Juego, resolución y calidad
@@ -373,7 +371,7 @@ function Comparar() {
                       key={juego}
                       className="flex min-h-11 items-center justify-between gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest pl-gutter-sm"
                     >
-                      <span className="font-mono text-label-sm tracking-widest text-on-surface uppercase">
+                      <span className="min-w-0 break-words text-body-sm text-on-surface">
                         {juego}
                       </span>
                       <button
@@ -444,7 +442,7 @@ function EstadoCarga({ mensaje }: { mensaje: string }) {
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center justify-center gap-gutter-sm rounded-xl border border-outline-variant bg-surface-container-low p-gutter-xl text-body-sm text-on-surface-variant"
+       className="flex items-center justify-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-gutter-xl text-body-sm text-on-surface-variant"
     >
       <span
         aria-hidden="true"
