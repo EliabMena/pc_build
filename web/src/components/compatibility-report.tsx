@@ -50,6 +50,7 @@ interface InformeCompatibilidadProps {
   piezasCount: number
   estado?: EstadoInforme
   alReintentar?: () => void
+  formato?: 'panel' | 'reporte'
 }
 
 /** Panel del estado global y los resultados del validador. */
@@ -58,10 +59,11 @@ export function InformeCompatibilidad({
   piezasCount,
   estado,
   alReintentar,
+  formato = 'panel',
 }: InformeCompatibilidadProps) {
   if (piezasCount === 0) {
     return (
-      <div className="flex flex-col gap-gutter-xs rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-md">
+      <div className={`flex flex-col gap-gutter-xs border bg-surface-container-low p-gutter-md ${formato === 'reporte' ? 'border-outline-variant' : 'rounded-xl border-dashed border-outline'}`}>
         <p className="text-body-sm text-on-surface-variant">
           Agrega piezas para validar la compatibilidad. Cada cambio se vuelve a consultar con la
           API.
@@ -75,7 +77,7 @@ export function InformeCompatibilidad({
     return (
       <div
         role={fallo ? 'alert' : 'status'}
-        className={`flex flex-col gap-gutter-sm rounded-xl border p-gutter-md text-body-sm ${
+        className={`flex flex-col gap-gutter-sm border p-gutter-md text-body-sm ${formato === 'panel' ? 'rounded-xl' : ''} ${
           fallo
             ? 'border-error bg-error-container text-on-error-container'
             : 'border-outline-variant bg-surface-container-low text-on-surface-variant'
@@ -108,13 +110,13 @@ export function InformeCompatibilidad({
   const grupos = agruparPorSeveridad(informe.results)
 
   return (
-    <div className="flex flex-col gap-gutter-md rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md">
+    <div className={formato === 'reporte' ? 'flex flex-col gap-gutter-md' : 'flex flex-col gap-gutter-md rounded-xl border border-outline-variant bg-surface-container-lowest p-gutter-md'}>
       <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
         <p className="max-w-prose text-body-sm text-on-surface-variant">
           {DESCRIPCION_ESTADO[informe.status]}
         </p>
         <span
-          className={`${claseInsignia} text-label-lg ${
+          className={`${formato === 'reporte' ? 'inline-flex items-center gap-gutter-xs border border-outline-variant px-gutter-sm py-gutter-xs' : claseInsignia} text-label-lg ${
             CLASE_ESTADO[informe.status]
           }`}
         >
@@ -128,7 +130,7 @@ export function InformeCompatibilidad({
                     ? 'error'
                     : 'help'
             }
-            className="size-4"
+            className="size-4 shrink-0"
           />
           {etiquetaEstado(informe.status)}
         </span>
@@ -148,7 +150,7 @@ export function InformeCompatibilidad({
               >
                 <Icono nombre={ICONO_GRUPO[grupo.severity]} className="size-4" />
                 {grupo.etiqueta}
-                <span className="text-body-sm text-on-surface-variant">
+                <span className={`${formato === 'reporte' ? 'font-mono tabular-nums' : ''} text-body-sm text-on-surface-variant`}>
                   ({grupo.resultados.length})
                 </span>
               </h3>
@@ -161,14 +163,14 @@ export function InformeCompatibilidad({
 
               <ul className="mt-gutter-sm flex flex-col gap-gutter-sm">
                 {grupo.resultados.map((resultado) => (
-                  <li key={`${resultado.rule}-${resultado.code}`} className="flex flex-col gap-gutter-xs">
+                  <li key={`${resultado.rule}-${resultado.code}`} className={`flex flex-col gap-gutter-xs ${formato === 'reporte' ? 'border-t border-outline-variant pt-gutter-sm' : ''}`}>
                     <p className="text-body-sm text-on-surface">{resultado.message}</p>
                     {resultado.components.length > 0 ? (
                       <ul aria-label="Piezas involucradas" className="flex flex-wrap gap-gutter-xs">
                         {resultado.components.map((pieza) => (
                           <li
                             key={`${pieza.category}-${pieza.component_id}`}
-                            className="inline-flex items-center rounded bg-surface-container px-gutter-sm py-gutter-xs text-label-sm text-on-surface"
+                            className={formato === 'reporte' ? 'text-body-sm text-on-surface-variant after:mx-gutter-xs after:content-["/"] last:after:content-none' : 'inline-flex items-center rounded bg-surface-container px-gutter-sm py-gutter-xs text-label-sm text-on-surface'}
                           >
                             {pieza.name}
                           </li>
