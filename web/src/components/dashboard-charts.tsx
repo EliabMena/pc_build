@@ -27,14 +27,15 @@ import {
 
 const COLORES_COBERTURA = [
   'var(--primary)',
-  'var(--secondary)',
-  'var(--tertiary)',
-  'var(--surface-container-highest)',
+  'var(--on-surface-variant)',
+  'var(--outline)',
+  'var(--outline-variant)',
 ] as const
 
 const ESTILO_EJE = {
   fill: 'var(--on-surface-variant)',
   fontSize: 12,
+  fontFamily: 'var(--font-mono)',
 } as const
 
 const ESTILO_EJE_INCLINADO = {
@@ -51,9 +52,9 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
   const hayCobertura = cobertura.some((punto) => punto.valor > 0)
 
   return (
-    <div className="grid gap-gutter-lg md:grid-cols-2">
+    <div className="grid min-w-0 divide-y divide-outline-variant border-b border-outline-variant xl:grid-cols-2 xl:divide-x xl:divide-y-0">
       <section
-        className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
+        className="min-w-0 p-gutter-md"
         aria-labelledby="grafica-presupuestos"
       >
         <h2 id="grafica-presupuestos" className="text-title-md text-on-surface">
@@ -65,8 +66,8 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
         {hayPresupuesto ? (
           <>
             <div className="mt-gutter-sm w-full" aria-hidden="true">
-              <ResponsiveContainer width="100%" aspect={1.8}>
-                <BarChart data={presupuesto} layout="vertical" margin={{ left: 0, right: 28 }}>
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={presupuesto} layout="vertical" margin={{ left: 0, right: 48 }}>
                   <CartesianGrid horizontal={false} stroke="var(--outline-variant)" />
                   <XAxis
                     type="number"
@@ -82,12 +83,13 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
                     stroke="var(--outline-variant)"
                   />
                   <Tooltip cursor={{ fill: 'var(--surface-container)' }} />
-                  <Bar dataKey="valor" name="Configuraciones" fill="var(--primary)" radius={2}>
+                  <Bar dataKey="valor" name="Configuraciones" fill="var(--primary)" maxBarSize={24}>
                     <LabelList
                       dataKey="valor"
                       position="right"
                       fill="var(--on-surface)"
                       fontSize={12}
+                      fontFamily="var(--font-mono)"
                     />
                   </Bar>
                 </BarChart>
@@ -103,7 +105,7 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
       </section>
 
       <section
-        className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
+        className="min-w-0 p-gutter-md"
         aria-labelledby="grafica-cobertura"
       >
         <h2 id="grafica-cobertura" className="text-title-md text-on-surface">
@@ -115,8 +117,8 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
         {hayCobertura ? (
           <>
             <div className="mt-gutter-sm w-full" aria-hidden="true">
-              <ResponsiveContainer width="100%" aspect={1.6}>
-                <BarChart data={cobertura} margin={{ left: 0, right: 8 }}>
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={cobertura} margin={{ top: 24, left: 0, right: 16 }}>
                   <CartesianGrid vertical={false} stroke="var(--outline-variant)" />
                   <XAxis
                     dataKey="nombre"
@@ -132,7 +134,7 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
                     stroke="var(--outline-variant)"
                   />
                   <Tooltip cursor={{ fill: 'var(--surface-container)' }} />
-                  <Bar dataKey="valor" name="Consultas" radius={2}>
+                  <Bar dataKey="valor" name="Consultas" maxBarSize={40}>
                     {cobertura.map((punto, indice) => (
                       <Cell
                         key={punto.nombre}
@@ -144,6 +146,7 @@ export function GraficasDashboard({ informe }: { informe: DashboardReport }) {
                       position="top"
                       fill="var(--on-surface)"
                       fontSize={12}
+                      fontFamily="var(--font-mono)"
                     />
                   </Bar>
                 </BarChart>
@@ -167,7 +170,7 @@ function ListaValores({ puntos, sufijo }: { puntos: PuntoGrafica[]; sufijo: stri
       {puntos.map((punto) => (
         <li
           key={punto.nombre}
-          className="flex items-baseline justify-between gap-gutter-sm border-b border-outline-variant py-gutter-xs text-body-sm last:border-b-0"
+          className="flex flex-wrap items-baseline justify-between gap-x-gutter-sm border-b border-outline-variant py-gutter-sm text-body-sm last:border-b-0"
         >
           <span className="text-on-surface-variant">{punto.nombre}</span>
           <span className="shrink-0 font-mono text-mono-sm text-on-surface tabular-nums">
