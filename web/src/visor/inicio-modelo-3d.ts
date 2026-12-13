@@ -82,7 +82,7 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, mostrar
     cuadro = 0
     if (cerrado || fallado || pausado || caja === null) return
     const rect = principal.getBoundingClientRect()
-    const progreso = progresoMontajeInicio(rect.top, rect.height, !reducido.matches && calidad.animaciones)
+    const progreso = progresoMontajeInicio(rect.top, rect.height, !reducido.matches && calidad.animaciones, window.innerHeight)
     modelos.forEach(({ modelo, pieza }, indice) => {
       const pose = poses[indice]
       if (pose) modelo.position.copy(pose).addScaledVector(desplazamientoDeMontaje(pieza), 1 - progreso)

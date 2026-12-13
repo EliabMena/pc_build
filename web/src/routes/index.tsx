@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Consulta, EstadoVacio } from '../components/data-state'
 import { Icono } from '../components/icon'
@@ -10,6 +11,10 @@ export const Route = createFileRoute('/')({ component: Inicio })
 
 function Inicio() {
   const catalogo = useInicioDatos()
+  useEffect(() => {
+    // Adelanta el módulo pesado mientras la API obtiene la muestra del catálogo.
+    void import('../visor/inicio-modelo-3d').catch(() => {})
+  }, [])
   return (
     <div className="border border-outline-variant">
       <h1 className="overflow-hidden border-b border-outline-variant px-gutter-md py-gutter-lg text-display-xl-mobile uppercase lg:text-display-xl">
