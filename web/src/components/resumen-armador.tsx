@@ -23,13 +23,6 @@ const ICONO_ESTADO: Record<OverallStatus, IconoNombre> = {
   incompleta: 'help',
 }
 
-const TEXTO_ESTADO: Record<OverallStatus, string> = {
-  compatible: 'text-success',
-  compatible_con_advertencias: 'text-warning',
-  incompatible: 'text-error',
-  incompleta: 'text-unverified',
-}
-
 export interface ResumenArmadorProps {
   resumen: ConfigurationSummary | null
   piezasCount: number
@@ -56,32 +49,32 @@ export function ResumenArmador({
         : Math.max(0, piezasCount - resumen.missing_prices.length)
 
   return (
-    <section aria-label="Resumen de la configuración" className="mt-gutter-lg">
-      <div className="flex items-end justify-between gap-gutter-sm border-t-2 border-outline pt-gutter-sm">
-        <span className="text-label-xs tracking-widest text-on-surface-variant uppercase">
+    <section aria-label="Resumen de la configuración" className="text-inverse-on-surface">
+      <div className="flex flex-wrap items-baseline justify-between gap-gutter-sm">
+        <span className="text-label-xs tracking-widest uppercase">
           Total
         </span>
-        <span className="font-mono text-headline-lg leading-none text-on-surface tabular-nums">
+        <span className="min-w-0 break-words font-mono text-headline-lg-mobile leading-none text-accent tabular-nums">
           {resumen === null && !vacio ? '—' : formatearPrecio(resumen?.total_price)}
         </span>
       </div>
 
-      <p className="mt-gutter-xs font-mono text-mono-sm text-on-surface-variant tabular-nums">
+      <p className="mt-gutter-xs font-mono text-mono-sm tabular-nums">
         Parcial: {conPrecio === null ? '—' : conPrecio} de {piezasCount} con precio
       </p>
 
-      <dl className="mt-gutter-md flex items-baseline justify-between gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
-        <dt className="text-label-xs tracking-widest text-on-surface-variant uppercase">
+      <dl className="mt-gutter-sm flex flex-wrap items-baseline justify-between gap-gutter-sm border-t border-inverse-on-surface/30 pt-gutter-sm">
+        <dt className="text-label-xs tracking-widest uppercase">
           Consumo
         </dt>
-        <dd className="font-mono text-mono-md text-on-surface tabular-nums">
+        <dd className="font-mono text-mono-md text-accent tabular-nums">
           {resumen === null && !vacio ? '—' : formatearConsumo(resumen?.estimated_consumption_w)}
         </dd>
       </dl>
 
-      <div className="mt-gutter-md flex items-center justify-between gap-gutter-sm border-t border-outline-variant pt-gutter-sm">
-        <span className="text-label-xs tracking-widest text-on-surface-variant uppercase">
-          Estado
+      <div className="mt-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm border-t border-inverse-on-surface/30 pt-gutter-sm">
+        <span className="text-label-xs tracking-widest uppercase">
+          Compatibilidad
         </span>
         <EstadoGlobal
           informe={informe}
@@ -104,8 +97,8 @@ function EstadoGlobal({
 }) {
   if (informe !== null) {
     return (
-      <span className={`inline-flex items-center gap-gutter-xs text-label-lg ${TEXTO_ESTADO[informe.status]}`}>
-        <Icono nombre={ICONO_ESTADO[informe.status]} className="size-4" />
+      <span className="inline-flex items-center gap-gutter-xs text-label-lg">
+        <Icono nombre={ICONO_ESTADO[informe.status]} className="size-4 shrink-0" />
         {etiquetaEstado(informe.status)}
       </span>
     )
@@ -113,7 +106,7 @@ function EstadoGlobal({
 
   if (vacio) {
     return (
-      <span className="inline-flex items-center gap-gutter-xs text-label-lg text-unverified">
+      <span className="inline-flex items-center gap-gutter-xs text-label-lg">
         <Icono nombre="help" className="size-4" />
         Sin piezas
       </span>
@@ -122,7 +115,7 @@ function EstadoGlobal({
 
   if (estado === 'error') {
     return (
-      <span role="alert" className="inline-flex items-center gap-gutter-xs text-label-lg text-error">
+      <span role="alert" className="inline-flex items-center gap-gutter-xs text-label-lg">
         <Icono nombre="error" className="size-4" />
         No disponible
       </span>
@@ -130,7 +123,7 @@ function EstadoGlobal({
   }
 
   return (
-    <span role="status" className="inline-flex items-center gap-gutter-xs text-label-lg text-on-surface-variant">
+    <span role="status" className="inline-flex items-center gap-gutter-xs text-label-lg">
       <Icono nombre="info" className="size-4" />
       {estado === 'cargando' ? 'Validando…' : 'Sin validar'}
     </span>

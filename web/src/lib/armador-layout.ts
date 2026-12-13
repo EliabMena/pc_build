@@ -39,10 +39,10 @@ export function tresColumnasPara(anchoVista: number): boolean {
 }
 
 /** Rejilla de tres columnas; en móvil ordena visor, espacios y controles. */
-export const claseRejillaArmador = 'armador-grilla'
+export const claseRejillaArmador = 'armador-grilla border border-outline'
 
 /** Columna de espacios y total. */
-export const claseColumnaEspacios = 'armador-espacios'
+export const claseColumnaEspacios = 'armador-espacios min-w-0 bg-surface p-gutter-sm lg:border-r lg:border-outline'
 
 /** Columna flexible del visor 3D, siempre presente. */
 export const claseColumnaVisor = 'armador-visor'
@@ -50,8 +50,8 @@ export const claseColumnaVisor = 'armador-visor'
 /** Columna del panel de controles, plegable en móvil. */
 export const claseColumnaControles = 'armador-controles'
 
-/** Resumen bajo la tabla: regla de 2px, nunca fijo ni superpuesto. */
-export const claseResumenArmador = 'mt-gutter-lg border-t-2 border-outline pt-gutter-sm'
+/** Resumen bajo la tabla: superficie de tinta, nunca fijo ni superpuesto. */
+export const claseResumenArmador = 'mt-gutter-md border border-outline bg-inverse-surface p-gutter-sm text-inverse-on-surface'
 
 /** Clases que volverían a superponer el resumen al visor y sus controles. */
 const CLASES_SUPERPUESTAS = [

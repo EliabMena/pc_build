@@ -144,7 +144,7 @@ export function SelectorPieza({
         aria-describedby={descripcionId}
         className="flex max-h-full w-full max-w-5xl animate-surface-in flex-col overflow-hidden border border-outline bg-surface"
       >
-        <div className="flex items-start justify-between gap-gutter-sm border-b-2 border-outline p-gutter-md">
+        <div className="flex items-start justify-between gap-gutter-sm border-b border-outline p-gutter-md">
           <h2 id={tituloId} className="text-title-md text-on-surface">
             {cambiando ? 'Cambiar' : 'Elegir'} {nombre}
           </h2>
@@ -178,7 +178,7 @@ export function SelectorPieza({
                 setPagina(1)
               }}
               placeholder={`Nombre o marca del ${nombre}`}
-              className="min-h-11 w-full rounded border border-outline-variant bg-surface-container-lowest pr-gutter-sm pl-gutter-xl text-body-md text-on-surface placeholder:text-on-surface-variant"
+              className="min-h-11 w-full border border-outline-variant bg-surface-container-lowest pr-gutter-sm pl-gutter-xl text-body-md text-on-surface placeholder:text-on-surface-variant"
             />
           </div>
           <p
@@ -221,7 +221,7 @@ export function SelectorPieza({
                   </p>
                   <div role="region" aria-label="Piezas disponibles, desplazamiento horizontal" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary">
                   <table aria-label="Piezas disponibles" className="w-full min-w-2xl border-collapse text-body-sm">
-                    <thead className="border-b-2 border-outline bg-surface-container-low text-left text-label-sm uppercase">
+                    <thead className="border-b border-outline bg-surface-container-low text-left text-label-sm uppercase">
                       <tr>
                         <th scope="col" className="p-gutter-sm">Pieza</th>
                         <th scope="col" className="p-gutter-sm">Especificaciones</th>

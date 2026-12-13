@@ -405,7 +405,7 @@ Material Symbols Outlined, peso 300, tamaño 18px. Siempre con `aria-hidden="tru
 - **Catálogo:** riel de filtros a la izquierda (búsqueda, marca, precio mín–máx, solo con precio, solo datos completos). Los filtros cambian la lista al instante y se reflejan en la URL; sin botón "Aplicar". A la derecha, tabla densa con orden por columna. Orden por defecto: datos completos.
 - **Vista previa en catálogo:** en el riel, una celda oscura con el modelo 3D de la pieza seleccionada o bajo el cursor (un solo canvas compartido). Sin `model_key`: ícono de la categoría.
 - **Modal "Cambiar pieza":** la misma tabla con filtros arriba en una sola fila. Insignia "N de M datos".
-- **Armador:** a la izquierda los espacios como tabla numerada; el resto es el visor 3D, siempre visible, con su panel de controles. Resumen de precio, consumo y estado de compatibilidad fijo en una barra superior de datos.
+- **Armador:** espacios y visor 3D en retícula de líneas de 1 px, con el panel de controles del visor. Debajo de los espacios, resumen TOTAL/consumo/compatibilidad sobre tinta con cifras naranja y estados con icono y texto; nunca fijo ni superpuesto. En móvil: visor, espacios con resumen y controles.
 - **Panel de FPS, Comparar y Dashboard:** misma estructura de riel + área de trabajo. Tablas y rangos en mono en lugar de tarjetas.
 - **Color por pantalla:** Armador: TOTAL y consumo como celdas de dato clave (tinta + cifra naranja). Panel de FPS: el rango principal como celda de dato clave. Comparar: la configuración elegida con encabezado `accent`. Catálogo: filas sobre papel; la fila activa en tinta invertida.
 

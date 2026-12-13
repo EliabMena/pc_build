@@ -353,7 +353,7 @@ function Armador() {
         <section className={claseColumnaEspacios} aria-labelledby="espacios">
           <h2
             id="espacios"
-            className="mb-gutter-sm border-b-2 border-outline pb-gutter-xs text-label-xs tracking-widest text-on-surface-variant uppercase"
+            className="mb-gutter-sm border-b border-outline pb-gutter-xs text-label-xs tracking-widest text-on-surface-variant uppercase"
           >
             Espacios <span className="font-mono tabular-nums">· {filas.length}</span>
           </h2>
@@ -464,7 +464,7 @@ function Armador() {
       <section aria-labelledby="compatibilidad" className="mt-section">
         <h2
           id="compatibilidad"
-          className="mb-gutter-sm border-b-2 border-outline pb-gutter-xs text-label-xs tracking-widest text-on-surface-variant uppercase"
+          className="mb-gutter-sm border-b border-outline pb-gutter-xs text-label-xs tracking-widest text-on-surface-variant uppercase"
         >
           Mensajes de compatibilidad
         </h2>
