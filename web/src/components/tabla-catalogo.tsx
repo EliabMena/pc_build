@@ -4,6 +4,7 @@ import { formatearPrecio } from '../lib/format'
 import { etiquetaVeredicto, type VeredictoCandidato } from '../lib/compatibilidad'
 import { EspecificacionesClave } from './especificaciones-clave'
 import { Icono } from './icon'
+import { IndicadorCompletitud } from './indicador-completitud'
 
 type Pieza = components['schemas']['ComponentSummary']
 
@@ -78,6 +79,11 @@ export function TablaCatalogo({
               <th scope="row" className="px-gutter-sm py-gutter-md text-left font-normal">
                 <span className="block text-title-md">{pieza.name}</span>
                 <span className="text-label-xs text-on-surface-variant uppercase">{pieza.brand}</span>
+                {pieza.completeness ? (
+                  <span className="mt-gutter-xs flex items-center text-on-surface-variant">
+                    <IndicadorCompletitud completeness={pieza.completeness} />
+                  </span>
+                ) : null}
                 {compatibles ? (
                   <span className="mt-gutter-xs flex items-center gap-gutter-xs text-label-sm">
                     <Icono nombre={veredictos.get(pieza.id) === 'compatible' ? 'check' : 'info'} className="size-4" />

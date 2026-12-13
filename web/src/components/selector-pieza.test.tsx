@@ -98,6 +98,15 @@ test('un precio ausente usa la insignia Precio N/D y nunca $0', () => {
   expect(html).not.toContain('$0.00')
 })
 
+test('cada pieza del modal muestra la completitud que publica la API', () => {
+  const html = renderizar(undefined, [
+    { ...procesador, completeness: { present: 4, total: 6 } },
+  ])
+
+  expect(html).toContain('4/6')
+  expect(html).toContain('Completitud de datos: 4 de 6 campos requeridos presentes')
+})
+
 test('una respuesta sin key_specs se muestra sin chips', () => {
   const sinSpecs = {
     ...procesador,

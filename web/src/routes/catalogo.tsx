@@ -9,6 +9,7 @@ import { Consulta, EstadoVacio } from '../components/data-state'
 import { TablaCatalogo } from '../components/tabla-catalogo'
 import { FiltrosActivos } from '../components/filtros-activos'
 import { Icono } from '../components/icon'
+import { IndicadorCompletitud } from '../components/indicador-completitud'
 import { PageHeader } from '../components/page-header'
 import {
   claseBotonPrimario,
@@ -715,7 +716,7 @@ interface FichaPiezaProps {
   alAgregar: () => void
 }
 
-function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
+export function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
   const detalle = useComponente(id)
   const [agregado, setAgregado] = useState(false)
   const referencia = useRef<HTMLElement>(null)
@@ -768,6 +769,9 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
                   </span>
                   <span className="text-label-sm tracking-widest text-on-surface-variant uppercase">
                     {pieza.brand}
+                  </span>
+                  <span className="text-on-surface-variant">
+                    <IndicadorCompletitud completeness={pieza.completeness} />
                   </span>
                 </div>
                 <h3 className="mt-gutter-sm text-headline-md text-on-surface">{pieza.name}</h3>

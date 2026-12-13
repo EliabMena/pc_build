@@ -12,6 +12,7 @@ import type { FiltrosCatalogo } from '../api/requests'
 import type { components } from '../api/schema'
 import { Consulta, EstadoVacio } from './data-state'
 import { Icono } from './icon'
+import { IndicadorCompletitud } from './indicador-completitud'
 import {
   claseBotonSecundario,
   claseInsignia,
@@ -264,6 +265,11 @@ export function SelectorPieza({
                             >
                               {pieza.name}
                             </p>
+                            {pieza.completeness ? (
+                              <div className="mt-gutter-xs text-on-surface-variant">
+                                <IndicadorCompletitud completeness={pieza.completeness} />
+                              </div>
+                            ) : null}
                           </th>
                           <td className="p-gutter-sm">
                             {especificaciones.length > 0 ? (

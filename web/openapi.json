@@ -1526,6 +1526,24 @@
           }
         }
       },
+      "Completeness": {
+        "type": "object",
+        "description": "Conteo de campos requeridos presentes sobre el total aplicable.",
+        "required": [
+          "present",
+          "total"
+        ],
+        "properties": {
+          "present": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "ComponentDetail": {
         "type": "object",
         "description": "Detalle completo de una pieza.",
@@ -1536,7 +1554,8 @@
           "name",
           "specs",
           "power_connectors",
-          "missing_fields"
+          "missing_fields",
+          "completeness"
         ],
         "properties": {
           "brand": {
@@ -1546,6 +1565,10 @@
           "category": {
             "$ref": "#/components/schemas/Category",
             "description": "Categoría de la pieza."
+          },
+          "completeness": {
+            "$ref": "#/components/schemas/Completeness",
+            "description": "Cantidad de campos requeridos presentes y total."
           },
           "id": {
             "type": "integer",
@@ -1725,6 +1748,17 @@
           "category": {
             "$ref": "#/components/schemas/Category",
             "description": "Categoría de la pieza."
+          },
+          "completeness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Completeness",
+                "description": "Cantidad de campos requeridos presentes y total."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "integer",
