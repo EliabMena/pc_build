@@ -52,7 +52,7 @@ interface DefinicionVista {
 export const ANGULO_VERTICAL = 48
 
 /** Holgura del encuadre de conjunto sobre el borde proyectado. */
-const MARGEN_ENCUADRE = 1.06
+const MARGEN_ENCUADRE = 1.01
 
 const DEFINICIONES: Record<VistaCamaraId, DefinicionVista> = {
   'tres-cuartos': { direccion: [0.55, 0.4, 0.72], distancia: 1.75, conjunto: true },

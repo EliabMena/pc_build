@@ -86,6 +86,52 @@ function comprobarEncuadre(
   }
 }
 
+/** Altura máxima proyectada en unidades de medio lienzo. */
+function ocupacionVertical(
+  posicion: readonly [number, number, number],
+  objetivo: readonly [number, number, number],
+  caja: CajaEscena,
+  angulo: number,
+): number {
+  const adelante = normalizar([
+    objetivo[0] - posicion[0], objetivo[1] - posicion[1], objetivo[2] - posicion[2],
+  ])
+  const derecha = normalizar([-adelante[2], 0, adelante[0]])
+  const arriba: readonly [number, number, number] = [
+    derecha[1] * adelante[2] - derecha[2] * adelante[1],
+    derecha[2] * adelante[0] - derecha[0] * adelante[2],
+    derecha[0] * adelante[1] - derecha[1] * adelante[0],
+  ]
+  let maximo = 0
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+    const relativa: readonly [number, number, number] = [
+      caja.centro[0] + x * caja.tamano[0] / 2 - posicion[0],
+      caja.centro[1] + y * caja.tamano[1] / 2 - posicion[1],
+      caja.centro[2] + z * caja.tamano[2] / 2 - posicion[2],
+    ]
+    maximo = Math.max(maximo, Math.abs(producto(relativa, arriba)) /
+      (producto(relativa, adelante) * Math.tan(angulo * Math.PI / 360)))
+  }
+  return maximo
+}
+
+test('el montaje ocupa más pantalla que el encuadre original sin cortar esquinas', () => {
+  // Referencia original: FOV 38°, distancia de ajuste 110.033956 cm para esta caja.
+  const anterior = ocupacionVertical(
+    normalizar([0.55, 0.4, 0.72]).map((valor) => valor * 110.0339564098309) as [number, number, number],
+    CAJA.centro, CAJA, 38,
+  )
+  for (const caja of [CAJA, { centro: [3, -2, 4], tamano: [60, 70, 42] } as const]) {
+    for (const aspecto of [0.45, 1, 1.6, 2.9]) {
+      const vista = vistaCamara(VISTA_INICIAL, caja, aspecto)
+      comprobarEncuadre(vista.posicion, vista.objetivo, aspecto, caja)
+    }
+  }
+  const vista = vistaCamara(VISTA_INICIAL, CAJA, 1.6)
+  expect(ocupacionVertical(vista.posicion, vista.objetivo, CAJA, ANGULO_VERTICAL))
+    .toBeGreaterThan(anterior * 1.025)
+})
+
 /** Indica si un punto de la dirección está dentro de la caja ampliada. */
 function dentroDeCaja(
   caja: CajaEscena,
