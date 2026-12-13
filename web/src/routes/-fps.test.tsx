@@ -56,6 +56,20 @@ test('distingue carga, catálogo vacío, búsqueda vacía y error recuperable', 
   expect(error).toContain('Reintentar')
 })
 
+test('un error de actualización conserva juegos disponibles y seleccionados', () => {
+  const html = renderToStaticMarkup(createElement(FormularioJuegos, {
+    juegos: ['Halo'], textoJuego: '', catalogo: ['Halo', 'Portal'],
+    estadoCatalogo: 'error-actualizacion', resolucion: '1080p', calidad: 'high',
+    onTextoJuego: () => {}, onAgregar: () => {}, onQuitar: () => {},
+    onResolucion: () => {}, onCalidad: () => {}, onReintentar: () => {},
+  }))
+  expect(html).toContain('No se pudo actualizar')
+  expect(html).toContain('Reintentar')
+  expect(html).toContain('Juegos del catálogo')
+  expect(html).toContain('Portal')
+  expect(html).toContain('checked=""')
+})
+
 test('sin piezas la solicitud envía el juego para que la API responda qué falta', () => {
   expect(solicitudSimulacion([], ['Halo'], '1080p', 'high')).toEqual({
     components: [],

@@ -140,7 +140,9 @@ function PanelFpsRuta() {
             resolucion={resolucion}
             calidad={calidad}
             catalogo={catalogo.data?.games ?? []}
-            estadoCatalogo={catalogo.isError ? "error" : catalogo.isPending ? "cargando" : undefined}
+            estadoCatalogo={catalogo.isError
+              ? catalogo.data ? "error-actualizacion" : "error"
+              : catalogo.isPending ? "cargando" : undefined}
             onReintentar={() => { void catalogo.refetch(); }}
             onTextoJuego={setTextoJuego}
             onAgregar={agregar}
@@ -190,7 +192,7 @@ export interface FormularioJuegosProps {
   resolucion: string;
   calidad: string;
   catalogo: readonly string[];
-  estadoCatalogo?: "cargando" | "error";
+  estadoCatalogo?: "cargando" | "error" | "error-actualizacion";
   onReintentar?: () => void;
   onTextoJuego: (texto: string) => void;
   onAgregar: (juego: string) => void;
@@ -261,7 +263,14 @@ export function FormularioJuegos({
             <p>No se pudo cargar el catálogo de juegos. Inténtalo de nuevo.</p>
             <button type="button" className={claseBotonSecundario} onClick={onReintentar}>Reintentar</button>
           </div>
-        ) : catalogo.length === 0 ? (
+        ) : null}
+        {estadoCatalogo === "error-actualizacion" ? (
+          <div role="alert" className="flex flex-wrap items-center gap-gutter-sm text-body-sm text-on-surface">
+            <p>No se pudo actualizar el catálogo de juegos. Puedes seguir usando los juegos disponibles.</p>
+            <button type="button" className={claseBotonSecundario} onClick={onReintentar}>Reintentar</button>
+          </div>
+        ) : null}
+        {estadoCatalogo === "cargando" || estadoCatalogo === "error" ? null : catalogo.length === 0 ? (
           <p role="status" className="text-body-sm text-on-surface-variant">No hay juegos disponibles en el catálogo.</p>
         ) : (
           <fieldset className="min-w-0">
