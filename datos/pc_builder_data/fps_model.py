@@ -1596,18 +1596,23 @@ def _unambiguous_gpu_chipset(chipset: str, name: str) -> str | None:
     if re.search(r"\b(LAPTOP|MOBILE|NOTEBOOK|MAX-Q|MAX Q|MOBILITY)\b", board):
         return None
     match = re.search(
-        r"\b(?:GEFORCE\s+)?(?:RTX|GTX)\s+\d{3,4}(?:\s+(?:TI|SUPER))?\b"
+        r"\b(?:GEFORCE\s+)?(?:RTX|GTX|GT)\s+\d{3,4}(?:\s+(?:TI|SUPER))?\b"
         r"|\b(?:RADEON\s+)?RX\s+\d{3,4}(?:\s+(?:XT|XTX|GRE))?\b"
         r"|\b(?:INTEL\s+)?ARC\s+[AB]\d{3}\b",
         text,
     )
     if match is None or match.group() != text:
         return None
-    token = re.search(r"\b(?:RTX|GTX|RX)\s+\d{3,4}(?:\s+(?:TI|SUPER|XT|XTX|GRE))?\b|\bARC\s+[AB]\d{3}\b", match.group())
+    token = re.search(r"\b(?:RTX|GTX|GT|RX)\s+\d{3,4}(?:\s+(?:TI|SUPER|XT|XTX|GRE))?\b|\bARC\s+[AB]\d{3}\b", match.group())
     if token is None:
         return None
     # Coincidencia exacta del modelo: RTX 4070 no es RTX 4070 Ti.
-    if not re.search(r"\b" + re.escape(token.group()) + r"\b(?!\s+(?:TI|SUPER|XT|XTX|GRE)\b)", board):
+    identities = re.findall(
+        r"\b(?:RTX|GTX|GT|RX)\s+\d{3,4}(?:\s+(?:TI|SUPER|XT|XTX|GRE))?\b"
+        r"|\bARC\s+[AB]\d{3}\b|\b(?:TITAN|QUADRO|RADEON\s+PRO)\b",
+        board,
+    )
+    if identities and (len(identities) != 1 or identities[0] != token.group()):
         return None
     return text
 
@@ -1637,8 +1642,16 @@ def derive_chipset_gpu_scores(
         if not sources or len({(source.score, source.benchmark) for source in sources}) != 1:
             continue
         source = min(sources, key=lambda item: item.component_id)
+        source_board = next(name for identifier, _, name in rows if identifier == source.component_id)
+        def capacities(value: str) -> set[str]:
+            return set(re.findall(r"\b\d+(?:\.\d+)?\s*(?:GB|GIB)\b", value.upper()))
+
+        source_capacity = capacities(source_board) or capacities(source.name)
         for component_id, record_id, name in rows:
-            if component_id not in result and math.isfinite(source.score) and source.score > 0:
+            target_capacity = capacities(name)
+            if (component_id not in result and math.isfinite(source.score) and source.score > 0
+                    and len(source_capacity) <= 1 and len(target_capacity) <= 1
+                    and (not target_capacity or source_capacity == target_capacity)):
                 result[component_id] = ScoreInfo(
                     component_id=component_id,
                     name=name,

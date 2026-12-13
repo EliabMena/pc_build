@@ -335,6 +335,45 @@ def test_chipset_no_reutiliza_puntaje_con_id_de_registro_inconsistente() -> None
     assert set(result) == {10}
 
 
+@pytest.mark.parametrize("chipset,board,accepted", [
+    ("GeForce RTX 4070", "ASUS Dual 12 GB", True),
+    ("Radeon RX 7800 XT", "Sapphire Pulse 16 GB", True),
+    ("Intel Arc A770", "ASRock Challenger 16 GB", True),
+    ("GeForce GT 1030", "MSI Low Profile 2 GB", True),
+    ("GeForce RTX 4070", "ASUS RTX 4070 Ti 12 GB", False),
+    ("GeForce RTX 4070", "ASUS RTX 4070 SUPER 12 GB", False),
+    ("Radeon RX 7800 XT", "Sapphire RX 7800 16 GB", False),
+    ("GeForce RTX 4070", "ASUS RTX 4070 Laptop 12 GB", False),
+    ("GeForce RTX 4070 Laptop GPU", "ASUS Dual 12 GB", False),
+    ("GeForce RTX 4070", "ASUS Dual 8 GB", False),
+    ("GeForce RTX 4070", "ASUS Dual 12/16 GB", False),
+    ("GeForce RTX 4070", "ASUS Dual", True),
+    ("GeForce RTX 4070", "ASUS Radeon Pro 12 GB", False),
+    ("GeForce Titan X", "ASUS Titan X 12 GB", False),
+])
+def test_chipset_identidad_exacta_sin_modelo_en_nombre(chipset: str, board: str, accepted: bool) -> None:
+    capacity = "16 GB" if "7800" in chipset or "A770" in chipset else "2 GB" if "1030" in chipset else "12 GB"
+    original = ScoreInfo(10, f"{chipset} {capacity}", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", chipset), (20, "video-card#1", board)],
+        {"video-card#0": chipset, "video-card#1": chipset},
+    )
+    assert (20 in result) is accepted
+    if accepted:
+        assert result[20].benchmark == "derived_chipset:10:blender_opendata_optix"
+
+
+def test_chipset_no_asocia_vram_desconocida_con_capacidad_declarada() -> None:
+    original = ScoreInfo(10, "RTX 4070", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", "RTX 4070"), (20, "video-card#1", "ASUS Dual 8 GB")],
+        {"video-card#0": "RTX 4070", "video-card#1": "RTX 4070"},
+    )
+    assert set(result) == {10}
+
+
 def test_cuello_de_botella_sale_del_modelo_con_cpu() -> None:
     observations = []
     for gpu_id in range(1, 7):
