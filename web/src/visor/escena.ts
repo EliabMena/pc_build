@@ -49,7 +49,7 @@ interface DefinicionVista {
 }
 
 /** Campo de visión vertical del visor, en grados. */
-export const ANGULO_VERTICAL = 38
+export const ANGULO_VERTICAL = 48
 
 /** Holgura del encuadre de conjunto sobre el borde proyectado. */
 const MARGEN_ENCUADRE = 1.06

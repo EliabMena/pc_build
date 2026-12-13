@@ -166,6 +166,22 @@ test('las vistas de conjunto encuadran la caja completa en un lienzo ancho', () 
   }
 })
 
+test('la vista inicial aprovecha el encuadre disponible sin recortar configuraciones', () => {
+  const cajas: CajaEscena[] = [
+    CAJA,
+    { centro: [0, 0, 0], tamano: [12, 6, 8] },
+    { centro: [3, -2, 4], tamano: [60, 70, 42] },
+  ]
+  for (const caja of cajas) {
+    for (const aspecto of [0.45, 1, 1.6, 2.9]) {
+      const vista = vistaCamara(VISTA_INICIAL, caja, aspecto)
+      comprobarEncuadre(vista.posicion, vista.objetivo, aspecto, caja)
+    }
+  }
+  const vista = vistaCamara(VISTA_INICIAL, CAJA, 1.6)
+  expect(distancia(vista.posicion, vista.objetivo)).toBeLessThan(95)
+})
+
 test('el lienzo estrecho aleja la cámara y las cuatro vistas siguen encuadrando la caja', () => {
   for (const id of ['tres-cuartos', 'frontal', 'lateral', 'trasera'] as const) {
     const estrecho = vistaCamara(id, CAJA, 0.45)
