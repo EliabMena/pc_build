@@ -26,8 +26,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use axum::{Json, Router, extract::State, http::StatusCode, response::Response, routing::post};
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    response::Response,
+    routing::{get, post},
+};
+use serde::Serialize;
 use sqlx::PgPool;
+use utoipa::ToSchema;
 
 use crate::{
     AppState,
@@ -36,7 +44,35 @@ use crate::{
 
 /// Enrutador del simulador de FPS.
 pub fn router() -> Router<AppState> {
-    Router::new().route("/fps/simulations", post(simulate))
+    Router::new()
+        .route("/fps/games", get(list_games))
+        .route("/fps/simulations", post(simulate))
+}
+
+/// Nombres de los juegos disponibles en el catálogo de PostgreSQL.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GameList {
+    /// Nombres originales ordenados por nombre.
+    pub games: Vec<String>,
+}
+
+/// Lista los juegos del catálogo, independientemente del modelo de FPS.
+#[utoipa::path(
+    get,
+    path = "/fps/games",
+    tag = "FPS",
+    operation_id = "list_fps_games",
+    summary = "Lista los juegos disponibles para el simulador",
+    responses(
+        (status = 200, description = "Juegos ordenados por nombre", body = GameList),
+        (status = 429, description = "Demasiadas peticiones desde el mismo origen", body = ErrorBody,
+            headers(("Retry-After" = u64, description = "Segundos que faltan para reintentar"))),
+        (status = 500, description = "Falla al consultar los juegos", body = ErrorBody)
+    )
+)]
+pub async fn list_games(State(state): State<AppState>) -> Result<Json<GameList>, Response> {
+    let games = store::list_games(state.db()).await.map_err(store_error)?;
+    Ok(Json(GameList { games }))
 }
 
 /// Simula los FPS de una configuración para uno o varios juegos.

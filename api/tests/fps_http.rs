@@ -246,6 +246,40 @@ fn body(games: Value) -> Value {
 }
 
 #[tokio::test]
+async fn lista_juegos_reales_ordenados_sin_requerir_modelo() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    sqlx::query("INSERT INTO games (name) VALUES ('Zelda'), ('Apex Legends'), ('Cyberpunk 2077')")
+        .execute(&db.pool)
+        .await?;
+    let app = router(db.pool.clone(), None)?;
+
+    let (status, response) = get(&app, "/fps/games").await?;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(
+        response,
+        json!({"games": ["Apex Legends", "Cyberpunk 2077", "Zelda"]})
+    );
+
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn lista_juegos_vacia_sin_datos_inventados() -> Result<(), Box<dyn Error>> {
+    let Some(db) = TestDb::open().await? else {
+        return Ok(());
+    };
+    let app = router(db.pool.clone(), None)?;
+    let (status, response) = get(&app, "/fps/games").await?;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response, json!({"games": []}));
+    db.close().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn directo_y_modelo_respetan_rango_confianza_y_etiqueta() -> Result<(), Box<dyn Error>> {
     let Some(db) = TestDb::open().await? else {
         return Ok(());

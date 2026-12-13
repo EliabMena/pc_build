@@ -873,6 +873,57 @@
         }
       }
     },
+    "/fps/games": {
+      "get": {
+        "tags": [
+          "FPS"
+        ],
+        "summary": "Lista los juegos disponibles para el simulador",
+        "operationId": "list_fps_games",
+        "responses": {
+          "200": {
+            "description": "Juegos ordenados por nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameList"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde el mismo origen",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que faltan para reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Falla al consultar los juegos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/fps/simulations": {
       "post": {
         "tags": [
@@ -2380,6 +2431,22 @@
           "status": {
             "$ref": "#/components/schemas/SimulationStatus",
             "description": "`ok` si hay FPS; `insufficient` si no hay datos."
+          }
+        }
+      },
+      "GameList": {
+        "type": "object",
+        "description": "Nombres de los juegos disponibles en el catálogo de PostgreSQL.",
+        "required": [
+          "games"
+        ],
+        "properties": {
+          "games": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Nombres originales ordenados por nombre."
           }
         }
       },

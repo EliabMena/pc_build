@@ -156,6 +156,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn juegos_sin_base_responde_error_uniforme() -> Result<(), Box<dyn Error>> {
+        let router = app(pool_sin_base()?)?;
+        let response = router.oneshot(request("/fps/games")?).await?;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await?;
+        let body: serde_json::Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(body["code"], "internal_error");
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn la_configuracion_por_defecto_es_valida() -> Result<(), Box<dyn Error>> {
         let router = app(pool_sin_base()?)?;
         let response = router.oneshot(request("/api-docs/openapi.json")?).await?;
