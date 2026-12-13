@@ -8,7 +8,7 @@ import { CONTROLES_INICIALES } from './controles-vista'
 import { ajustesDelDispositivo } from './perfil-dispositivo'
 import { controlarVisibilidad } from './visibilidad-visor'
 import { ANGULO_VERTICAL, vistaCamara, type CajaEscena } from './escena'
-import { progresoMontajeInicio } from '../lib/inicio'
+import { estadoDetalleInicio, progresoMontajeInicio } from '../lib/inicio'
 
 interface Entrada {
   raiz: HTMLElement
@@ -16,12 +16,26 @@ interface Entrada {
   principal: HTMLElement
   detalle: HTMLElement
   piezas: readonly PiezaEnVisor[]
-  mostrarDetalle: boolean
+  alCambiarDetalle: (pieza: PiezaEnVisor) => void
   alListo: () => void
   alFallar: () => void
 }
 
-export function montarInicio({ raiz, lienzo, principal, detalle, piezas, mostrarDetalle, alListo, alFallar }: Entrada): () => void {
+export function detalleRepresentativo<T extends { pieza: { componenteId?: number } }>(entradas: readonly T[]): T[] {
+  const vistos = new Set<number>()
+  return entradas.filter(({ pieza }) => {
+    if (pieza.componenteId === undefined) return true
+    if (vistos.has(pieza.componenteId)) return false
+    vistos.add(pieza.componenteId)
+    return true
+  })
+}
+
+export function segundosTranscurridos(anterior: number | null, ahora: number): number {
+  return anterior === null ? 0 : Math.max(0, (ahora - anterior) / 1000)
+}
+
+export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambiarDetalle, alListo, alFallar }: Entrada): () => void {
   const calidad = ajustesDelDispositivo()
   const renderizador = new THREE.WebGLRenderer({ alpha: true, antialias: calidad.antialias, powerPreference: 'low-power' })
   renderizador.setPixelRatio(Math.min(window.devicePixelRatio || 1, calidad.pixelRatio))
@@ -48,6 +62,11 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, mostrar
   let poses: THREE.Vector3[] = []
   let caja: CajaEscena | null = null
   let cajaDetalle: CajaEscena | null = null
+  let tiempo = 0
+  let anterior: number | null = null
+  let indiceDetalle: number | null = null
+  const detalles: { pieza: PiezaEnVisor; grupo: THREE.Group; caja: CajaEscena }[] = []
+  let desplazamientos: THREE.Vector3[] = []
 
   const liberar = (objeto: THREE.Object3D) => {
     const geometries = new Set<THREE.BufferGeometry>()
@@ -78,21 +97,39 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, mostrar
     renderizador.setScissor(x, y, rect.width, rect.height)
     renderizador.render(escenaVista, camera)
   }
-  const dibujar = () => {
+  const dibujar = (ahora: number) => {
     cuadro = 0
     if (cerrado || fallado || pausado || caja === null) return
-    const rect = principal.getBoundingClientRect()
-    const progreso = progresoMontajeInicio(rect.top, rect.height, !reducido.matches && calidad.animaciones, window.innerHeight)
-    modelos.forEach(({ modelo, pieza }, indice) => {
+    const animar = !reducido.matches && calidad.animaciones
+    if (animar) tiempo += segundosTranscurridos(anterior, ahora)
+    anterior = animar ? ahora : null
+    const progreso = progresoMontajeInicio(tiempo, animar)
+    modelos.forEach(({ modelo }, indice) => {
       const pose = poses[indice]
-      if (pose) modelo.position.copy(pose).addScaledVector(desplazamientoDeMontaje(pieza), 1 - progreso)
+      const desplazamiento = desplazamientos[indice]
+      if (pose && desplazamiento) modelo.position.copy(pose).addScaledVector(desplazamiento, 1 - progreso)
     })
+    const estado = estadoDetalleInicio(tiempo, detalles.length, animar)
+    if (estado.indice !== null) {
+      const actual = detalles[estado.indice]
+      if (actual) {
+        if (indiceDetalle !== estado.indice) {
+          detalles.forEach(({ grupo }, indice) => { grupo.visible = indice === estado.indice })
+          indiceDetalle = estado.indice
+          cajaDetalle = actual.caja
+          alCambiarDetalle(actual.pieza)
+        }
+        actual.grupo.rotation.y = estado.giro
+        actual.grupo.scale.setScalar(estado.escala)
+      }
+    }
     renderizador.setSize(lienzo.clientWidth, lienzo.clientHeight, false)
     renderizador.setScissorTest(false)
     renderizador.clear()
     renderizador.setScissorTest(true)
     dibujarVista(principal, escena, camara, caja)
     if (cajaDetalle) dibujarVista(detalle, miniatura, camaraDetalle, cajaDetalle)
+    if (animar) solicitar()
   }
   const solicitar = () => { if (!cerrado && !fallado && !pausado && cuadro === 0) cuadro = requestAnimationFrame(dibujar) }
   const fallar = () => {
@@ -107,14 +144,28 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, mostrar
       montaje.agregar(cargados)
       modelos = cargados
       poses = modelos.map(({ modelo }) => modelo.position.clone())
-      caja = medir(grupo)
-      const gpu = cargados.find(({ pieza }) => pieza.categoria === 'gpu')
-      if (gpu && mostrarDetalle) {
-        // La miniatura comparte geometrías y materiales; el montaje los libera una sola vez.
-        const copia = gpu.modelo.clone(true)
+      desplazamientos = modelos.map(({ pieza }) => desplazamientoDeMontaje(pieza))
+      // Encuadre fijo para todo el recorrido: evita recortes y bombeo de cámara.
+      const limites = new THREE.Box3().setFromObject(grupo)
+      modelos.forEach(({ modelo }, indice) => {
+        modelo.position.add(desplazamientos[indice]!)
+      })
+      limites.union(new THREE.Box3().setFromObject(grupo))
+      modelos.forEach(({ modelo }, indice) => { modelo.position.copy(poses[indice]!) })
+      caja = { centro: limites.getCenter(new THREE.Vector3()).toArray(), tamano: limites.getSize(new THREE.Vector3()).toArray() }
+      const ordenados = [...cargados].sort((a, b) => Number(b.pieza.categoria === 'gpu') - Number(a.pieza.categoria === 'gpu'))
+      for (const { modelo, pieza } of detalleRepresentativo(ordenados)) {
+        // Comparte geometrías/materiales: el montaje los libera una sola vez.
+        const copia = modelo.clone(true)
         copia.position.set(0, 0, 0)
-        miniatura.add(copia)
-        cajaDetalle = medir(copia)
+        const bounds = medir(copia)
+        copia.position.sub(new THREE.Vector3(...bounds.centro))
+        const giro = new THREE.Group()
+        giro.add(copia)
+        giro.visible = false
+        miniatura.add(giro)
+        const diametro = Math.hypot(bounds.tamano[0], bounds.tamano[2])
+        detalles.push({ pieza, grupo: giro, caja: { centro: [0, 0, 0], tamano: [diametro, bounds.tamano[1], diametro] } })
       }
       alListo()
       solicitar()
@@ -135,7 +186,12 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, mostrar
       document.addEventListener('visibilitychange', aviso)
       return () => document.removeEventListener('visibilitychange', aviso)
     },
-  }, raiz, (nuevoPausado) => { pausado = nuevoPausado; if (!pausado) solicitar() })
+  }, raiz, (nuevoPausado) => {
+    pausado = nuevoPausado
+    anterior = null
+    if (pausado) { cancelAnimationFrame(cuadro); cuadro = 0 }
+    else solicitar()
+  })
   const resize = new ResizeObserver(solicitar)
   resize.observe(raiz)
   window.addEventListener('scroll', solicitar, { passive: true })
