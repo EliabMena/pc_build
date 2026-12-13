@@ -236,8 +236,8 @@ pub struct FpsModel {
     by_key: HashMap<CellKey, usize>,
     gpu_scores: Vec<Score>,
     cpu_scores: Vec<Score>,
-    gpu_score_by_id: HashMap<i64, f64>,
-    cpu_score_by_id: HashMap<i64, f64>,
+    gpu_score_by_id: HashMap<i64, (f64, bool)>,
+    cpu_score_by_id: HashMap<i64, (f64, bool)>,
 }
 
 impl FpsModel {
@@ -356,12 +356,23 @@ impl FpsModel {
 
     /// Puntaje de GPU del componente, si existe.
     pub fn gpu_score(&self, component_id: i64) -> Option<f64> {
-        self.gpu_score_by_id.get(&component_id).copied()
+        self.gpu_score_by_id
+            .get(&component_id)
+            .map(|(score, _)| *score)
+    }
+
+    /// Indica si el puntaje GPU proviene de un chipset derivado.
+    pub(crate) fn gpu_score_is_derived(&self, component_id: i64) -> bool {
+        self.gpu_score_by_id
+            .get(&component_id)
+            .is_some_and(|(_, derived)| *derived)
     }
 
     /// Puntaje de CPU del componente, si existe.
     pub fn cpu_score(&self, component_id: i64) -> Option<f64> {
-        self.cpu_score_by_id.get(&component_id).copied()
+        self.cpu_score_by_id
+            .get(&component_id)
+            .map(|(score, _)| *score)
     }
 }
 
@@ -500,7 +511,7 @@ fn index_scores(
     category: &'static str,
     records: &[Score],
     allowed: &[String],
-) -> Result<HashMap<i64, f64>, FpsModelError> {
+) -> Result<HashMap<i64, (f64, bool)>, FpsModelError> {
     let mut index = HashMap::with_capacity(records.len());
     for record in records {
         let context = format!("puntajes de {category}");
@@ -519,7 +530,16 @@ fn index_scores(
                 benchmark: record.benchmark.clone(),
             });
         }
-        if index.insert(record.component_id, record.score).is_some() {
+        if index
+            .insert(
+                record.component_id,
+                (
+                    record.score,
+                    record.benchmark.starts_with("derived_chipset:"),
+                ),
+            )
+            .is_some()
+        {
             return Err(FpsModelError::DuplicateScore {
                 category,
                 component_id: record.component_id,

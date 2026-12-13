@@ -468,8 +468,11 @@ fn estimate_game(
         && let Some(cell) = cell
         && let Some(cpu_model) = &cell.cpu
         && let (Some(gpu_score), Some(cpu_score)) = (gpu_score, cpu_score)
-        && let Some(estimate) = cpu_model_estimate(model, cpu_model, gpu_score, cpu_score, game)
+        && let Some(mut estimate) = cpu_model_estimate(model, cpu_model, gpu_score, cpu_score, game)
     {
+        if model.gpu_score_is_derived(gpu.id) {
+            estimate.confidence = Some(Confidence::Baja);
+        }
         return append_missing(estimate, missing);
     }
 
@@ -526,7 +529,7 @@ fn estimate_game(
         let mut estimate = estimate_payload(
             game,
             range,
-            if inside {
+            if inside && !model.gpu_score_is_derived(gpu.id) {
                 Confidence::Media
             } else {
                 Confidence::Baja
@@ -860,6 +863,87 @@ mod tests {
                 name: "GPU".to_owned(),
             }),
         }
+    }
+
+    fn derived_model() -> Result<crate::fps::FpsModel, Box<dyn Error>> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../datos/modelo_fps.json");
+        let mut artifact: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        let mut score = artifact["scores"]["gpu"]
+            .as_array()
+            .ok_or("faltan puntajes GPU")?
+            .iter()
+            .find(|score| score["component_id"] == 19941)
+            .ok_or("falta puntaje de referencia")?
+            .clone();
+        score["component_id"] = 999999.into();
+        score["benchmark"] = "derived_chipset:blender_opendata".into();
+        artifact["scores"]["gpu"]
+            .as_array_mut()
+            .ok_or("faltan puntajes GPU")?
+            .push(score);
+        artifact["score_sources"]["gpu"]
+            .as_array_mut()
+            .ok_or("faltan fuentes GPU")?
+            .push("derived_chipset:blender_opendata".into());
+        artifact["totals"]["scored_gpus"] = artifact["scores"]["gpu"]
+            .as_array()
+            .ok_or("faltan puntajes GPU")?
+            .len()
+            .into();
+        Ok(parse_model(&artifact.to_string())?)
+    }
+
+    #[test]
+    fn puntaje_derivado_limita_confianza_del_modelo_gpu() -> Result<(), Box<dyn Error>> {
+        let model = derived_model()?;
+        let derived = simulate(&model, &gpu_only(999999), &params("Apex Legends"), &[]);
+        let original = simulate(&model, &gpu_only(19941), &params("Apex Legends"), &[]);
+        assert_eq!(derived.results[0].origin, EstimateOrigin::Estimated);
+        assert_eq!(derived.results[0].confidence, Some(Confidence::Baja));
+        assert_eq!(original.results[0].confidence, Some(Confidence::Media));
+        assert_eq!(derived.results[0].fps, original.results[0].fps);
+        Ok(())
+    }
+
+    #[test]
+    fn puntaje_derivado_limita_confianza_del_modelo_cpu() -> Result<(), Box<dyn Error>> {
+        let model = derived_model()?;
+        let mut hardware = gpu_only(999999);
+        hardware.cpu = Some(HardwarePart {
+            id: 3,
+            name: "CPU".to_owned(),
+        });
+        let derived = simulate(&model, &hardware, &params("Apex Legends"), &[]);
+        hardware.gpu.as_mut().ok_or("falta GPU")?.id = 19941;
+        let original = simulate(&model, &hardware, &params("Apex Legends"), &[]);
+        assert_eq!(derived.results[0].origin, EstimateOrigin::Estimated);
+        assert_eq!(derived.results[0].confidence, Some(Confidence::Baja));
+        assert_eq!(original.results[0].confidence, Some(Confidence::Media));
+        assert_eq!(derived.results[0].fps, original.results[0].fps);
+        Ok(())
+    }
+
+    #[test]
+    fn medicion_directa_de_gpu_derivada_conserva_confianza_alta() -> Result<(), Box<dyn Error>> {
+        let model = derived_model()?;
+        let observation = DirectObservation {
+            gpu_id: 999999,
+            cpu_id: Some(3),
+            game_key: "apex legends".to_owned(),
+            fps_min: 90.0,
+            fps_max: 110.0,
+            measured: true,
+        };
+        let mut hardware = gpu_only(999999);
+        hardware.cpu = Some(HardwarePart {
+            id: 3,
+            name: "CPU".to_owned(),
+        });
+        let report = simulate(&model, &hardware, &params("Apex Legends"), &[observation]);
+        assert_eq!(report.results[0].origin, EstimateOrigin::Direct);
+        assert_eq!(report.results[0].confidence, Some(Confidence::Alta));
+        Ok(())
     }
 
     #[test]
