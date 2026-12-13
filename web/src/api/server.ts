@@ -15,6 +15,7 @@ import {
   consultarComponente,
   consultarConfiguracion,
   consultarDashboard,
+  consultarJuegosFps,
   consultarSalud,
   crearConfiguracion,
   previsualizarConfiguracion,
@@ -112,6 +113,11 @@ export const generarReporteConfiguracion = createServerFn({ method: 'POST' })
     async ({ data }): Promise<ResultadoApi<ConfigurationReport>> =>
       solicitarReporteConfiguracion(data),
   )
+
+/** Lista los juegos del catálogo de la API. */
+export const obtenerJuegosFps = createServerFn({ method: 'GET' }).handler(
+  async () => consultarJuegosFps(),
+)
 
 /** Estima los FPS por juego con el simulador de la API (spec 2.7). */
 export const simularFps = createServerFn({ method: 'POST' })

@@ -54,6 +54,13 @@ impl From<sqlx::Error> for StoreError {
     }
 }
 
+/// Conserva los nombres originales del catálogo y los ordena en PostgreSQL.
+pub(super) async fn list_games(db: &PgPool) -> Result<Vec<String>, StoreError> {
+    Ok(sqlx::query_scalar("SELECT name FROM games ORDER BY name")
+        .fetch_all(db)
+        .await?)
+}
+
 /// Carga la CPU y la GPU de la configuración. Valida existencia y categoría.
 pub(super) async fn load_hardware(db: &PgPool, lines: &[NewLine]) -> Result<Hardware, StoreError> {
     let mut hardware = Hardware::default();

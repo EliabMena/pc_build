@@ -184,6 +184,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fps/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lista los juegos disponibles para el simulador */
+        get: operations["list_fps_games"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fps/simulations": {
         parameters: {
             query?: never;
@@ -752,6 +769,11 @@ export interface components {
             origin: components["schemas"]["EstimateOrigin"];
             /** @description `ok` si hay FPS; `insufficient` si no hay datos. */
             status: components["schemas"]["SimulationStatus"];
+        };
+        /** @description Nombres de los juegos disponibles en el catálogo de PostgreSQL. */
+        GameList: {
+            /** @description Nombres originales ordenados por nombre. */
+            games: string[];
         };
         /** @description Juego consultado y su frecuencia en el simulador. */
         GameQueryCount: {
@@ -1789,6 +1811,46 @@ export interface operations {
                 };
             };
             /** @description Falla al agregar los eventos de uso */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_fps_games: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Juegos ordenados por nombre */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameList"];
+                };
+            };
+            /** @description Demasiadas peticiones desde el mismo origen */
+            429: {
+                headers: {
+                    /** @description Segundos que faltan para reintentar */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Falla al consultar los juegos */
             500: {
                 headers: {
                     [name: string]: unknown;

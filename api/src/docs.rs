@@ -33,6 +33,7 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::compatibility::check,
         crate::compatibility::check_saved,
         crate::fps::simulate,
+        crate::fps::list_games,
         crate::value::compare,
         crate::reports::dashboard,
         crate::reports::configuration_report
@@ -75,6 +76,7 @@ pub const OPENAPI_PATH: &str = "/api-docs/openapi.json";
         crate::compatibility::MissingConsumption,
         crate::compatibility::ConsumptionStatus,
         crate::fps::SimulationRequest,
+        crate::fps::GameList,
         crate::fps::SimulationReport,
         crate::fps::GameEstimate,
         crate::fps::FpsRange,
@@ -455,6 +457,28 @@ mod tests {
             document["components"]["schemas"]["ConfigurationPreview"].is_object(),
             "el contrato debe incluir ConfigurationPreview"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn contrato_lista_juegos_tipados_y_errores_uniformes() -> Result<(), Box<dyn Error>> {
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+        let endpoint = &document["paths"]["/fps/games"]["get"];
+        assert_eq!(endpoint["operationId"], "list_fps_games");
+        assert_eq!(
+            endpoint["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/GameList"
+        );
+        assert_eq!(
+            document["components"]["schemas"]["GameList"]["properties"]["games"]["items"]["type"],
+            "string"
+        );
+        for status in ["429", "500"] {
+            assert_eq!(
+                endpoint["responses"][status]["content"]["application/json"]["schema"]["$ref"],
+                "#/components/schemas/ErrorBody"
+            );
+        }
         Ok(())
     }
 

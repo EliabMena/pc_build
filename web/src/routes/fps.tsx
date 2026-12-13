@@ -1,20 +1,17 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useSimulacionFps } from "../api/queries";
+import { useEffect, useMemo, useState } from "react";
+import { useJuegosFps, useSimulacionFps } from "../api/queries";
 import { PanelFps } from "../components/fps-panel";
 import { Icono } from "../components/icon";
 import { PageHeader } from "../components/page-header";
 import { claseBotonPrimario, claseBotonSecundario } from "../components/ui";
 import { nombreCategoria, type Categoria } from "../lib/categories";
 import {
-  aplicarAltaJuego,
   CALIDADES,
   pasoPanelFps,
-  quitarJuego,
   RESOLUCIONES,
   solicitudSimulacion,
   textoPiezasFaltantes,
-  type PasoPanelFps,
 } from "../lib/fps";
 import {
   leerPiezas,
@@ -31,6 +28,7 @@ function PanelFpsRuta() {
   const [listo, setListo] = useState(false);
   const [juegos, setJuegos] = useState<string[]>([]);
   const [textoJuego, setTextoJuego] = useState("");
+  const catalogo = useJuegosFps();
   const [resolucion, setResolucion] = useState<string>("1080p");
   const [calidad, setCalidad] = useState<string>("high");
 
@@ -70,14 +68,13 @@ function PanelFpsRuta() {
 
   const paso = pasoPanelFps(faltantes, juegos);
 
-  function agregar() {
-    const alta = aplicarAltaJuego(juegos, textoJuego);
-    setJuegos(alta.juegos);
-    setTextoJuego(alta.textoJuego);
+  function agregar(juego: string) {
+    if (!catalogo.data?.games.includes(juego)) return;
+    setJuegos((actuales) => actuales.includes(juego) ? actuales : [...actuales, juego]);
   }
 
   function quitar(juego: string) {
-    setJuegos((actuales) => quitarJuego(actuales, juego));
+    setJuegos((actuales) => actuales.filter((actual) => actual !== juego));
   }
 
   return (
@@ -142,7 +139,11 @@ function PanelFpsRuta() {
             textoJuego={textoJuego}
             resolucion={resolucion}
             calidad={calidad}
-            paso={paso}
+            catalogo={catalogo.data?.games ?? []}
+            estadoCatalogo={catalogo.isError
+              ? catalogo.data ? "error-actualizacion" : "error"
+              : catalogo.isPending ? "cargando" : undefined}
+            onReintentar={() => { void catalogo.refetch(); }}
             onTextoJuego={setTextoJuego}
             onAgregar={agregar}
             onQuitar={quitar}
@@ -190,9 +191,11 @@ export interface FormularioJuegosProps {
   textoJuego: string;
   resolucion: string;
   calidad: string;
-  paso: PasoPanelFps;
+  catalogo: readonly string[];
+  estadoCatalogo?: "cargando" | "error" | "error-actualizacion";
+  onReintentar?: () => void;
   onTextoJuego: (texto: string) => void;
-  onAgregar: () => void;
+  onAgregar: (juego: string) => void;
   onQuitar: (juego: string) => void;
   onResolucion: (resolucion: string) => void;
   onCalidad: (calidad: string) => void;
@@ -204,17 +207,18 @@ export function FormularioJuegos({
   textoJuego,
   resolucion,
   calidad,
-  paso,
+  catalogo,
+  estadoCatalogo,
+  onReintentar,
   onTextoJuego,
   onAgregar,
   onQuitar,
   onResolucion,
   onCalidad,
 }: FormularioJuegosProps) {
-  function enviar(evento: FormEvent) {
-    evento.preventDefault();
-    onAgregar();
-  }
+  const visibles = catalogo.filter((juego) =>
+    juego.toLocaleLowerCase().includes(textoJuego.trim().toLocaleLowerCase()),
+  );
 
   return (
     <section
@@ -231,44 +235,66 @@ export function FormularioJuegos({
         Juegos y ajustes
       </h2>
 
-      <form
-        onSubmit={enviar}
-        className="mt-gutter-sm flex flex-col gap-gutter-sm"
-      >
+      <div className="mt-gutter-sm flex flex-col gap-gutter-sm">
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="juego-fps" className="text-body-sm text-on-surface">
-            Juego
+            Buscar juegos
           </label>
           <div className="flex gap-gutter-xs">
             <input
               id="juego-fps"
+              type="search"
+              aria-describedby="ayuda-juegos-fps"
               value={textoJuego}
               onChange={(evento) => onTextoJuego(evento.target.value)}
               placeholder="Nombre del juego"
               autoComplete="off"
               className="min-h-11 w-full min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
             />
-            <button
-              type="submit"
-              className={
-                paso === "agregar-juego"
-                  ? claseBotonPrimario
-                  : claseBotonSecundario
-              }
-              disabled={textoJuego.trim() === ""}
-            >
-              Agregar
-            </button>
           </div>
         </div>
-        <p className="text-label-xs text-on-surface-variant">
-          La API decide si hay datos para el nombre escrito.
+        <p id="ayuda-juegos-fps" className="text-label-xs text-on-surface-variant">
+          Puedes elegir varios juegos. Estar en el catálogo no garantiza datos de FPS para tu configuración.
         </p>
-      </form>
+        {estadoCatalogo === "cargando" ? (
+          <p role="status" className="text-body-sm text-on-surface-variant">Cargando juegos…</p>
+        ) : estadoCatalogo === "error" ? (
+          <div role="alert" className="flex flex-col items-start gap-gutter-sm text-body-sm text-on-surface">
+            <p>No se pudo cargar el catálogo de juegos. Inténtalo de nuevo.</p>
+            <button type="button" className={claseBotonSecundario} onClick={onReintentar}>Reintentar</button>
+          </div>
+        ) : null}
+        {estadoCatalogo === "error-actualizacion" ? (
+          <div role="alert" className="flex flex-wrap items-center gap-gutter-sm text-body-sm text-on-surface">
+            <p>No se pudo actualizar el catálogo de juegos. Puedes seguir usando los juegos disponibles.</p>
+            <button type="button" className={claseBotonSecundario} onClick={onReintentar}>Reintentar</button>
+          </div>
+        ) : null}
+        {estadoCatalogo === "cargando" || estadoCatalogo === "error" ? null : catalogo.length === 0 ? (
+          <p role="status" className="text-body-sm text-on-surface-variant">No hay juegos disponibles en el catálogo.</p>
+        ) : (
+          <fieldset className="min-w-0">
+            <legend className="mb-gutter-xs text-label-sm text-on-surface">Juegos del catálogo</legend>
+            <p role="status" className="mb-gutter-xs text-label-xs text-on-surface-variant">
+              {visibles.length === 0 ? "No hay coincidencias. Prueba otra búsqueda." : `${visibles.length} juegos encontrados`}
+            </p>
+            <div className="max-h-64 overflow-y-auto border-t border-outline-variant">
+              {visibles.map((juego) => (
+                <label key={juego} className="flex min-h-11 cursor-pointer items-center gap-gutter-sm border-b border-outline-variant px-gutter-xs py-gutter-sm text-body-sm text-on-surface hover:bg-surface-container-high">
+                  <input type="checkbox" checked={juegos.includes(juego)}
+                    onChange={(evento) => evento.target.checked ? onAgregar(juego) : onQuitar(juego)}
+                    className="size-4 shrink-0 accent-primary" />
+                  <span className="min-w-0 break-words">{juego}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+      </div>
 
       {juegos.length === 0 ? (
         <p className="mt-gutter-sm text-body-sm text-on-surface-variant">
-          Agrega uno o varios juegos para estimar sus FPS.
+          Elige uno o varios juegos para estimar sus FPS.
         </p>
       ) : (
         <>

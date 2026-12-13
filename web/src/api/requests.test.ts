@@ -6,6 +6,7 @@ import {
   consultarComponente,
   consultarConfiguracion,
   consultarDashboard,
+  consultarJuegosFps,
   consultarSalud,
   previsualizarConfiguracion,
   simularFps,
@@ -14,6 +15,12 @@ import {
 } from './requests'
 
 const API_URL_ORIGINAL = process.env['API_URL']
+test('consulta GET /fps/games y conserva los nombres originales del catálogo', async () => {
+  process.env['API_URL'] = base
+  expect(await consultarJuegosFps()).toEqual({ ok: true, data: { games: ['Juego: Edición, II', 'Otro JUEGO'] } })
+  expect(ultimoMetodo).toBe('GET')
+  expect(new URL(ultimaConsulta).pathname).toBe('/fps/games')
+})
 let servidor: ReturnType<typeof Bun.serve>
 let base = ''
 let saludDegradada = false
@@ -173,6 +180,7 @@ beforeAll(() => {
       if (url.pathname === '/configurations/preview') return json(vistaPrevia)
       if (url.pathname === '/reports/configurations') return json(informeReporte)
       if (url.pathname === '/value/comparisons') return json(informeValor)
+      if (url.pathname === '/fps/games') return json({ games: ['Juego: Edición, II', 'Otro JUEGO'] })
       if (url.pathname === '/fps/simulations') return json(informeFps)
       if (url.pathname === '/compatibility') return json(informeCompatibilidad)
       if (url.pathname === '/configurations/abc123/compatibility') {
