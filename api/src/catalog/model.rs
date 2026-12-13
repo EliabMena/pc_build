@@ -54,6 +54,19 @@ impl Category {
             .into_iter()
             .find(|category| category.as_str() == code)
     }
+
+    fn empty_specs(self) -> ComponentSpecs {
+        match self {
+            Self::Cpu => ComponentSpecs::Cpu(CpuSpecs::default()),
+            Self::Motherboard => ComponentSpecs::Motherboard(MotherboardSpecs::default()),
+            Self::Memory => ComponentSpecs::Memory(MemorySpecs::default()),
+            Self::Gpu => ComponentSpecs::Gpu(GpuSpecs::default()),
+            Self::Case => ComponentSpecs::Case(CaseSpecs::default()),
+            Self::Psu => ComponentSpecs::Psu(PsuSpecs::default()),
+            Self::Cooler => ComponentSpecs::Cooler(CoolerSpecs::default()),
+            Self::Storage => ComponentSpecs::Storage(StorageSpecs::default()),
+        }
+    }
 }
 
 /// Parámetros del listado del catálogo.
@@ -328,6 +341,28 @@ pub struct ComponentSummary {
     pub model_key: Option<String>,
     /// Especificaciones clave de la categoría; solo campos con dato real.
     pub key_specs: Vec<KeySpec>,
+    /// Cantidad de campos requeridos presentes y total.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completeness: Option<Completeness>,
+}
+
+/// Conteo de campos requeridos presentes sobre el total aplicable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Completeness {
+    pub present: usize,
+    pub total: usize,
+}
+
+impl Completeness {
+    pub(crate) fn from_missing(category: Category, missing: usize) -> Self {
+        let specs_required = category.empty_specs().missing_fields().len();
+        let connector_required = usize::from(matches!(category, Category::Gpu | Category::Psu));
+        let total = specs_required + 2 + connector_required;
+        Self {
+            present: total.saturating_sub(missing),
+            total,
+        }
+    }
 }
 
 /// Página del listado del catálogo.
@@ -353,7 +388,7 @@ pub struct PowerConnector {
 }
 
 /// Especificaciones de un CPU.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct CpuSpecs {
     /// Socket del procesador.
     #[schema(required = true)]
@@ -367,7 +402,7 @@ pub struct CpuSpecs {
 }
 
 /// Especificaciones de una placa madre.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct MotherboardSpecs {
     /// Socket del procesador.
     #[schema(required = true)]
@@ -393,7 +428,7 @@ pub struct MotherboardSpecs {
 }
 
 /// Especificaciones de un kit de memoria.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct MemorySpecs {
     /// Tipo de memoria.
     #[schema(required = true)]
@@ -413,7 +448,7 @@ pub struct MemorySpecs {
 }
 
 /// Especificaciones de una GPU.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct GpuSpecs {
     /// Fabricante del chip, no de la ensambladora.
     #[schema(required = true)]
@@ -427,7 +462,7 @@ pub struct GpuSpecs {
 }
 
 /// Especificaciones de un gabinete.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct CaseSpecs {
     /// Formatos de placa admitidos.
     #[schema(required = true)]
@@ -444,7 +479,7 @@ pub struct CaseSpecs {
 }
 
 /// Especificaciones de una fuente.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct PsuSpecs {
     /// Potencia en vatios.
     #[schema(required = true)]
@@ -455,7 +490,7 @@ pub struct PsuSpecs {
 }
 
 /// Especificaciones de un cooler.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct CoolerSpecs {
     /// Tipo de cooler: `air` o `liquid`.
     #[schema(required = true)]
@@ -472,7 +507,7 @@ pub struct CoolerSpecs {
 }
 
 /// Especificaciones de una unidad de almacenamiento.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, ToSchema, sqlx::FromRow)]
 pub struct StorageSpecs {
     /// Interfaz de la unidad.
     #[schema(required = true)]
@@ -600,13 +635,15 @@ pub struct ComponentDetail {
     pub power_connectors: Vec<PowerConnector>,
     /// Nombres de los campos que la fuente no trajo.
     pub missing_fields: Vec<String>,
+    /// Cantidad de campos requeridos presentes y total.
+    pub completeness: Completeness,
 }
 
 #[cfg(test)]
 mod tests {
     use std::error::Error;
 
-    use super::{CatalogQuery, Category, CpuSpecs, MissingFields, Sort};
+    use super::{CatalogQuery, Category, Completeness, CpuSpecs, MissingFields, Sort};
 
     fn filtro_base() -> CatalogQuery {
         CatalogQuery {
@@ -774,5 +811,16 @@ mod tests {
             specs.missing_fields(),
             vec!["tdp_w".to_owned(), "integrated_graphics".to_owned()]
         );
+    }
+
+    #[test]
+    fn completitud_usa_faltantes_reales_y_requeridos_por_categoria() {
+        let completeness = Completeness::from_missing(Category::Cpu, 2);
+        assert_eq!(completeness.present, 3);
+        assert_eq!(completeness.total, 5);
+
+        let gpu = Completeness::from_missing(Category::Gpu, 4);
+        assert_eq!(gpu.present, 2);
+        assert_eq!(gpu.total, 6);
     }
 }

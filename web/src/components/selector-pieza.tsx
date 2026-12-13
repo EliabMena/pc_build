@@ -12,10 +12,10 @@ import type { FiltrosCatalogo } from '../api/requests'
 import type { components } from '../api/schema'
 import { Consulta, EstadoVacio } from './data-state'
 import { Icono } from './icon'
+import { IndicadorCompletitud } from './indicador-completitud'
 import {
   claseBotonSecundario,
   claseInsignia,
-  claseTarjeta,
 } from './ui'
 import { nombreCategoria, type Categoria } from '../lib/categories'
 import { siguienteIndiceFoco } from '../lib/foco-modal'
@@ -142,9 +142,9 @@ export function SelectorPieza({
         aria-modal="true"
         aria-labelledby={tituloId}
         aria-describedby={descripcionId}
-        className="flex max-h-full w-full max-w-2xl animate-surface-in flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface"
+        className="flex max-h-full w-full max-w-5xl animate-surface-in flex-col overflow-hidden border border-outline bg-surface"
       >
-        <div className="flex items-start justify-between gap-gutter-sm border-b border-outline-variant p-gutter-md">
+        <div className="flex items-start justify-between gap-gutter-sm border-b-2 border-outline p-gutter-md">
           <h2 id={tituloId} className="text-title-md text-on-surface">
             {cambiando ? 'Cambiar' : 'Elegir'} {nombre}
           </h2>
@@ -183,7 +183,7 @@ export function SelectorPieza({
           </div>
           <p
             id={descripcionId}
-            className="mt-gutter-sm truncate text-body-sm text-on-surface-variant"
+            className="mt-gutter-sm text-body-sm text-on-surface-variant"
           >
             {cambiando
               ? 'Se reemplaza solo esta pieza.'
@@ -219,7 +219,17 @@ export function SelectorPieza({
                     {resultado.total === 1 ? 'pieza' : 'piezas'} · página{' '}
                     {formatearEntero(resultado.page)} de {formatearEntero(totalPaginas)}
                   </p>
-                  <ul className="flex flex-col gap-gutter-sm">
+                  <div role="region" aria-label="Piezas disponibles, desplazamiento horizontal" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary">
+                  <table aria-label="Piezas disponibles" className="w-full min-w-2xl border-collapse text-body-sm">
+                    <thead className="border-b-2 border-outline bg-surface-container-low text-left text-label-sm uppercase">
+                      <tr>
+                        <th scope="col" className="p-gutter-sm">Pieza</th>
+                        <th scope="col" className="p-gutter-sm">Especificaciones</th>
+                        <th scope="col" className="p-gutter-sm text-right">Precio · USD</th>
+                        <th scope="col" className="p-gutter-sm"><span className="sr-only">Acciones</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
                     {resultado.items.map((pieza) => {
                       const actual = pieza.id === piezaActualId
                       const especificaciones = especificacionesClave(pieza.key_specs)
@@ -230,80 +240,92 @@ export function SelectorPieza({
                           : null
 
                       return (
-                        <li
+                        <tr
                           key={pieza.id}
                           data-pieza-id={pieza.id}
-                          className={`${claseTarjeta} flex items-start gap-gutter-md`}
+                          data-activa={actual}
+                          className="fila-catalogo border-b border-outline-variant text-on-surface"
                         >
-                          <div className="min-w-0 flex-1">
+                          <th scope="row" className="p-gutter-sm text-left font-normal">
                             <div className="flex min-w-0 flex-wrap items-center gap-gutter-xs">
                               <span className="truncate text-label-sm text-on-surface-variant">
                                 {pieza.brand}
                               </span>
                               {actual ? (
                                 <span
-                                  className={`${claseInsignia} shrink-0 bg-success-container text-on-success-container`}
+                                  className={`${claseInsignia} shrink-0 border-current`}
                                 >
                                   Pieza actual
                                 </span>
                               ) : null}
                             </div>
                             <p
-                              className="mt-gutter-xs truncate text-title-md text-on-surface"
+                              className="mt-gutter-xs text-title-md text-on-surface"
                               title={pieza.name}
                             >
                               {pieza.name}
                             </p>
+                            {pieza.completeness ? (
+                              <div className="mt-gutter-xs text-on-surface-variant">
+                                <IndicadorCompletitud completeness={pieza.completeness} />
+                              </div>
+                            ) : null}
+                          </th>
+                          <td className="p-gutter-sm">
                             {especificaciones.length > 0 ? (
                               <ul
                                 aria-label="Especificaciones clave"
-                                className="mt-gutter-sm flex flex-wrap gap-gutter-xs"
+                                className="flex flex-col gap-gutter-xs"
                               >
                                 {especificaciones.map((especificacion) => (
                                   <li
                                     key={especificacion.campo}
                                     aria-label={`${especificacion.etiqueta} ${especificacion.valor}`}
-                                    className={`${claseInsignia} max-w-full break-words bg-surface-container text-on-surface-variant`}
+                                    className="text-body-sm text-on-surface-variant"
                                   >
                                     <span>{especificacion.etiqueta}</span>{' '}
-                                    <span className="font-semibold text-on-surface">
+                                    <span className="font-mono text-on-surface tabular-nums">
                                       {especificacion.valor}
                                     </span>
                                   </li>
                                 ))}
                               </ul>
-                            ) : null}
-                          </div>
-                          <div className="flex shrink-0 flex-col items-end gap-gutter-sm">
+                            ) : <span className="text-on-surface-variant">Sin especificaciones clave</span>}
+                          </td>
+                          <td className="whitespace-nowrap p-gutter-sm text-right">
                             {/* La revisión de UI pidió «Precio N/D» en este modal;
                                 el resto de la app conserva «Sin precio». */}
                             {precio === null ? (
                               <span
-                                className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
+                                className="font-mono text-body-sm text-on-surface-variant"
                               >
                                 Precio N/D
                               </span>
                             ) : (
-                              <span className="text-label-lg text-on-surface tabular-nums">
+                              <span className="font-mono text-mono-md text-on-surface tabular-nums">
                                 {precio}
                               </span>
                             )}
+                          </td>
+                          <td className="p-gutter-sm text-right">
                             <button
                               type="button"
                               disabled={actual}
-                              className="group inline-flex min-h-11 min-w-11 items-center justify-center rounded text-on-surface transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                              className="inline-flex min-h-11 min-w-11 items-center justify-center border border-current px-gutter-sm text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
                               onClick={() => alElegir(pieza)}
                             >
-                              <span className="inline-flex h-8 items-center justify-center gap-gutter-xs rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-label-sm transition-colors duration-150 group-hover:bg-surface-container">
+                              <span className="inline-flex items-center justify-center gap-gutter-xs whitespace-nowrap text-label-sm">
                                 <Icono nombre={actual ? 'check' : 'box'} className="size-4" />
                                 {actual ? 'Ya está elegida' : cambiando ? 'Cambiar' : 'Elegir'}
                               </span>
                             </button>
-                          </div>
-                        </li>
+                          </td>
+                        </tr>
                       )
                     })}
-                  </ul>
+                    </tbody>
+                  </table>
+                  </div>
 
                   {totalPaginas > 1 ? (
                     <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-t border-outline-variant pt-gutter-sm">

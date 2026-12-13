@@ -381,12 +381,19 @@ export interface components {
             /** @description Gravedad del resultado. */
             severity: components["schemas"]["Severity"];
         };
+        /** @description Conteo de campos requeridos presentes sobre el total aplicable. */
+        Completeness: {
+            present: number;
+            total: number;
+        };
         /** @description Detalle completo de una pieza. */
         ComponentDetail: {
             /** @description Marca de la pieza. */
             brand: string;
             /** @description Categoría de la pieza. */
             category: components["schemas"]["Category"];
+            /** @description Cantidad de campos requeridos presentes y total. */
+            completeness: components["schemas"]["Completeness"];
             /**
              * Format: int64
              * @description Identificador de la pieza.
@@ -464,6 +471,7 @@ export interface components {
             brand: string;
             /** @description Categoría de la pieza. */
             category: components["schemas"]["Category"];
+            completeness?: components["schemas"]["Completeness"] | null;
             /**
              * Format: int64
              * @description Identificador de la pieza.

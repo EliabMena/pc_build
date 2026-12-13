@@ -321,6 +321,10 @@ mod tests {
                 specs,
                 power_connectors: Vec::new(),
                 missing_fields: Vec::new(),
+                completeness: crate::catalog::Completeness {
+                    present: 0,
+                    total: 0,
+                },
             };
             let respuesta = serde_json::to_value(&pieza)?;
 
