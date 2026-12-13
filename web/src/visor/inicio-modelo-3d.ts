@@ -7,7 +7,7 @@ import { crearMontajeAnimado, desplazamientoDeMontaje } from './montaje-animado'
 import { CONTROLES_INICIALES } from './controles-vista'
 import { ajustesDelDispositivo } from './perfil-dispositivo'
 import { controlarVisibilidad } from './visibilidad-visor'
-import { ANGULO_VERTICAL, vistaCamara, type CajaEscena } from './escena'
+import { ANGULO_VERTICAL, vistaCamara, type CajaEscena, type VistaResuelta } from './escena'
 import { estadoDetalleInicio, progresoMontajeInicio } from '../lib/inicio'
 
 interface Entrada {
@@ -33,6 +33,36 @@ export function detalleRepresentativo<T extends { pieza: { componenteId?: number
 
 export function segundosTranscurridos(anterior: number | null, ahora: number): number {
   return anterior === null ? 0 : Math.max(0, (ahora - anterior) / 1000)
+}
+
+/** Acercamiento máximo al montar: 15 % sobre la vista amplia del despiezado. */
+const ACERCAMIENTO_MONTAJE = 0.85
+
+/**
+ * Distancia de cámara del montaje: arranca en el encuadre amplio (piezas
+ * despiezadas) y baja con el progreso hasta la distancia que pide el armado,
+ * sin pasar del 85 % de la amplia. La caja intermedia del bucle siempre queda
+ * entre ambos encuadres, así que el recorrido no recorta la geometría.
+ */
+export function distanciaMontajeInicio(amplia: number, montada: number, progreso: number): number {
+  const t = Math.max(0, Math.min(1, progreso))
+  const requerida = montada + (amplia - montada) * (1 - t)
+  return Math.max(requerida, amplia * ACERCAMIENTO_MONTAJE)
+}
+
+/** Acerca la cámara sobre el objetivo, sobre la misma dirección de vista. */
+const distanciaVista = (vista: VistaResuelta) =>
+  Math.hypot(vista.posicion[0] - vista.objetivo[0], vista.posicion[1] - vista.objetivo[1], vista.posicion[2] - vista.objetivo[2])
+
+export function acercarVista(vista: VistaResuelta, distancia: number): VistaResuelta {
+  const [ox, oy, oz] = vista.objetivo
+  const dx = vista.posicion[0] - ox
+  const dy = vista.posicion[1] - oy
+  const dz = vista.posicion[2] - oz
+  const actual = distanciaVista(vista)
+  if (!Number.isFinite(actual) || actual < 1e-6) return vista
+  const factor = distancia / actual
+  return { objetivo: vista.objetivo, posicion: [ox + dx * factor, oy + dy * factor, oz + dz * factor] }
 }
 
 export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambiarDetalle, alListo, alFallar }: Entrada): () => void {
@@ -61,6 +91,7 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambi
   let modelos: readonly ModeloCargado[] = []
   let poses: THREE.Vector3[] = []
   let caja: CajaEscena | null = null
+  let cajaMontada: CajaEscena | null = null
   let cajaDetalle: CajaEscena | null = null
   let tiempo = 0
   let anterior: number | null = null
@@ -83,15 +114,18 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambi
     const limites = new THREE.Box3().setFromObject(objeto)
     return { centro: limites.getCenter(new THREE.Vector3()).toArray(), tamano: limites.getSize(new THREE.Vector3()).toArray() }
   }
-  const dibujarVista = (nodo: HTMLElement, escenaVista: THREE.Scene, camera: THREE.PerspectiveCamera, bounds: CajaEscena) => {
+  const dibujarVista = (nodo: HTMLElement, escenaVista: THREE.Scene, camera: THREE.PerspectiveCamera, bounds: CajaEscena, acercamiento?: { caja: CajaEscena; progreso: number }) => {
     const marco = lienzo.getBoundingClientRect()
     const rect = nodo.getBoundingClientRect()
     const x = rect.left - marco.left
     const y = marco.bottom - rect.bottom
     camera.aspect = rect.width / Math.max(rect.height, 1)
     const vista = vistaCamara('tres-cuartos', bounds, camera.aspect)
-    camera.position.set(...vista.posicion)
-    camera.lookAt(...vista.objetivo)
+    const encuadre = acercamiento
+      ? acercarVista(vista, distanciaMontajeInicio(distanciaVista(vista), distanciaVista(vistaCamara('tres-cuartos', acercamiento.caja, camera.aspect)), acercamiento.progreso))
+      : vista
+    camera.position.set(...encuadre.posicion)
+    camera.lookAt(...encuadre.objetivo)
     camera.updateProjectionMatrix()
     renderizador.setViewport(x, y, rect.width, rect.height)
     renderizador.setScissor(x, y, rect.width, rect.height)
@@ -127,7 +161,7 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambi
     renderizador.setScissorTest(false)
     renderizador.clear()
     renderizador.setScissorTest(true)
-    dibujarVista(principal, escena, camara, caja)
+    dibujarVista(principal, escena, camara, caja, cajaMontada ? { caja: cajaMontada, progreso } : undefined)
     if (cajaDetalle) dibujarVista(detalle, miniatura, camaraDetalle, cajaDetalle)
     if (animar) solicitar()
   }
@@ -145,8 +179,10 @@ export function montarInicio({ raiz, lienzo, principal, detalle, piezas, alCambi
       modelos = cargados
       poses = modelos.map(({ modelo }) => modelo.position.clone())
       desplazamientos = modelos.map(({ pieza }) => desplazamientoDeMontaje(pieza))
-      // Encuadre fijo para todo el recorrido: evita recortes y bombeo de cámara.
+      // Encuadre amplio para todo el recorrido: el zoom se limita a un 15 % y
+      // nunca baja de lo que pide el armado, así que no recorta ni bombea.
       const limites = new THREE.Box3().setFromObject(grupo)
+      cajaMontada = medir(grupo)
       modelos.forEach(({ modelo }, indice) => {
         modelo.position.add(desplazamientos[indice]!)
       })
