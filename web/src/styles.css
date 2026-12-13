@@ -415,7 +415,7 @@
     position: relative;
     left: 50%;
     width: min(100vw, var(--container-armador));
-    transform: translateX(-50%);
+    margin-left: calc(min(100vw, var(--container-armador)) / -2);
     padding-inline: var(--spacing-gutter-md);
   }
 
