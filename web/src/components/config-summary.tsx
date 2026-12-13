@@ -11,21 +11,24 @@ export function ResumenConfiguracion({
   piezasCount,
   estado,
   columnas = 2,
+  reticula = false,
 }: {
   resumen: ConfigurationSummary | null
   piezasCount?: number
   estado?: 'cargando' | 'error'
   /** En columnas estrechas (barra lateral) las tarjetas se apilan. */
   columnas?: 1 | 2
+  /** Presentación de metadatos en la configuración compartida. */
+  reticula?: boolean
 }) {
   const vacio = piezasCount === 0
   return (
-    <div className={columnas === 2 ? 'grid gap-gutter-md sm:grid-cols-2' : 'grid gap-gutter-md'}>
-      <div className={claseTarjeta}>
+    <div className={reticula ? 'grid divide-y divide-outline-variant' : columnas === 2 ? 'grid gap-gutter-md sm:grid-cols-2' : 'grid gap-gutter-md'}>
+      <div className={reticula ? 'min-w-0 p-gutter-lg' : claseTarjeta}>
         <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
           Precio total
         </p>
-        <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
+        <p className={`mt-gutter-xs text-headline-md text-on-surface tabular-nums ${reticula ? 'break-words font-mono' : ''}`}>
           {resumen === null && !vacio ? '—' : formatearPrecio(resumen?.total_price)}
         </p>
         {vacio ? (
@@ -55,11 +58,11 @@ export function ResumenConfiguracion({
         )}
       </div>
 
-      <div className={claseTarjeta}>
+      <div className={reticula ? 'min-w-0 p-gutter-lg' : claseTarjeta}>
         <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
           Consumo estimado
         </p>
-        <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
+        <p className={`mt-gutter-xs text-headline-md text-on-surface tabular-nums ${reticula ? 'break-words font-mono' : ''}`}>
           {resumen === null && !vacio ? '—' : formatearConsumo(resumen?.estimated_consumption_w)}
         </p>
         <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
