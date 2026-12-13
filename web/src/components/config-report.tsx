@@ -18,7 +18,10 @@ import {
 import { formatearConsumo, formatearPrecio } from '../lib/format'
 import { InformeCompatibilidad } from './compatibility-report'
 import { Icono } from './icon'
-import { claseInsignia, claseTarjeta } from './ui'
+
+const claseEtiqueta =
+  'inline-flex items-center gap-gutter-xs border border-outline-variant px-gutter-sm py-gutter-xs text-label-sm'
+const claseSeccion = 'min-w-0 border-b border-outline-variant p-gutter-md sm:p-gutter-lg'
 
 type ConfigurationReport = components['schemas']['ConfigurationReport']
 type PowerConsumption = components['schemas']['PowerConsumption']
@@ -36,32 +39,30 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
   const notas = [...new Set([NOTA_ESTIMACION, ...informe.notes, ...informe.fps.notes])]
 
   return (
-    <article aria-labelledby="reporte-titulo" className="flex flex-col gap-gutter-lg">
-      <header className="flex flex-col gap-gutter-xs">
-        <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
-          Reporte
-        </p>
-        <h1 id="reporte-titulo" className="text-headline-lg-mobile text-on-surface md:text-headline-lg">
+    <article aria-labelledby="reporte-titulo" className="grid border border-outline-variant bg-surface-container-lowest text-on-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] print:block">
+      <header className="flex min-w-0 flex-col gap-gutter-md border-b border-outline-variant bg-surface-container-low p-gutter-md sm:p-gutter-lg lg:border-r lg:border-b-0">
+        <h1 id="reporte-titulo" className="break-words text-headline-md text-on-surface">
           Reporte de configuración
         </h1>
-        <p className="text-body-sm text-on-surface-variant">
-          Enlace público: <span className="text-on-surface tabular-nums">{configuration.public_id}</span>
+        <p className="border-t border-outline-variant pt-gutter-md text-body-sm text-on-surface-variant">
+          Enlace público: <span className="mt-gutter-xs block break-all font-mono text-on-surface">{configuration.public_id}</span>
         </p>
-        <p className="text-body-sm text-on-surface-variant">
+        <p className="max-w-prose text-body-sm text-on-surface-variant">
           Los FPS son estimados y provienen de datasets públicos. Las fuentes se citan como
           «dataset».
         </p>
       </header>
 
+      <div className="min-w-0">
       <section
         aria-labelledby="reporte-resumen"
-        className="grid gap-gutter-md sm:grid-cols-2"
+        className="grid border-b border-outline-variant sm:grid-cols-2"
       >
-        <div className={`${claseTarjeta} print:break-inside-avoid`}>
+        <div className="border-b border-outline-variant p-gutter-md sm:border-r sm:border-b-0 sm:p-gutter-lg print:break-inside-avoid">
           <h2 id="reporte-resumen" className="text-label-sm tracking-widest text-on-surface-variant uppercase">
             Precio total
           </h2>
-          <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
+          <p className="mt-gutter-xs break-words font-mono text-headline-md text-on-surface tabular-nums">
             {formatearPrecio(resumen.total_price)}
           </p>
           {resumen.price_complete ? (
@@ -82,11 +83,11 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
           )}
         </div>
 
-        <div className={`${claseTarjeta} print:break-inside-avoid`}>
+        <div className="p-gutter-md sm:p-gutter-lg print:break-inside-avoid">
           <h2 className="text-label-sm tracking-widest text-on-surface-variant uppercase">
             Consumo estimado
           </h2>
-          <p className="mt-gutter-xs text-headline-md text-on-surface tabular-nums">
+          <p className="mt-gutter-xs font-mono text-headline-md text-on-surface tabular-nums">
             {formatearConsumo(compatibility.consumption.base_w)}
           </p>
           <p className="mt-gutter-xs text-body-sm text-on-surface-variant">
@@ -102,7 +103,7 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
         </div>
       </section>
 
-      <section aria-labelledby="reporte-piezas" className="flex flex-col gap-gutter-sm">
+      <section aria-labelledby="reporte-piezas" className={`${claseSeccion} flex flex-col gap-gutter-sm`}>
         <h2 id="reporte-piezas" className="text-headline-md text-on-surface">
           Piezas
         </h2>
@@ -111,7 +112,7 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
             Esta configuración no tiene piezas guardadas.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Piezas de la configuración">
             <table className="w-full border-collapse text-left text-body-sm">
               <thead>
                 <tr className="border-b border-outline-variant text-label-sm text-on-surface-variant">
@@ -144,10 +145,10 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
                         {pieza.component.brand}
                       </span>
                     </td>
-                    <td className="py-gutter-sm pr-gutter-sm text-right text-on-surface tabular-nums">
+                    <td className="py-gutter-sm pr-gutter-sm text-right font-mono text-on-surface tabular-nums">
                       x{pieza.quantity}
                     </td>
-                    <td className="py-gutter-sm text-right text-on-surface tabular-nums">
+                    <td className="py-gutter-sm text-right font-mono whitespace-nowrap text-on-surface tabular-nums">
                       {formatearPrecio(pieza.component.reference_price)}
                     </td>
                   </tr>
@@ -158,12 +159,12 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
         )}
       </section>
 
-      <section aria-labelledby="reporte-compatibilidad" className="flex flex-col gap-gutter-sm print:break-inside-avoid">
+      <section aria-labelledby="reporte-compatibilidad" className={`${claseSeccion} flex flex-col gap-gutter-sm print:break-inside-avoid`}>
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <h2 id="reporte-compatibilidad" className="text-headline-md text-on-surface">
             Compatibilidad
           </h2>
-          <span className={`${claseInsignia} bg-surface-container text-on-surface`}>
+          <span className={`${claseEtiqueta} bg-surface-container text-on-surface`}>
             <Icono
               nombre={
                 compatibility.status === 'compatible'
@@ -174,30 +175,31 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
                       ? 'error'
                       : 'help'
               }
-              className="size-4"
+              className="size-4 shrink-0"
             />
             {etiquetaEstado(compatibility.status)}
           </span>
         </div>
         <InformeCompatibilidad
+          formato="reporte"
           informe={compatibility}
           piezasCount={configuration.components.length}
         />
       </section>
 
-      <section aria-labelledby="reporte-fps" className="flex flex-col gap-gutter-sm">
+      <section aria-labelledby="reporte-fps" className={`${claseSeccion} flex flex-col gap-gutter-sm`}>
         <h2 id="reporte-fps" className="text-headline-md text-on-surface">
           FPS estimados
         </h2>
         <p className="text-body-sm text-on-surface-variant">
-          Resolución {informe.fps.resolution} · Calidad {informe.fps.quality}
+          Resolución <span className="font-mono">{informe.fps.resolution}</span> · Calidad {informe.fps.quality}
         </p>
         {informe.fps.results.length === 0 ? (
           <p className="text-body-sm text-on-surface-variant">
             Sin datos suficientes para estimar FPS con los juegos elegidos.
           </p>
         ) : (
-          <ul className="grid gap-gutter-md md:grid-cols-2">
+          <ul className="divide-y divide-outline-variant border-y border-outline-variant">
             {informe.fps.results.map((resultado) => (
               <li key={resultado.game}>
                 <ResultadoFps resultado={resultado} />
@@ -207,15 +209,13 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
         )}
       </section>
 
-      <section aria-labelledby="reporte-fuentes" className="flex flex-col gap-gutter-sm print:break-inside-avoid">
+      <section aria-labelledby="reporte-fuentes" className="flex flex-col gap-gutter-sm p-gutter-md sm:p-gutter-lg print:break-inside-avoid">
         <h2 id="reporte-fuentes" className="text-headline-md text-on-surface">
           Fuentes y notas
         </h2>
         <p className="text-body-sm text-on-surface-variant">
           Fuentes:{' '}
-          <span className="text-on-surface">
-            {informe.sources.length > 0 ? informe.sources.join(', ') : 'dataset'}
-          </span>
+          <span className="font-mono text-on-surface">dataset</span>
         </p>
         <ul className="flex list-disc flex-col gap-gutter-xs pl-gutter-lg text-body-sm text-on-surface-variant">
           {notas.map((nota) => (
@@ -223,6 +223,7 @@ export function ReporteConfiguracion({ informe }: { informe: ConfigurationReport
           ))}
         </ul>
       </section>
+      </div>
     </article>
   )
 }
@@ -233,15 +234,15 @@ function ResultadoFps({ resultado }: { resultado: GameEstimate }) {
   const tieneFps = fps != null && etiqueta != null
 
   return (
-    <div className={`${claseTarjeta} flex h-full flex-col gap-gutter-sm print:break-inside-avoid`}>
+    <div className="flex h-full min-w-0 flex-col gap-gutter-sm py-gutter-md print:break-inside-avoid">
       <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
-        <h3 className="text-title-md text-on-surface">{resultado.game}</h3>
+        <h3 className="min-w-0 break-words text-title-md text-on-surface">{resultado.game}</h3>
         {tieneFps ? (
-          <span className={`${claseInsignia} bg-primary-container text-on-primary-container`}>
+          <span className={`${claseEtiqueta} bg-primary-container text-on-primary-container`}>
             {etiqueta}
           </span>
         ) : (
-          <span className={`${claseInsignia} bg-unverified-container text-on-unverified-container`}>
+          <span className={`${claseEtiqueta} bg-unverified-container text-on-unverified-container`}>
             Sin datos suficientes
           </span>
         )}
@@ -249,7 +250,7 @@ function ResultadoFps({ resultado }: { resultado: GameEstimate }) {
 
       {tieneFps && fps != null ? (
         <>
-          <p className="text-headline-md text-on-surface tabular-nums">{textoRangoFps(fps)}</p>
+          <p className="font-mono text-headline-md text-on-surface tabular-nums">{textoRangoFps(fps)}</p>
           <p className="text-label-sm text-on-surface-variant">
             {resultado.confidence != null
               ? etiquetaConfianza(resultado.confidence)

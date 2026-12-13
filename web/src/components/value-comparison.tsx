@@ -70,9 +70,9 @@ export function TablaComparativa({
         aria-label="Tabla comparativa"
         aria-busy={!vigente}
         tabIndex={0}
-        className="w-full overflow-x-auto rounded border border-outline-variant border-t-2 border-t-outline bg-surface-container-lowest"
+        className="w-full overflow-x-auto border border-outline-variant bg-surface-container-lowest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <table className="w-full min-w-full border-collapse text-left">
+        <table className="w-full min-w-[36rem] border-collapse text-left">
           <caption className="sr-only">
             Comparación de {reportes.length} configuraciones por costo y rendimiento
           </caption>
@@ -88,7 +88,7 @@ export function TablaComparativa({
                 <th
                   key={indice}
                   scope="col"
-                  className="px-gutter-md py-gutter-sm text-title-md text-on-surface"
+                  className="border-l border-outline-variant bg-accent px-gutter-sm py-gutter-sm text-body-md font-semibold text-on-accent"
                 >
                   {etiquetaConfiguracion(etiquetas, indice)}
                 </th>
@@ -231,9 +231,7 @@ function FilaTabla({ etiqueta, valores, celdas }: FilaTablaProps) {
     <tr>
       <th
         scope="row"
-        className={`px-gutter-md py-gutter-sm align-top text-body-md font-semibold text-on-surface ${
-          difiere ? 'border-l-2 border-outline' : ''
-        }`}
+        className="bg-surface-container-low px-gutter-sm py-gutter-sm align-top text-body-sm font-semibold text-on-surface"
       >
         <span className="flex flex-wrap items-center gap-gutter-xs">
           {etiqueta}
@@ -248,7 +246,7 @@ function FilaTabla({ etiqueta, valores, celdas }: FilaTablaProps) {
       {celdas.map((celda, indice) => (
         <td
           key={indice}
-          className="px-gutter-md py-gutter-sm align-top text-body-sm text-on-surface tabular-nums"
+          className={`${difiere ? 'border-l-2 border-secondary' : 'border-l border-outline-variant'} px-gutter-sm py-gutter-sm align-top font-mono text-body-sm text-on-surface tabular-nums`}
         >
           <div className="flex flex-wrap items-center gap-gutter-xs">{celda}</div>
         </td>
@@ -329,14 +327,14 @@ export function SugerenciasValor({
       </div>
 
       {conSugerencias.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-outline bg-surface-container-low p-gutter-md">
+        <div className="border border-outline-variant bg-surface-container-low p-gutter-md">
           <p className="text-body-sm text-on-surface-variant">
             No hay sugerencias compatibles para estas configuraciones con las piezas y precios
             disponibles.
           </p>
         </div>
       ) : (
-        <ul className="grid gap-gutter-md md:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-gutter-sm xl:grid-cols-2">
           {conSugerencias.map(({ indice, sugerencia }) => (
             <li
               key={`${indice}-${sugerencia.category}-${sugerencia.alternative.component_id}`}
@@ -442,7 +440,7 @@ export function PanelRevalidacion({
     <div
       role={fallo ? 'alert' : 'status'}
       aria-live="polite"
-      className={`flex flex-col gap-gutter-sm rounded-xl border p-gutter-md ${clasePanel}`}
+      className={`flex flex-col gap-gutter-sm border p-gutter-md ${clasePanel}`}
     >
       <p className="flex items-start gap-gutter-sm text-body-sm">
         <Icono

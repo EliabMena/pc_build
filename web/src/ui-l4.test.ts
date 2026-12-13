@@ -25,8 +25,11 @@ test('las secciones de las tres pantallas usan el mismo título', () => {
   expect(fps).toContain('text-title-md text-on-surface')
 })
 
-test('el dashboard conserva totales horizontales y no usa riel', () => {
-  expect(dashboard).toContain('lg:grid-cols-5')
+test('el dashboard conserva el riel de resumen y sus métricas', () => {
+  expect(dashboard).toContain('lg:grid-cols-[15rem_minmax(0,1fr)]')
+  expect(dashboard).toContain('lg:row-span-4 lg:border-r')
+  expect(dashboard).toContain('lg:grid-cols-1')
+  expect(dashboard).toContain('id="resumen-dashboard"')
   expect(dashboard).not.toContain('comparar-grilla')
   expect(dashboard).not.toContain('panel-fps-grilla')
 })

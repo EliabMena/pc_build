@@ -19,7 +19,6 @@ function Dashboard() {
     <div>
       <PageHeader
         compacta
-        eyebrow="Dashboard"
         titulo="Uso agregado y anónimo"
         descripcion="Piezas más elegidas, errores de compatibilidad frecuentes y cobertura de los FPS. Cifras agregadas por la API; sin datos personales."
       />
@@ -50,10 +49,10 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
   }
 
   return (
-    <div className="flex flex-col gap-gutter-lg">
+    <div className="grid border border-outline-variant bg-surface-container-lowest text-on-surface lg:grid-cols-[15rem_minmax(0,1fr)]">
       <section
         aria-labelledby="resumen-dashboard"
-        className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
+        className="border-b border-outline-variant p-gutter-md lg:row-span-4 lg:border-r lg:border-b-0"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-gutter-sm">
           <h2 id="resumen-dashboard" className="text-title-md text-on-surface">
@@ -61,7 +60,7 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
           </h2>
           <span className="font-mono text-label-sm text-on-surface-variant">API</span>
         </div>
-        <dl className="mt-gutter-md grid grid-cols-2 gap-gutter-md sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="mt-gutter-md grid grid-cols-2 gap-x-gutter-md sm:grid-cols-3 lg:grid-cols-1">
           <FilaResumen
             etiqueta="Consultas de FPS"
             valor={formatearEntero(informe.data_coverage.total)}
@@ -90,7 +89,7 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
 
       <section
         aria-labelledby="errores"
-        className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
+        className="min-w-0 border-b border-outline-variant p-gutter-md"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-gutter-sm">
           <h2 id="errores" className="text-title-md text-on-surface">
@@ -126,10 +125,10 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
 
       <GraficasDashboard informe={informe} />
 
-      <div className="grid gap-gutter-lg md:grid-cols-2">
+      <div className="grid min-w-0 divide-y divide-outline-variant xl:grid-cols-2 xl:divide-x xl:divide-y-0">
         <section
           aria-labelledby="mas-elegidas"
-          className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
+          className="min-w-0 p-gutter-md"
         >
           <h2 id="mas-elegidas" className="text-title-md text-on-surface">
             Piezas más elegidas
@@ -162,7 +161,7 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
 
         <section
           aria-labelledby="juegos"
-          className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md"
+          className="min-w-0 p-gutter-md"
         >
           <h2 id="juegos" className="text-title-md text-on-surface">
             Juegos más consultados
@@ -190,7 +189,7 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
       </div>
 
       {informe.notes.length > 0 ? (
-        <section aria-labelledby="notas" className="border-t border-outline-variant pt-gutter-sm">
+        <section aria-labelledby="notas" className="min-w-0 border-t border-outline-variant p-gutter-md">
           <h2 id="notas" className="text-label-sm text-on-surface-variant uppercase">
             Notas
           </h2>
@@ -207,7 +206,7 @@ export function ContenidoDashboard({ informe }: { informe: DashboardReport }) {
 
 function FilaResumen({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
-    <div className="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-sm">
+    <div className="flex flex-col gap-gutter-xs border-t border-outline-variant py-gutter-md">
       <dt className="text-label-sm tracking-wide text-on-surface-variant uppercase">{etiqueta}</dt>
       <dd className="font-mono text-mono-md text-on-surface tabular-nums">{valor}</dd>
     </div>
