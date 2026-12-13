@@ -1,6 +1,22 @@
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&display=swap');
 @import 'tailwindcss' source('./');
 
+/* Hoja técnica: la fila completa comparte el contraste al apuntar o enfocar. */
+.fila-catalogo:is(:hover, :focus-within, [data-activa='true']) {
+  background: var(--inverse-surface);
+  --on-surface: var(--inverse-on-surface);
+  --on-surface-variant: var(--inverse-on-surface);
+}
+
+.tabla-catalogo dl {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.celda-previa-catalogo > section > p {
+  color: var(--inverse-on-surface);
+}
+
 /*
  * Tokens de diseño (DESIGN.md). Los valores claros viven en `:root` y los
  * oscuros bajo `.dark`; las utilidades de Tailwind solo referencian las

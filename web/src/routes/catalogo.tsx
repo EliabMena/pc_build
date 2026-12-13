@@ -6,7 +6,7 @@ import {
   useComponente,
 } from '../api/queries'
 import { Consulta, EstadoVacio } from '../components/data-state'
-import { EspecificacionesClave } from '../components/especificaciones-clave'
+import { TablaCatalogo } from '../components/tabla-catalogo'
 import { FiltrosActivos } from '../components/filtros-activos'
 import { Icono } from '../components/icon'
 import { PageHeader } from '../components/page-header'
@@ -15,7 +15,6 @@ import {
   claseBotonSecundario,
   claseFichaDetalle,
   claseInsignia,
-  claseTarjeta,
 } from '../components/ui'
 import { CATEGORIAS, nombreCategoria, type Categoria } from '../lib/categories'
 import {
@@ -35,12 +34,7 @@ import {
 } from '../lib/catalog-filters'
 import { formatearEntero, formatearPrecio } from '../lib/format'
 import { agregarPieza, leerPiezas, textoAgregarPieza, type PiezaElegida } from '../lib/mi-configuracion'
-import {
-  esCompatibleCandidato,
-  etiquetaVeredicto,
-  veredictoCandidato,
-  type VeredictoCandidato,
-} from '../lib/compatibilidad'
+import { esCompatibleCandidato, veredictoCandidato, type VeredictoCandidato } from '../lib/compatibilidad'
 import { etiquetaCampo, filasEspecificacion } from '../lib/specs'
 import { VisorPieza } from '../visor/visor-pieza'
 
@@ -124,6 +118,11 @@ function Catalogo() {
   }, [busqueda.soloCompatible])
 
   const candidatos = consulta.data?.items ?? []
+  const [previaId, setPreviaId] = useState<number | undefined>(undefined)
+  const detalleSeleccionado = useComponente(busqueda.pieza)
+  const piezaPrevia = detalleSeleccionado.data
+    ?? candidatos.find((pieza) => pieza.id === previaId)
+    ?? candidatos[0]
   const filtroCompatibles = busqueda.soloCompatible === true && configuracionEnCurso.length > 0
   const compatibilidades = useCompatibilidadCandidatos(
     configuracionEnCurso,
@@ -310,8 +309,8 @@ function Catalogo() {
       />
 
       <div className="flex flex-col gap-gutter-md">
-        <nav aria-label="Categorías" className="overflow-x-auto">
-          <ul className="flex items-center gap-gutter-xs">
+        <nav aria-label="Categorías" className="overflow-x-auto border-y border-outline-variant">
+          <ul className="flex items-stretch">
             {CATEGORIAS.map((item) => {
               const activa = item.id === categoria
               return (
@@ -320,7 +319,7 @@ function Catalogo() {
                     type="button"
                     aria-current={activa ? 'page' : undefined}
                     onClick={() => cambiarCategoria(item.id)}
-                    className={`inline-flex min-h-11 items-center gap-gutter-xs rounded px-gutter-sm text-label-lg transition-colors duration-150 ${
+                    className={`inline-flex min-h-11 items-center gap-gutter-xs whitespace-nowrap border-r border-outline-variant px-gutter-sm text-label-lg transition-colors duration-150 ${
                       activa
                         ? 'bg-primary text-on-primary'
                         : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
@@ -338,20 +337,20 @@ function Catalogo() {
         <div className="grid gap-gutter-lg lg:grid-cols-4 lg:items-start">
           <aside
             aria-labelledby="filtros-titulo"
-            className="riel-filtros lg:sticky lg:top-16 lg:z-30 lg:col-span-1"
+            className="flex min-w-0 flex-col gap-gutter-md lg:col-span-1"
           >
-            <div className="border-t-2 border-outline bg-surface-container-lowest p-gutter-md">
-              <div className="flex items-baseline justify-between gap-gutter-sm">
+            <details open className="group border-t-2 border-outline bg-surface-container-lowest p-gutter-md">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-gutter-sm focus-visible:outline-2 focus-visible:outline-primary">
                 <h2
                   id="filtros-titulo"
                   className="text-label-lg tracking-widest text-on-surface uppercase"
                 >
                   Filtros
                 </h2>
-                <span className="font-mono text-label-sm text-on-surface-variant tabular-nums">
-                  {activos}
+                <span className="flex items-center gap-gutter-sm font-mono text-label-sm text-on-surface-variant tabular-nums">
+                  {activos}<Icono nombre="chevronRight" className="size-4 group-open:rotate-90" />
                 </span>
-              </div>
+              </summary>
 
               <form
                 className="mt-gutter-md flex flex-col gap-gutter-sm"
@@ -514,7 +513,28 @@ function Catalogo() {
                   </div>
                 ) : null}
               </form>
-            </div>
+            </details>
+            <section aria-label="Vista previa de pieza" className="celda-previa-catalogo border border-outline-variant bg-inverse-surface p-gutter-md text-inverse-on-surface">
+              <h2 className="mb-gutter-sm text-label-sm uppercase">Vista previa de pieza</h2>
+              {piezaPrevia ? (
+                <>
+                  <p className="mb-gutter-md text-title-md">{piezaPrevia.name}</p>
+                  {piezaPrevia.model_key ? (
+                    <VisorPieza
+                      categoria={piezaPrevia.category}
+                      modelKey={piezaPrevia.model_key}
+                      nombre={piezaPrevia.name}
+                      specs={'specs' in piezaPrevia ? piezaPrevia.specs : undefined}
+                    />
+                  ) : (
+                    <div className="flex items-center gap-gutter-sm border-y border-current py-gutter-lg">
+                      <Icono nombre={CATEGORIAS.find((item) => item.id === piezaPrevia.category)!.icono} className="size-6" />
+                      <p className="text-body-sm">{nombreCategoria(piezaPrevia.category)} · Sin modelo asignado</p>
+                    </div>
+                  )}
+                </>
+              ) : <p className="text-body-sm">La vista previa aparecerá al cargar las piezas.</p>}
+            </section>
           </aside>
 
           <div className="flex min-w-0 flex-col gap-gutter-md lg:col-span-3">
@@ -639,49 +659,15 @@ function Catalogo() {
 
                     return (
                       <div className="flex flex-col gap-gutter-md">
-                        <ul className="grid gap-gutter-md sm:grid-cols-2 xl:grid-cols-3">
-                          {piezasVisibles.map((pieza) => (
-                            <li
-                              key={pieza.id}
-                              className={`${claseTarjeta} flex flex-col gap-gutter-xs`}
-                            >
-                              <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
-                                <p className="text-label-sm tracking-widest text-on-surface-variant uppercase">
-                                  {pieza.brand}
-                                </p>
-                                <div className="flex flex-wrap items-center gap-gutter-xs">
-                                  {filtrarCompatibles ? (
-                                    <span
-                                      className={`${claseInsignia} bg-success-container text-on-success-container`}
-                                    >
-                                      {etiquetaVeredicto(veredictos.get(pieza.id) ?? 'compatible')}
-                                    </span>
-                                  ) : null}
-                                  <span
-                                    className={`${claseInsignia} bg-surface-container text-on-surface-variant`}
-                                  >
-                                    {nombreCategoriaActual}
-                                  </span>
-                                </div>
-                              </div>
-                              <h3 className="text-title-md text-on-surface">{pieza.name}</h3>
-                              <p className="text-body-md text-on-surface tabular-nums">
-                                {formatearPrecio(pieza.reference_price)}
-                              </p>
-                              <EspecificacionesClave specs={pieza.key_specs} />
-                              <div className="mt-auto pt-gutter-sm">
-                                <button
-                                  type="button"
-                                  className={claseBotonSecundario}
-                                  onClick={() => abrirFicha(pieza.id)}
-                                >
-                                  Ver ficha
-                                  <Icono nombre="arrowRight" className="size-4" />
-                                </button>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
+                          <TablaCatalogo
+                            piezas={piezasVisibles}
+                            filtros={busqueda}
+                            alOrdenar={cambiarOrden}
+                            alPrevisualizar={setPreviaId}
+                            alAbrir={abrirFicha}
+                            compatibles={filtrarCompatibles}
+                            veredictos={veredictos}
+                          />
 
                         <div className="flex flex-wrap items-center justify-between gap-gutter-sm rounded border border-outline-variant p-gutter-sm">
                           <p className="text-body-sm text-on-surface-variant" aria-live="polite">
@@ -752,7 +738,7 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
       ref={referencia}
       tabIndex={-1}
       aria-labelledby="ficha-titulo"
-      className="rounded-xl border border-outline-variant bg-surface-container-low p-gutter-md md:p-gutter-lg"
+      className="border-y-2 border-outline bg-surface-container-low p-gutter-md md:p-gutter-lg"
     >
       <div className="mb-gutter-md flex items-start justify-between gap-gutter-md">
         <div>
@@ -790,13 +776,6 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
                 </p>
               </div>
 
-              <VisorPieza
-                categoria={pieza.category}
-                modelKey={pieza.model_key}
-                specs={pieza.specs}
-                nombre={pieza.name}
-              />
-
               <dl className="grid gap-x-gutter-lg gap-y-gutter-sm sm:grid-cols-2">
                 {filasEspecificacion(pieza.specs, pieza.power_connectors).map((fila) => (
                   <div
@@ -831,7 +810,7 @@ function FichaPieza({ id, alCerrar, alAgregar }: FichaPiezaProps) {
               )}
             </div>
 
-            <div className="flex flex-col gap-gutter-sm self-start rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md">
+            <div className="flex flex-col gap-gutter-sm self-start border-t border-outline-variant pt-gutter-md">
               <p className="text-body-sm text-on-surface-variant">
                 {textoAgregarPieza(pieza.category)}
               </p>
