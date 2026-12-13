@@ -78,8 +78,9 @@ describe('disposición del armador', () => {
 
   test('expone las áreas de cada columna sin ocultar el visor', () => {
     expect(claseArmadorAncho).toBe('armador-ancho')
-    expect(claseRejillaArmador).toBe('armador-grilla')
-    expect(claseColumnaEspacios).toBe('armador-espacios')
+    expect(claseRejillaArmador).toContain('armador-grilla border border-outline')
+    expect(claseColumnaEspacios).toContain('armador-espacios min-w-0')
+    expect(claseColumnaEspacios).toContain('lg:border-r lg:border-outline')
     expect(claseColumnaVisor).toBe('armador-visor')
     expect(claseColumnaControles).toBe('armador-controles')
     for (const clase of [claseRejillaArmador, claseColumnaVisor]) {

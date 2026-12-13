@@ -35,6 +35,7 @@ export function EstadoVacioComparacion({
       <ol className="grid min-w-0 md:grid-cols-2">
         <li className="flex flex-col items-start gap-gutter-sm border-b border-outline-variant p-gutter-lg md:border-r md:border-b-0">
           <p className="text-title-md text-on-surface">
+            <span aria-hidden="true" className="mr-gutter-sm font-mono text-label-sm text-on-surface-variant">01</span>
             Crear una configuración
           </p>
           <p className="text-body-sm text-on-surface-variant">
@@ -44,6 +45,7 @@ export function EstadoVacioComparacion({
         </li>
         <li className="flex min-w-0 flex-col gap-gutter-sm p-gutter-lg">
           <p className="text-title-md text-on-surface">
+            <span aria-hidden="true" className="mr-gutter-sm font-mono text-label-sm text-on-surface-variant">02</span>
             Pegar enlaces guardados
           </p>
           <p className="text-body-sm text-on-surface-variant">

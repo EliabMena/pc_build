@@ -51,7 +51,7 @@ export const claseColumnaVisor = 'armador-visor'
 export const claseColumnaControles = 'armador-controles'
 
 /** Resumen bajo la tabla: superficie de tinta, nunca fijo ni superpuesto. */
-export const claseResumenArmador = 'mt-gutter-md border border-outline bg-inverse-surface p-gutter-sm text-inverse-on-surface'
+export const claseResumenArmador = 'mt-gutter-md border border-t-2 border-outline bg-inverse-surface p-gutter-sm text-inverse-on-surface'
 
 /** Clases que volverían a superponer el resumen al visor y sus controles. */
 const CLASES_SUPERPUESTAS = [

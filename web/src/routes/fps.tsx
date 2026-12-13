@@ -246,7 +246,7 @@ export function FormularioJuegos({
               onChange={(evento) => onTextoJuego(evento.target.value)}
               placeholder="Nombre del juego"
               autoComplete="off"
-              className="min-h-11 w-full min-w-0 border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
+              className="min-h-11 w-full min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm text-body-md text-on-surface placeholder:text-on-surface-variant"
             />
             <button
               type="submit"
@@ -307,7 +307,7 @@ export function FormularioJuegos({
           <select
             value={resolucion}
             onChange={(evento) => onResolucion(evento.target.value)}
-            className="min-h-11 min-w-0 border border-outline-variant bg-surface-container-lowest px-gutter-sm font-mono text-body-md text-on-surface"
+            className="min-h-11 min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm font-mono text-body-md text-on-surface"
           >
             {RESOLUCIONES.map((opcion) => (
               <option key={opcion.valor} value={opcion.valor}>
@@ -322,7 +322,7 @@ export function FormularioJuegos({
           <select
             value={calidad}
             onChange={(evento) => onCalidad(evento.target.value)}
-            className="min-h-11 min-w-0 border border-outline-variant bg-surface-container-lowest px-gutter-sm font-mono text-body-md text-on-surface"
+            className="min-h-11 min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-gutter-sm font-mono text-body-md text-on-surface"
           >
             {CALIDADES.map((opcion) => (
               <option key={opcion.valor} value={opcion.valor}>

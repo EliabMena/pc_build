@@ -246,7 +246,7 @@ function FilaTabla({ etiqueta, valores, celdas }: FilaTablaProps) {
       {celdas.map((celda, indice) => (
         <td
           key={indice}
-          className="border-l border-outline-variant px-gutter-sm py-gutter-sm align-top font-mono text-body-sm text-on-surface tabular-nums"
+          className={`${difiere ? 'border-l-2 border-secondary' : 'border-l border-outline-variant'} px-gutter-sm py-gutter-sm align-top font-mono text-body-sm text-on-surface tabular-nums`}
         >
           <div className="flex flex-wrap items-center gap-gutter-xs">{celda}</div>
         </td>
