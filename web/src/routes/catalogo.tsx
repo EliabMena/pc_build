@@ -337,9 +337,30 @@ function Catalogo() {
 
         <div className="grid gap-gutter-lg lg:grid-cols-4 lg:items-start">
           <aside
-            aria-labelledby="filtros-titulo"
+            aria-label="Vista previa y filtros"
             className="flex min-w-0 flex-col gap-gutter-md lg:col-span-1"
           >
+            <section aria-labelledby="previa-titulo" className="celda-previa-catalogo border border-outline-variant bg-inverse-surface p-gutter-md text-inverse-on-surface">
+              <h2 id="previa-titulo" className="mb-gutter-sm border-b border-current pb-gutter-sm text-label-sm uppercase">Vista previa 3D</h2>
+              {piezaPrevia ? (
+                <>
+                  <p className="mb-gutter-md text-title-md">{piezaPrevia.name}</p>
+                  {piezaPrevia.model_key ? (
+                    <VisorPieza
+                      categoria={piezaPrevia.category}
+                      modelKey={piezaPrevia.model_key}
+                      nombre={piezaPrevia.name}
+                      specs={'specs' in piezaPrevia ? piezaPrevia.specs : undefined}
+                    />
+                  ) : (
+                    <div className="flex items-center gap-gutter-sm border-y border-current py-gutter-lg">
+                      <Icono nombre={CATEGORIAS.find((item) => item.id === piezaPrevia.category)!.icono} className="size-6" />
+                      <p className="text-body-sm">{nombreCategoria(piezaPrevia.category)} · Sin modelo asignado</p>
+                    </div>
+                  )}
+                </>
+              ) : <p className="text-body-sm">La vista previa aparecerá al cargar las piezas.</p>}
+            </section>
             <details open className="group border-t-2 border-outline bg-surface-container-lowest p-gutter-md">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-gutter-sm focus-visible:outline-2 focus-visible:outline-primary">
                 <h2
@@ -515,27 +536,6 @@ function Catalogo() {
                 ) : null}
               </form>
             </details>
-            <section aria-label="Vista previa de pieza" className="celda-previa-catalogo border border-outline-variant bg-inverse-surface p-gutter-md text-inverse-on-surface">
-              <h2 className="mb-gutter-sm text-label-sm uppercase">Vista previa de pieza</h2>
-              {piezaPrevia ? (
-                <>
-                  <p className="mb-gutter-md text-title-md">{piezaPrevia.name}</p>
-                  {piezaPrevia.model_key ? (
-                    <VisorPieza
-                      categoria={piezaPrevia.category}
-                      modelKey={piezaPrevia.model_key}
-                      nombre={piezaPrevia.name}
-                      specs={'specs' in piezaPrevia ? piezaPrevia.specs : undefined}
-                    />
-                  ) : (
-                    <div className="flex items-center gap-gutter-sm border-y border-current py-gutter-lg">
-                      <Icono nombre={CATEGORIAS.find((item) => item.id === piezaPrevia.category)!.icono} className="size-6" />
-                      <p className="text-body-sm">{nombreCategoria(piezaPrevia.category)} · Sin modelo asignado</p>
-                    </div>
-                  )}
-                </>
-              ) : <p className="text-body-sm">La vista previa aparecerá al cargar las piezas.</p>}
-            </section>
           </aside>
 
           <div className="flex min-w-0 flex-col gap-gutter-md lg:col-span-3">
