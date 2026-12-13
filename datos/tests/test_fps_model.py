@@ -20,6 +20,7 @@ from pc_builder_data.fps_model import (
     build_model,
     build_report,
     classify_bottleneck,
+    derive_chipset_gpu_scores,
     estimate,
     load_model,
     load_training_data,
@@ -275,6 +276,63 @@ def test_gpu_sin_puntaje_no_se_extrapola() -> None:
     result = estimate(model, 99, None, GAME, RES, QUALITY)
 
     assert result.status == "insufficient"
+
+
+def test_chipset_asocia_variantes_por_id_sin_modificar_puntaje_original() -> None:
+    original = ScoreInfo(10, "GeForce RTX 4070", "video-card#0", 700.0, "blender_opendata_optix")
+    catalog = [(10, "video-card#0", "GeForce RTX 4070"),
+               (20, "video-card#1", "ASUS GeForce RTX 4070"),
+               (30, "video-card#2", "MSI GeForce RTX 4070")]
+    result = derive_chipset_gpu_scores({10: original}, catalog,
+                                        {"video-card#0": "GeForce RTX 4070",
+                                         "video-card#1": "GeForce RTX 4070",
+                                         "video-card#2": "GeForce RTX 4070"})
+    assert result[10] is original
+    assert result[20].score == result[30].score == 700.0
+    assert result[20].source_record_id == "video-card#1"
+    assert result[20].benchmark == "derived_chipset:10:blender_opendata_optix"
+    training = {i: score(i, float(i * 150)) for i in range(1, 7)}
+    model = build_model([observation(i, float(i * 10)) for i in training],
+                        {**result, **training}, {}, evaluate=False)
+    predicted = estimate(model, 20, None, GAME, RES, QUALITY)
+    assert predicted.status == "ok"
+    assert predicted.confidence == "baja"
+
+
+def test_chipset_rechaza_movil_ambiguo_y_puntajes_en_conflicto() -> None:
+    originals = {
+        10: ScoreInfo(10, "RTX 4070", "video-card#0", 700, "blender_opendata_optix"),
+        11: ScoreInfo(11, "RTX 4070", "video-card#1", 800, "blender_opendata_optix"),
+    }
+    catalog = [(10, "video-card#0", "RTX 4070"),
+               (11, "video-card#1", "RTX 4070"),
+               (20, "video-card#2", "ASUS RTX 4070"),
+               (21, "video-card#3", "RTX 4070 Laptop GPU"),
+               (22, "video-card#4", "RTX 4070 Ti"),
+               (23, "video-card#5", "RTX 4070"),
+               (24, "video-card#6", "RTX 4070")]
+    chipsets = {f"video-card#{i}": "RTX 4070" for i in (0, 1, 2, 3, 4, 5)}
+    chipsets["video-card#6"] = "RTX 4070 Laptop GPU"
+    result = derive_chipset_gpu_scores(originals, catalog, chipsets)
+    assert set(result) == {10, 11}
+
+
+def test_chipset_sin_conflicto_no_asocia_chip_distinto_ni_id_sin_origen() -> None:
+    originals = {10: ScoreInfo(10, "RTX 4070", "video-card#0", 700, "blender_opendata_optix")}
+    result = derive_chipset_gpu_scores(originals,
+        [(10, "video-card#0", "RTX 4070"), (20, "video-card#1", "RTX 4070 Ti"),
+         (30, "video-card#2", "RTX 4070"), (40, "video-card#missing", "RTX 4070")],
+        {"video-card#0": "RTX 4070", "video-card#1": "RTX 4070 Ti",
+         "video-card#2": "RTX 4070"})
+    assert set(result) == {10, 30}
+
+
+def test_chipset_no_reutiliza_puntaje_con_id_de_registro_inconsistente() -> None:
+    original = ScoreInfo(10, "RTX 4070", "video-card#999", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores({10: original},
+        [(10, "video-card#0", "RTX 4070"), (20, "video-card#1", "RTX 4070")],
+        {"video-card#0": "RTX 4070", "video-card#1": "RTX 4070"})
+    assert set(result) == {10}
 
 
 def test_cuello_de_botella_sale_del_modelo_con_cpu() -> None:
