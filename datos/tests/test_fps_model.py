@@ -20,6 +20,7 @@ from pc_builder_data.fps_model import (
     build_model,
     build_report,
     classify_bottleneck,
+    derive_chipset_gpu_scores,
     estimate,
     load_model,
     load_training_data,
@@ -275,6 +276,134 @@ def test_gpu_sin_puntaje_no_se_extrapola() -> None:
     result = estimate(model, 99, None, GAME, RES, QUALITY)
 
     assert result.status == "insufficient"
+
+
+def test_chipset_asocia_variantes_por_id_sin_modificar_puntaje_original() -> None:
+    original = ScoreInfo(10, "GeForce RTX 4070", "video-card#0", 700.0, "blender_opendata_optix")
+    catalog = [(10, "video-card#0", "GeForce RTX 4070"),
+               (20, "video-card#1", "ASUS GeForce RTX 4070"),
+               (30, "video-card#2", "MSI GeForce RTX 4070")]
+    result = derive_chipset_gpu_scores({10: original}, catalog,
+                                        {"video-card#0": "GeForce RTX 4070",
+                                         "video-card#1": "GeForce RTX 4070",
+                                         "video-card#2": "GeForce RTX 4070"})
+    assert result[10] is original
+    assert result[20].score == result[30].score == 700.0
+    assert result[20].source_record_id == "video-card#1"
+    assert result[20].benchmark == "derived_chipset:10:blender_opendata_optix"
+    training = {i: score(i, float(i * 150)) for i in range(1, 7)}
+    model = build_model([observation(i, float(i * 10)) for i in training],
+                        {**result, **training}, {}, evaluate=False)
+    predicted = estimate(model, 20, None, GAME, RES, QUALITY)
+    assert predicted.status == "ok"
+    assert predicted.confidence == "baja"
+
+
+def test_chipset_rechaza_movil_ambiguo_y_puntajes_en_conflicto() -> None:
+    originals = {
+        10: ScoreInfo(10, "RTX 4070", "video-card#0", 700, "blender_opendata_optix"),
+        11: ScoreInfo(11, "RTX 4070", "video-card#1", 800, "blender_opendata_optix"),
+    }
+    catalog = [(10, "video-card#0", "RTX 4070"),
+               (11, "video-card#1", "RTX 4070"),
+               (20, "video-card#2", "ASUS RTX 4070"),
+               (21, "video-card#3", "RTX 4070 Laptop GPU"),
+               (22, "video-card#4", "RTX 4070 Ti"),
+               (23, "video-card#5", "RTX 4070"),
+               (24, "video-card#6", "RTX 4070")]
+    chipsets = {f"video-card#{i}": "RTX 4070" for i in (0, 1, 2, 3, 4, 5)}
+    chipsets["video-card#6"] = "RTX 4070 Laptop GPU"
+    result = derive_chipset_gpu_scores(originals, catalog, chipsets)
+    assert set(result) == {10, 11}
+
+
+def test_chipset_sin_conflicto_no_asocia_chip_distinto_ni_id_sin_origen() -> None:
+    originals = {10: ScoreInfo(10, "RTX 4070", "video-card#0", 700, "blender_opendata_optix")}
+    result = derive_chipset_gpu_scores(originals,
+        [(10, "video-card#0", "RTX 4070"), (20, "video-card#1", "RTX 4070 Ti"),
+         (30, "video-card#2", "RTX 4070"), (40, "video-card#missing", "RTX 4070")],
+        {"video-card#0": "RTX 4070", "video-card#1": "RTX 4070 Ti",
+         "video-card#2": "RTX 4070"})
+    assert set(result) == {10, 30}
+
+
+def test_chipset_no_reutiliza_puntaje_con_id_de_registro_inconsistente() -> None:
+    original = ScoreInfo(10, "RTX 4070", "video-card#999", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores({10: original},
+        [(10, "video-card#0", "RTX 4070"), (20, "video-card#1", "RTX 4070")],
+        {"video-card#0": "RTX 4070", "video-card#1": "RTX 4070"})
+    assert set(result) == {10}
+
+
+@pytest.mark.parametrize("chipset,board,accepted", [
+    ("GeForce RTX 4070", "ASUS Dual 12 GB", True),
+    ("Radeon RX 7800 XT", "Sapphire Pulse 16 GB", True),
+    ("Intel Arc A770", "ASRock Challenger 16 GB", True),
+    ("GeForce GT 1030", "MSI Low Profile 2 GB", True),
+    ("GeForce RTX 4070", "ASUS RTX 4070 Ti 12 GB", False),
+    ("GeForce RTX 4070", "ASUS RTX 4070 SUPER 12 GB", False),
+    ("Radeon RX 7800 XT", "Sapphire RX 7800 16 GB", False),
+    ("GeForce RTX 4070", "ASUS RTX 4070 Laptop 12 GB", False),
+    ("GeForce RTX 4070 Laptop GPU", "ASUS Dual 12 GB", False),
+    ("GeForce RTX 4070", "ASUS Dual 8 GB", False),
+    ("GeForce RTX 4070", "ASUS Dual 12/16 GB", False),
+    ("GeForce RTX 4070", "ASUS Dual", True),
+    ("GeForce RTX 4070", "ASUS Radeon Pro 12 GB", False),
+    ("GeForce Titan X", "ASUS Titan X 12 GB", False),
+])
+def test_chipset_identidad_exacta_sin_modelo_en_nombre(chipset: str, board: str, accepted: bool) -> None:
+    capacity = "16 GB" if "7800" in chipset or "A770" in chipset else "2 GB" if "1030" in chipset else "12 GB"
+    original = ScoreInfo(10, f"{chipset} {capacity}", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", chipset), (20, "video-card#1", board)],
+        {"video-card#0": chipset, "video-card#1": chipset},
+    )
+    assert (20 in result) is accepted
+    if accepted:
+        assert result[20].benchmark == "derived_chipset:10:blender_opendata_optix"
+
+
+def test_chipset_no_asocia_vram_desconocida_con_capacidad_declarada() -> None:
+    original = ScoreInfo(10, "RTX 4070", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", "RTX 4070"), (20, "video-card#1", "ASUS Dual 8 GB")],
+        {"video-card#0": "RTX 4070", "video-card#1": "RTX 4070"},
+    )
+    assert set(result) == {10}
+
+
+@pytest.mark.parametrize("chipset,board", [
+    ("RTX 4070", "ASUS RTX 4070M 12 GB"),
+    ("RTX 4070", "ASUS RTX 4070 M 12 GB"),
+    ("RTX 4070M", "ASUS RTX 4070 12 GB"),
+    ("RTX 4070 M", "ASUS RTX 4070 12 GB"),
+    ("RTX 4070 SUPER", "ASUS RTX 4070 SUPER M 12 GB"),
+])
+def test_chipset_no_deriva_puntaje_de_variantes_moviles(chipset: str, board: str) -> None:
+    original = ScoreInfo(10, "RTX 4070 12 GB", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", "RTX 4070 12 GB"), (20, "video-card#1", board)],
+        {"video-card#0": "RTX 4070", "video-card#1": chipset},
+    )
+    assert set(result) == {10}
+
+
+@pytest.mark.parametrize("chipset,board", [
+    ("RTX 4070 SUPER", "ASUS RTX 4070 SUPER 12 GB"),
+    ("Radeon RX 7800 XT", "Sapphire Radeon RX 7800 XT 12 GB"),
+    ("Intel Arc A770", "ASRock Intel Arc A770 12 GB"),
+])
+def test_chipset_conserva_variantes_de_escritorio_y_marcas(chipset: str, board: str) -> None:
+    original = ScoreInfo(10, f"{chipset} 12 GB", "video-card#0", 700, "blender_opendata_optix")
+    result = derive_chipset_gpu_scores(
+        {10: original},
+        [(10, "video-card#0", f"{chipset} 12 GB"), (20, "video-card#1", board)],
+        {"video-card#0": chipset, "video-card#1": chipset},
+    )
+    assert result[20].score == 700
 
 
 def test_cuello_de_botella_sale_del_modelo_con_cpu() -> None:

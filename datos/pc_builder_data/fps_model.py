@@ -27,6 +27,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -614,7 +615,7 @@ def estimate(
             )
         if cell_model is not None and cell_model.cpu is not None:
             if gpu_score is not None and cpu_score is not None:
-                return _cpu_model_estimate(
+                result = _cpu_model_estimate(
                     model,
                     cell_model,
                     gpu_score,
@@ -623,6 +624,9 @@ def estimate(
                     resolution,
                     quality,
                 )
+                if gpu_score.benchmark.startswith("derived_chipset:"):
+                    result.confidence = "baja"
+                return result
         any_cpu = model.direct.any_cpu.get((gpu_id, game, resolution, quality))
         if any_cpu is not None:
             return _direct_estimate(
@@ -661,6 +665,8 @@ def estimate(
         result = _gpu_model_estimate(
             model, cell_model, gpu_score, game, resolution, quality
         )
+        if gpu_score.benchmark.startswith("derived_chipset:"):
+            result.confidence = "baja"
         if cpu_id is not None:
             result.message += (
                 " No hay datos de CPU para este juego/resolución/calidad: "
@@ -1580,9 +1586,89 @@ def _gpu_chipsets(root: Path) -> dict[str, str]:
     return chipsets
 
 
+def _unambiguous_gpu_chipset(chipset: str, name: str) -> str | None:
+    """Identidad estricta de GPU de escritorio; no equipara sufijos de chip."""
+
+    text = " ".join(chipset.upper().split())
+    board = " ".join(name.upper().split())
+    if re.search(r"\b(LAPTOP|MOBILE|NOTEBOOK|MAX-Q|MAX Q|MOBILITY|M)\b", text):
+        return None
+    if re.search(r"\b(LAPTOP|MOBILE|NOTEBOOK|MAX-Q|MAX Q|MOBILITY|M)\b", board):
+        return None
+    if re.search(r"\b(?:RTX|GTX|GT|RX)\s+\d{3,4}M\b|\bARC\s+[AB]\d{3}M\b", board):
+        return None
+    match = re.search(
+        r"\b(?:GEFORCE\s+)?(?:RTX|GTX|GT)\s+\d{3,4}(?:\s+(?:TI|SUPER))?\b"
+        r"|\b(?:RADEON\s+)?RX\s+\d{3,4}(?:\s+(?:XT|XTX|GRE))?\b"
+        r"|\b(?:INTEL\s+)?ARC\s+[AB]\d{3}\b",
+        text,
+    )
+    if match is None or match.group() != text:
+        return None
+    token = re.search(r"\b(?:RTX|GTX|GT|RX)\s+\d{3,4}(?:\s+(?:TI|SUPER|XT|XTX|GRE))?\b|\bARC\s+[AB]\d{3}\b", match.group())
+    if token is None:
+        return None
+    # Coincidencia exacta del modelo: RTX 4070 no es RTX 4070 Ti.
+    identities = re.findall(
+        r"\b(?:RTX|GTX|GT|RX)\s+\d{3,4}(?:\s+(?:TI|SUPER|XT|XTX|GRE))?\b"
+        r"|\bARC\s+[AB]\d{3}\b|\b(?:TITAN|QUADRO|RADEON\s+PRO)\b",
+        board,
+    )
+    if identities and (len(identities) != 1 or identities[0] != token.group()):
+        return None
+    return text
+
+
+def derive_chipset_gpu_scores(
+    scores: Mapping[int, ScoreInfo],
+    catalog: Sequence[tuple[int, str, str]],
+    chipsets: Mapping[str, str],
+) -> dict[int, ScoreInfo]:
+    """Propaga un puntaje solo si el chip es inequívoco y sus fuentes concuerdan.
+
+    No genera mediciones; el benchmark derivado conserva el ID y backend origen.
+    """
+
+    result = dict(scores)
+    groups: dict[str, list[tuple[int, str, str]]] = defaultdict(list)
+    for component_id, record_id, name in catalog:
+        chip = chipsets.get(record_id)
+        identity = _unambiguous_gpu_chipset(chip, name) if chip else None
+        if identity:
+            groups[identity].append((component_id, record_id, name))
+    for rows in groups.values():
+        sources = [scores[component_id] for component_id, record_id, _ in rows
+                   if component_id in scores
+                   and scores[component_id].source_record_id == record_id
+                   and scores[component_id].benchmark.startswith(GPU_SCORE_HINT)]
+        if not sources or len({(source.score, source.benchmark) for source in sources}) != 1:
+            continue
+        source = min(sources, key=lambda item: item.component_id)
+        source_board = next(name for identifier, _, name in rows if identifier == source.component_id)
+        def capacities(value: str) -> set[str]:
+            return set(re.findall(r"\b\d+(?:\.\d+)?\s*(?:GB|GIB)\b", value.upper()))
+
+        source_capacity = capacities(source_board) or capacities(source.name)
+        for component_id, record_id, name in rows:
+            target_capacity = capacities(name)
+            if (component_id not in result and math.isfinite(source.score) and source.score > 0
+                    and len(source_capacity) <= 1 and len(target_capacity) <= 1
+                    and (not target_capacity or source_capacity == target_capacity)):
+                result[component_id] = ScoreInfo(
+                    component_id=component_id,
+                    name=name,
+                    source_record_id=record_id,
+                    score=source.score,
+                    benchmark=f"derived_chipset:{source.component_id}:{source.benchmark}",
+                )
+    return result
+
+
 def load_training_data(
     conn: psycopg.Connection,
     root: Path = DEFAULT_ROOT,
+    *,
+    expand_gpu_chipsets: bool = False,
 ) -> tuple[list[FpsObservation], dict[int, ScoreInfo], dict[int, ScoreInfo]]:
     """Lee benchmarks y puntajes ya cargados; no crea ni altera tablas."""
 
@@ -1653,6 +1739,20 @@ def load_training_data(
                 current = gpu_scores.get(info.component_id)
                 if current is None or info.score > current.score:
                     gpu_scores[info.component_id] = info
+        if expand_gpu_chipsets:
+            observed_gpu_ids = {item.gpu_id for item in observations}
+            cursor.execute(
+                "SELECT c.id, c.source_record_id, c.name FROM components c "
+                "JOIN data_sources d ON d.id = c.source_id "
+                "WHERE c.category = 'gpu' AND d.code = 'pcpart' ORDER BY c.id"
+            )
+            gpu_scores = derive_chipset_gpu_scores(
+                gpu_scores,
+                [(int(identifier), str(record_id or ""), str(name))
+                 for identifier, record_id, name in cursor.fetchall()
+                 if int(identifier) not in observed_gpu_ids or int(identifier) in gpu_scores],
+                chipsets,
+            )
     return observations, gpu_scores, cpu_scores
 
 
@@ -1662,9 +1762,12 @@ def publish(
     *,
     model_path: Path | None = None,
     report_path: Path | None = None,
+    expand_gpu_chipsets: bool = False,
 ) -> dict[str, Any]:
     root = Path(root)
-    observations, gpu_scores, cpu_scores = load_training_data(conn, root)
+    observations, gpu_scores, cpu_scores = load_training_data(
+        conn, root, expand_gpu_chipsets=expand_gpu_chipsets
+    )
     if not observations:
         raise RuntimeError(
             "no hay benchmarks de FPS cargados: ejecute la carga de 1.6 antes"
@@ -1703,6 +1806,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Ruta del informe (por defecto, datos/informes/2.6-modelo-fps.json).",
     )
+    parser.add_argument(
+        "--expand-gpu-chipsets", action="store_true",
+        help="Asocia puntajes a variantes inequívocas del mismo chipset (demo offline).",
+    )
     args = parser.parse_args(argv)
     if not args.database_url:
         parser.error("falta --database-url o la variable DATABASE_URL")
@@ -1714,6 +1821,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             root,
             model_path=args.model,
             report_path=args.report,
+            expand_gpu_chipsets=args.expand_gpu_chipsets,
         )
 
     totals = report["totals"]
