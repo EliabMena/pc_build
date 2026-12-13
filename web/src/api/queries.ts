@@ -13,6 +13,7 @@ import {
   obtenerCompatibilidadGuardada,
   obtenerConfiguracion,
   obtenerDashboard,
+  obtenerJuegosFps,
   obtenerSalud,
   generarReporteConfiguracion,
   simularFps,
@@ -41,6 +42,7 @@ export const queryKeys = {
   compatibilidadGuardada: (publicId: string) =>
     ['configuracion-compatibilidad', publicId] as const,
   fps: (solicitud: SimulationRequest) => ['fps-simulacion', solicitud] as const,
+  juegosFps: ['fps-juegos'] as const,
   valor: (solicitud: ValueRequest) => ['valor-comparacion', solicitud] as const,
   dashboard: ['dashboard'] as const,
   reporte: (solicitud: ReportRequest) => ['reporte-configuracion', solicitud] as const,
@@ -151,6 +153,13 @@ export function useSimulacionFps(solicitud: SimulationRequest, habilitado: boole
     queryKey: queryKeys.fps(solicitud),
     queryFn: async () => desenvolver(await simularFps({ data: solicitud })),
     enabled: habilitado,
+  })
+}
+
+export function useJuegosFps() {
+  return useQuery({
+    queryKey: queryKeys.juegosFps,
+    queryFn: async () => desenvolver(await obtenerJuegosFps()),
   })
 }
 

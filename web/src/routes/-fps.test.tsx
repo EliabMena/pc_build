@@ -19,7 +19,7 @@ test('sin CPU/GPU se puede agregar un juego y el formulario sigue disponible', (
       textoJuego: alta.textoJuego,
       resolucion: '1080p',
       calidad: 'high',
-      paso: 'completar-piezas',
+      catalogo: ['Halo', 'Portal'],
       onTextoJuego: () => {},
       onAgregar: () => {},
       onQuitar: () => {},
@@ -29,9 +29,31 @@ test('sin CPU/GPU se puede agregar un juego y el formulario sigue disponible', (
   )
 
   expect(html).toContain('id="juego-fps"')
-  expect(html).toContain('Agregar')
+  expect(html).toContain('type="checkbox"')
   expect(html).toContain('Halo')
   expect(html).not.toContain('se habilita')
+})
+
+test('la búsqueda filtra el catálogo sin perder la selección y conserva nombres exactos', () => {
+  const html = renderToStaticMarkup(createElement(FormularioJuegos, {
+    juegos: ['Halo'], textoJuego: 'PORT', catalogo: ['Halo', 'Portal: Test'],
+    resolucion: '1080p', calidad: 'high', onTextoJuego: () => {},
+    onAgregar: () => {}, onQuitar: () => {}, onResolucion: () => {}, onCalidad: () => {},
+  }))
+  expect(html).toContain('Portal: Test')
+  expect(html).toContain('Quitar Halo')
+  expect(html.match(/type="checkbox"/g)).toHaveLength(1)
+})
+
+test('distingue carga, catálogo vacío, búsqueda vacía y error recuperable', () => {
+  const props = { juegos: [], textoJuego: '', catalogo: [], resolucion: '1080p', calidad: 'high',
+    onTextoJuego: () => {}, onAgregar: () => {}, onQuitar: () => {}, onResolucion: () => {}, onCalidad: () => {}, onReintentar: () => {} }
+  expect(renderToStaticMarkup(createElement(FormularioJuegos, { ...props, estadoCatalogo: 'cargando' }))).toContain('Cargando juegos')
+  expect(renderToStaticMarkup(createElement(FormularioJuegos, props))).toContain('No hay juegos disponibles')
+  expect(renderToStaticMarkup(createElement(FormularioJuegos, { ...props, catalogo: ['Halo'], textoJuego: 'xyz' }))).toContain('No hay coincidencias')
+  const error = renderToStaticMarkup(createElement(FormularioJuegos, { ...props, estadoCatalogo: 'error' }))
+  expect(error).toContain('role="alert"')
+  expect(error).toContain('Reintentar')
 })
 
 test('sin piezas la solicitud envía el juego para que la API responda qué falta', () => {

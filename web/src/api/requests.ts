@@ -200,6 +200,11 @@ export function solicitarReporteConfiguracion(
   )
 }
 
+/** Catálogo de nombres originales; su presencia no garantiza estimaciones. */
+export function consultarJuegosFps(): Promise<ResultadoApi<components['schemas']['GameList']>> {
+  return ejecutar((cliente) => cliente.GET('/fps/games'))
+}
+
 /** Estima los FPS de una configuración por juego con el simulador de la API. */
 export function simularFps(
   solicitud: SimulationRequest,
