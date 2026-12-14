@@ -251,7 +251,7 @@ export default function Visor3D({
       <div
         ref={contenedor}
         {...atributosVisor(instruccionesId)}
-        className="h-80 w-full touch-none overflow-hidden rounded border border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-96"
+        className="h-96 w-full touch-none overflow-hidden rounded border border-outline-variant bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-[28rem] lg:h-[clamp(28rem,calc(100svh-14rem),44rem)]"
       />
     </div>
   )
